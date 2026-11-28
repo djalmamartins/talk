@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.22.1] — 2026-11-28
+### Alterado
+- **Ícone novo do Talk** (grafite, balão aberto em volta de "talk"), aprovado em 28/11: favicon, ícone do
+  Apple (180 px), ícones do app instalado (192 e 512 px) e SVG. Só imagens; nenhum código mudou.
+
 ## [0.22.0] — 2026-11-16
 ### Adicionado
 - **Status do atendimento na conversa**: seletor no topo com Na fila, Em atendimento, Aguardando
