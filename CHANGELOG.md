@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.6.1] — 2026-11-28 — áudio e documentos no app
+Continuação do app (pedido do Djalma em 28/11/2026: "vamos seguir o desenvolvimento").
+### Adicionado
+- **Áudio toca dentro da conversa no app:** botão de play, barra de progresso (tocar na barra pula para o ponto) e
+  tempo. O tocador só é criado quando a pessoa aperta o play. Toca mesmo com o iPhone no silencioso.
+- **Cópia M4A para o iPhone:** o iPhone não toca o áudio do WhatsApp (Ogg/Opus). O app pede `/media/{id}?como=m4a` e o
+  Talk converte uma vez com o `ffmpeg` e guarda a cópia ao lado do original (`<arquivo>.ogg.m4a`). A imagem de produção
+  passa a instalar o `ffmpeg` (`--build-arg TALK_FFMPEG=0` para não instalar; `FFMPEG=` vazio desliga). Sem ffmpeg, o
+  app avisa e oferece abrir o áudio em outro app. O Android toca o original.
+- **Documento, vídeo e foto abrem no visualizador do celular** (Quick Look no iPhone, app padrão no Android); sem
+  visualizador, aparece o "Abrir com…". O cartão mostra nome, tipo e tamanho. Arquivo que ainda está chegando ou que
+  falhou no WhatsApp aparece como "chegando…" ou "indisponível".
+- Os arquivos baixados ficam no cache do app e são apagados ao Sair (LGPD).
+- App 1.1.0. O app não pede microfone: o tocador foi configurado sem gravação e sem tocar em segundo plano.
+
 ## [1.6.0] — 2026-11-27 — app para iPhone e Android
 Pedido do Djalma em 27/11/2026 (ADR 0007, docs/app-movel.md). Layout aprovado no padrão da lista de mensagens do iPhone.
 ### Adicionado

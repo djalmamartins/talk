@@ -51,3 +51,34 @@ export function displayName(name, phone) {
 export function plain(text) {
   return String(text || '').replace(/[*_~]([^*_~\n]+)[*_~]/g, '$1').replace(/\s+/g, ' ').trim();
 }
+
+/** Duração de áudio em m:ss (0:07, 1:32). */
+export function duration(seconds) {
+  const s = Math.max(0, Math.floor(Number(seconds) || 0));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+
+/** Tamanho do arquivo para o cartão (85 KB, 1,2 MB). */
+export function fileSize(bytes) {
+  const b = Number(bytes) || 0;
+  if (b <= 0) return '';
+  if (b < 1024 * 1024) return `${Math.max(1, Math.round(b / 1024))} KB`;
+  return `${(b / 1024 / 1024).toFixed(1).replace('.', ',')} MB`;
+}
+
+// o iPhone não toca Ogg/Opus (áudio do WhatsApp), WebM nem AMR: o Talk entrega uma cópia em M4A (?como=m4a)
+const IOS_NEEDS_M4A = ['audio/ogg', 'audio/webm', 'audio/amr'];
+
+export function needsM4a(mime, os) {
+  return os === 'ios' && IOS_NEEDS_M4A.includes(String(mime || '').toLowerCase());
+}
+
+/** Nome seguro para o arquivo no cache: id da mensagem + nome limpo (o visualizador mostra esse nome). */
+export function cacheName(m) {
+  const base = String(m.media_name || `arquivo-${m.id}`)
+    .normalize('NFC')
+    .replace(/[\u0000-\u001f\u007f/\\:*?"<>|]+/g, '_')
+    .replace(/^\.+/, '')
+    .slice(0, 100);
+  return `${m.id}-${base || 'arquivo'}`;
+}

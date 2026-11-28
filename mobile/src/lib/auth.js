@@ -18,6 +18,7 @@ import {
   setUnauthorizedHandler,
 } from './api';
 import { registerForPush } from './push';
+import { clearMediaCache } from './media';
 
 const AuthContext = createContext(null);
 
@@ -37,6 +38,7 @@ export function AuthProvider({ children }) {
 
   const signOutLocal = useCallback(async () => {
     await clearToken();
+    clearMediaCache(); // arquivos baixados das conversas (LGPD) saem junto com o token
     setMe(null);
   }, []);
 

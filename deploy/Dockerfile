@@ -8,7 +8,13 @@ RUN composer install --no-dev --no-interaction --no-progress --prefer-dist --opt
 
 FROM php:8.2-apache
 # curl e sodium já vêm na imagem oficial; só compila o que falta (sem baixar pacotes do sistema)
+# ffmpeg: cópia em M4A dos áudios do WhatsApp para o app do iPhone (docs/app-movel.md). Sem ele, o áudio só toca na web
+# e no Android; para não instalar: --build-arg TALK_FFMPEG=0
+ARG TALK_FFMPEG=1
 RUN set -eux; \
+    if [ "$TALK_FFMPEG" = "1" ]; then \
+      apt-get update; apt-get install -y --no-install-recommends ffmpeg; rm -rf /var/lib/apt/lists/*; \
+    fi; \
     docker-php-ext-install -j"$(nproc)" pdo_mysql pcntl opcache; \
     a2enmod rewrite headers; \
     a2dismod -f deflate || true

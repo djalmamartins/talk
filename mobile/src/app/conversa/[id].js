@@ -27,6 +27,8 @@ import { useDebounced, useRealtime } from '../../lib/realtime';
 import { colors } from '../../lib/theme';
 import { clock, displayName } from '../../lib/format';
 import { Avatar, Chip, RoundButton } from '../../components/ui';
+import { AudioAttachment, FileAttachment } from '../../components/Attachment';
+import { openMedia } from '../../lib/media';
 
 const FILE_LABEL = { image: 'Foto', audio: 'Áudio', video: 'Vídeo', document: 'Documento' };
 
@@ -285,15 +287,22 @@ function Bubble({ m, author }) {
     );
   }
   const out = m.direction === 'out';
-  const isImage = m.type === 'image' && m.media_path;
+  const ready = String(m.media_path || '').startsWith('media/'); // "failed:…" ou ainda baixando do WhatsApp
+  const isImage = m.type === 'image' && ready;
   return (
     <View style={[styles.bubble, out ? styles.out : styles.in]}>
-      {isImage ? <Image source={mediaSource(m.id)} style={styles.image} resizeMode="cover" accessibilityLabel="Foto" /> : null}
-      {!isImage && m.type !== 'text' && m.type !== 'rating' ? (
+      {isImage ? (
+        <Pressable onPress={() => openMedia(m).catch((e) => Alert.alert('Não deu para abrir', e.message))} accessibilityRole="imagebutton" accessibilityLabel="Abrir foto">
+          <Image source={mediaSource(m.id)} style={styles.image} resizeMode="cover" />
+        </Pressable>
+      ) : null}
+      {m.type === 'audio' && ready ? <AudioAttachment m={m} /> : null}
+      {(m.type === 'document' || m.type === 'video') && ready ? <FileAttachment m={m} /> : null}
+      {!ready && FILE_LABEL[m.type] ? (
         <View style={styles.file}>
-          <Ionicons name={m.type === 'audio' ? 'mic' : 'document-text-outline'} size={24} color={colors.late} />
+          <Ionicons name="cloud-offline-outline" size={22} color={colors.late} />
           <Text numberOfLines={1} style={styles.fileName}>
-            {m.media_name || FILE_LABEL[m.type] || 'Arquivo'}
+            {String(m.media_path || '').startsWith('failed:') ? `${FILE_LABEL[m.type]} indisponível` : `${FILE_LABEL[m.type]} chegando…`}
           </Text>
         </View>
       ) : null}

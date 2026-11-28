@@ -114,7 +114,9 @@ $jack = new Jack(
     aiMode: (string) $env('JACK_AI', 'off'), // off | shadow (só registra) | on (IA decide; regras de reserva)
 );
 // arquivos das conversas: fora da pasta pública, servidos por /media/{id} com conferência de acesso
-$media = new \ConnectTalk\Media\MediaStore(rtrim((string) $env('TALK_STORAGE', __DIR__ . '/storage'), '/'));
+// FFMPEG: caminho do ffmpeg, que faz a cópia em M4A dos áudios do WhatsApp para o app do iPhone (vazio desliga)
+$media = new \ConnectTalk\Media\MediaStore(rtrim((string) $env('TALK_STORAGE', __DIR__ . '/storage'), '/'),
+    (string) $env('FFMPEG', 'ffmpeg'));
 $hours = new \ConnectTalk\Service\BusinessHours($db);
 $conversations = new ConversationService($db, $events, $policy, $directory, $helpdesk, jack: $jack, media: $media,
     askRating: $env('TALK_RATING', 'on') !== 'off', hours: $hours,

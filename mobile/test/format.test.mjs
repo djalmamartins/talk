@@ -1,7 +1,7 @@
 // Testes das funções puras do app (rodar: npm test). As telas são conferidas no aparelho (docs/app-movel.md).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { displayName, initials, listTime, plain, waitLabel } from '../src/lib/format.js';
+import { cacheName, displayName, duration, fileSize, initials, listTime, needsM4a, plain, waitLabel } from '../src/lib/format.js';
 
 test('hora da lista como no app de mensagens', () => {
   const now = new Date(2026, 10, 27, 15, 0);
@@ -24,4 +24,29 @@ test('nome, iniciais e prévia sem a marcação do WhatsApp', () => {
   assert.equal(initials('Carla de Souza Ferreira'), 'CF');
   assert.equal(initials('', '5531999990042'), '42');
   assert.equal(plain('*Boleto* de _novembro_\n pago'), 'Boleto de novembro pago');
+});
+
+test('duração e tamanho dos anexos', () => {
+  assert.equal(duration(7.9), '0:07');
+  assert.equal(duration(92), '1:32');
+  assert.equal(duration(undefined), '0:00');
+  assert.equal(fileSize(0), '');
+  assert.equal(fileSize(300), '1 KB');
+  assert.equal(fileSize(87040), '85 KB');
+  assert.equal(fileSize(1258291), '1,2 MB');
+});
+
+test('áudio do WhatsApp pede cópia M4A só no iPhone', () => {
+  assert.equal(needsM4a('audio/ogg', 'ios'), true);
+  assert.equal(needsM4a('AUDIO/OGG', 'ios'), true);
+  assert.equal(needsM4a('audio/ogg', 'android'), false);
+  assert.equal(needsM4a('audio/mpeg', 'ios'), false);
+  assert.equal(needsM4a(null, 'ios'), false);
+});
+
+test('nome do arquivo no cache não sai da pasta', () => {
+  assert.equal(cacheName({ id: 5, media_name: 'boleto março.pdf' }), '5-boleto março.pdf');
+  assert.equal(cacheName({ id: 6, media_name: '../../etc/passwd' }), '6-_.._etc_passwd');
+  assert.equal(cacheName({ id: 7, media_name: '' }), '7-arquivo-7');
+  assert.equal(cacheName({ id: 8, media_name: '...' }), '8-arquivo');
 });

@@ -11,7 +11,7 @@ mensagens do iPhone, com as cores e o símbolo da Connect).
 | Entrar | Endereço do Talk (uma vez) e "Entrar pelo Connect ERP"; no laboratório, e-mail e senha | `GET /api/app/config`, `/app/entrar`, `POST /api/app/token` ou `POST /api/app/login` |
 | Fila | Quem espera, filtro por setor, tempo de espera (fica laranja depois de `QUEUE_WARN_MINUTES`), botão Atender | `GET /api/queue`, `POST /api/conversations/{id}/accept` |
 | Meus | Minhas conversas: Todos, Não lidas, Aguardando, Encerrados | `GET /api/conversations?tab=mine` (e `closed`) |
-| Conversa | Mensagens, foto inline, nota interna, resposta com `/` para respostas rápidas, anexo (foto ou documento), Atender, Transferir (setor, pessoa, motivo), Aguardando cliente, Encerrar, Reabrir | `GET /api/conversations/{id}` e as ações `reply`, `notes`, `attach`, `transfer`, `status`, `close`, `read` |
+| Conversa | Mensagens, foto inline (toque abre em tela cheia), áudio com tocador, documento e vídeo que abrem no visualizador do celular, nota interna, resposta com `/` para respostas rápidas, anexo (foto ou documento), Atender, Transferir (setor, pessoa, motivo), Aguardando cliente, Encerrar, Reabrir | `GET /api/conversations/{id}`, `/media/{id}` (no iPhone, áudio do WhatsApp com `?como=m4a`) e as ações `reply`, `notes`, `attach`, `transfer`, `status`, `close`, `read` |
 | Avisos | O mesmo sino da web (fila, transferências, não lidas, agendamentos, avaliações) | `GET /api/notifications` |
 | Você | Nome, papel, setores, endereço do Talk, versão e Sair | `GET /api/me`, `POST /api/app/logout` |
 
@@ -25,10 +25,16 @@ quem avisa é a notificação:
 Tocar na notificação abre a conversa. Quem fez a ação não é avisado.
 
 Ainda não está no app (fica na web): contatos, agendamentos, envio em massa, painel, equipe, conexões do WhatsApp,
-configurações, abrir chamado no SAC e 2ª via. Áudio e documento aparecem como cartão com o nome (abrir o arquivo é na web).
+configurações, abrir chamado no SAC e 2ª via. Gravar áudio também fica para depois (o app não pede microfone).
+
+**Áudio no iPhone:** o iPhone não toca o formato do áudio do WhatsApp (Ogg/Opus). O app pede ao Talk uma cópia em M4A,
+que o servidor faz uma vez com o `ffmpeg` e guarda ao lado do original. A imagem de produção já instala o `ffmpeg`; fora
+dela, instale (`sudo apt install ffmpeg`) ou aponte `FFMPEG=` para o programa. Sem ele, o app mostra "Não consegui tocar
+aqui" e oferece abrir o áudio em outro app. No Android o áudio original toca direto.
 
 ## Segurança e LGPD
 
+- Arquivos abertos no app (fotos, áudios, documentos) ficam no cache do app e são apagados ao Sair.
 - O app não guarda senha. No celular fica só o token do aparelho (`tka_…`), no cofre do sistema (Keychain no iPhone,
   Keystore no Android, via `expo-secure-store`). No servidor fica só o hash.
 - O token vence depois de `APP_TOKEN_DAYS` (30) dias sem uso e cai ao Sair, ao desativar a pessoa no Talk, ao trocar a
@@ -87,8 +93,10 @@ mobile/
   src/lib/api.js             chamadas ao Talk com o token
   src/lib/auth.js            entrar (ERP ou senha) e sair
   src/lib/push.js            permissão e registro da notificação
+  src/lib/media.js           baixar e abrir anexos com o token; cache apagado ao Sair
   src/lib/realtime.js        /events (SSE) com o app aberto
-  src/components/            peças das listas e o símbolo da Connect
+  src/components/            peças das listas, anexos (Attachment.js) e o símbolo da Connect
 src/Service/AppTokens.php    token por aparelho e código de login
 src/Service/PushNotifier.php notificações pelo Expo
+src/Media/MediaStore.php     cópia M4A dos áudios para o iPhone (m4a())
 ```

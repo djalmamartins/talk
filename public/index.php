@@ -458,6 +458,12 @@ try {
         $file = $app['inbox']->mediaFor($me, (int) $m[1]);
         $abs = $app['media']->absolute((string) $file['media_path']);
         $mime = (string) $file['media_mime'];
+        // ?como=m4a: o app do iPhone pede o áudio do WhatsApp (Ogg/Opus) numa cópia que o aparelho toca
+        if (($_GET['como'] ?? '') === 'm4a' && ($m4a = $app['media']->m4a($abs, $mime)) !== null) {
+            $abs = $m4a;
+            $mime = 'audio/mp4';
+            $file['media_name'] = preg_replace('/\.[A-Za-z0-9]{2,5}$/', '', (string) ($file['media_name'] ?: 'audio')) . '.m4a';
+        }
         $inline = preg_match('#^(image/(jpeg|png|webp)|audio/|video/|application/pdf$)#', $mime) === 1;
         $name = (string) ($file['media_name'] ?: basename($abs));
         header('Content-Type: ' . $mime);
