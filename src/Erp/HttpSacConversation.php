@@ -36,9 +36,13 @@ final class HttpSacConversation implements SacConversation
         return ['items' => $items, 'next_after' => max($after, (int) ($meta['next_after'] ?? $last)), 'has_more' => (bool) ($meta['has_more'] ?? false)];
     }
 
-    public function post(int $ticketId, string $ref, string $text): bool
+    public function post(int $ticketId, string $ref, string $text, string $from = 'customer', ?string $author = null): bool
     {
-        $r = $this->api->call('POST', "/talk/tickets/$ticketId/messages", ['message' => $text, 'talk_message_id' => $ref]);
+        $body = ['message' => $text, 'talk_message_id' => $ref];
+        if ($from === 'staff') {
+            $body += ['from' => 'staff', 'author' => (string) $author];
+        }
+        $r = $this->api->call('POST', "/talk/tickets/$ticketId/messages", $body);
         return $r['status'] !== 404;
     }
 }

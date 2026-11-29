@@ -143,6 +143,8 @@ Escopo `tickets.write`. O worker do Talk chama a cada `SAC_SYNC_SECONDS` (15 s).
 - **Mensagem do cliente:** `POST /talk/tickets/77/messages {message, talk_message_id:"tlk-msg-123"}` → 201 (ou 200 com `duplicate:true`).
   Vai só o que chegou **depois** de aberto o chamado (o anterior foi no texto do chamado), até 48 h. Arquivo vira
   `[imagem pelo WhatsApp (está no Connect Talk)]`. O ERP volta o chamado para atendimento e avisa a equipe.
+- **Resposta do atendente:** o mesmo POST com `from: "staff"` e `author: "Ana Souza"` (ADR 0727 do ERP) grava nota interna,
+  sem mudar a situação; nota interna nunca volta no feed.
 
 ## 6. Boletos em aberto (2ª via) — `GET /api/v1/talk/charges?resident_id=77&phone=5531999998888`
 

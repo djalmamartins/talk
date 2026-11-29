@@ -37,10 +37,10 @@ final class SacSyncTest extends DbTestCase
                 $items = array_values(array_filter(array_shift($this->pages) ?? [], fn ($i) => $i['id'] > $after));
                 return ['items' => $items, 'next_after' => $items ? end($items)['id'] : $after, 'has_more' => false];
             }
-            public function post(int $ticketId, string $ref, string $text): bool
+            public function post(int $ticketId, string $ref, string $text, string $from = 'customer', ?string $author = null): bool
             {
                 if ($this->down) { throw new \RuntimeException('ERP 503'); }
-                $this->posted[] = compact('ticketId', 'ref', 'text');
+                $this->posted[] = compact('ticketId', 'ref', 'text', 'from', 'author');
                 return true;
             }
         };
@@ -105,6 +105,21 @@ final class SacSyncTest extends DbTestCase
         $this->assertMatchesRegularExpression('/^tlk-msg-\d+$/', $this->sac->posted[0]['ref']);
         $this->assertSame(0, $this->sync->forwardInbound()); // não manda de novo
         $this->assertNotNull($conv);
+    }
+
+    public function test_resposta_do_atendente_vai_ao_chamado_como_nota_sem_a_assinatura(): void
+    {
+        $conv = $this->withTicket();
+        $ana = $this->agent(10, 'Manutenção');
+        $this->db->run("INSERT INTO talk_users (id, name, email, password_hash) VALUES (10, 'Ana Souza (Manutenção)', 'ana@connect.test', 'x')");
+        $this->svc->accept($conv, $ana);
+        $this->svc->reply($conv, $ana, 'O técnico vai amanhã às 9h.', 'Ana');
+        $this->inbound('Obrigado!');
+        $this->assertSame(2, $this->sync->forwardInbound());
+        $this->assertSame([
+            ['text' => 'O técnico vai amanhã às 9h.', 'from' => 'staff', 'author' => 'Ana Souza'],
+            ['text' => 'Obrigado!', 'from' => 'customer', 'author' => null],
+        ], array_map(fn ($p) => ['text' => $p['text'], 'from' => $p['from'], 'author' => $p['author']], $this->sac->posted));
     }
 
     public function test_erp_fora_do_ar_tenta_de_novo_depois(): void
@@ -175,6 +190,7 @@ final class SacSyncTest extends DbTestCase
         $this->assertSame('https://erp.test/api/v1/talk/tickets?after=3', $http->calls[0]['url']);
         $this->assertTrue($api->post(77, 'tlk-msg-5', 'Pode sim'));
         $this->assertSame(['message' => 'Pode sim', 'talk_message_id' => 'tlk-msg-5'], $http->calls[1]['body']);
-        $this->assertFalse($api->post(78, 'tlk-msg-6', 'x'));
+        $this->assertFalse($api->post(78, 'tlk-msg-6', 'Já avisei', 'staff', 'Ana'));
+        $this->assertSame(['message' => 'Já avisei', 'talk_message_id' => 'tlk-msg-6', 'from' => 'staff', 'author' => 'Ana'], $http->calls[2]['body']);
     }
 }

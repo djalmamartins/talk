@@ -15,7 +15,8 @@ use ConnectTalk\Support\Phone;
  *   aberta da pessoa naquele número; sem conversa aberta, na conversa do chamado (que continua encerrada).
  *   O cursor fica em talk_settings 'sac_feed_after'; sac_message_id único impede mandar duas vezes.
  * - forwardInbound(): o que o cliente escreve na conversa que tem chamado, depois de aberto o chamado, entra no chamado
- *   como resposta de quem pediu (o ERP volta o chamado para atendimento e avisa a equipe). Idempotente por "tlk-msg-{id}".
+ *   como resposta de quem pediu (o ERP volta o chamado para atendimento e avisa a equipe), e o que o atendente responde
+ *   entra como nota interna (ADR 0727 do ERP), sem mudar a situação. Idempotente por "tlk-msg-{id}".
  *
  * ERP fora do ar não trava nada: registra o erro e tenta de novo na próxima volta.
  */
@@ -91,10 +92,13 @@ final class SacSync
         if ($this->sac === null) {
             return 0;
         }
+        // do cliente (in) e do atendente (out com autor; não as respostas do SAC nem os textos automáticos sem autor)
         $rows = $this->db->all(
-            "SELECT m.id, m.type, m.body, m.media_name, c.helpdesk_ticket_id
+            "SELECT m.id, m.direction, m.type, m.body, m.media_name, c.helpdesk_ticket_id, u.name AS author
                FROM talk_messages m JOIN talk_conversations c ON c.id = m.conversation_id
-              WHERE m.direction = 'in' AND m.sac_forwarded_at IS NULL AND c.helpdesk_ticket_id IS NOT NULL
+               LEFT JOIN talk_users u ON u.id = m.author_user_id
+              WHERE (m.direction = 'in' OR (m.direction = 'out' AND m.author_user_id IS NOT NULL AND m.type NOT IN ('sac_reply', 'rating_ask')))
+                AND m.sac_forwarded_at IS NULL AND c.helpdesk_ticket_id IS NOT NULL
                 AND m.id > COALESCE(c.helpdesk_from_message_id, 0)
                 AND m.created_at >= NOW() - INTERVAL " . self::FORWARD_WINDOW_HOURS . " HOUR
               ORDER BY m.id LIMIT " . (int) $limit
@@ -104,7 +108,9 @@ final class SacSync
             $text = self::inboundText($m);
             try {
                 if ($text !== '') {
-                    $this->sac->post((int) $m['helpdesk_ticket_id'], 'tlk-msg-' . $m['id'], $text);
+                    $staff = $m['direction'] === 'out';
+                    $this->sac->post((int) $m['helpdesk_ticket_id'], 'tlk-msg-' . $m['id'], $staff ? self::unsign($text) : $text,
+                        $staff ? 'staff' : 'customer', $staff ? trim((string) preg_replace('/\s*\(.*\)$/', '', (string) $m['author'])) : null);
                 }
             } catch (\Throwable $e) {
                 $this->log('mensagem ' . $m['id'] . ' para o SAC: ' . $e->getMessage());
@@ -131,6 +137,12 @@ final class SacSync
         $name = (string) ($m['type'] ?? '') === 'document' ? trim((string) ($m['media_name'] ?? '')) : '';
         $tag = "[{$kind} pelo WhatsApp" . ($name !== '' ? ": {$name}" : '') . ' (está no Connect Talk)]';
         return $body !== '' && $body !== $name ? "{$tag}\n{$body}" : $tag;
+    }
+
+    /** Tira a assinatura "*Ana:*" do começo da resposta do atendente (o nome já vai à parte). */
+    public static function unsign(string $text): string
+    {
+        return trim((string) preg_replace('/^\*[^*\n]{1,80}:\*\n/u', '', $text));
     }
 
     /** Texto que o cliente recebe no WhatsApp. */

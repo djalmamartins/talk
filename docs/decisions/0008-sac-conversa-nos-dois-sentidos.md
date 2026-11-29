@@ -14,7 +14,8 @@ ao cliente e a resposta do cliente não chegava ao SAC.
    WhatsApp, assinada com o primeiro nome e o número do chamado. Fica na conversa aberta da pessoa naquele número (que
    passa a acompanhar o chamado) ou, sem conversa aberta, na conversa do chamado, que continua encerrada.
 2. O que o cliente escreve **depois** de aberto o chamado entra no chamado como resposta de quem pediu, até 48 h depois de
-   chegar. Arquivo vai como indicação (o arquivo fica no Talk).
+   chegar. Arquivo vai como indicação (o arquivo fica no Talk). O que o atendente responde ao cliente no Talk entra como
+   nota interna (`from: staff`, ADR 0727 do ERP), sem a assinatura, sem mudar a situação.
 3. Se o cliente responde numa conversa nova até 48 h depois de uma resposta do SAC, a conversa nova herda o chamado.
    Encerrar essa conversa não encerra o chamado.
 4. O cadastro do contato no ERP é conferido de novo a cada 12 h; sem resposta do ERP, fica o que já se sabia.
@@ -23,5 +24,4 @@ ao cliente e a resposta do cliente não chegava ao SAC.
 
 ## Consequências
 - Nenhuma tabela nova; migração 031 acrescenta colunas. `SAC_SYNC=off` desliga.
-- O que o atendente responde no Talk não vai ao chamado (o SAC vê a conversa até a abertura). Fica para a 1.8.
 - ERP fora do ar: tenta de novo na próxima volta, na mesma ordem.
