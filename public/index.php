@@ -786,7 +786,7 @@ try {
                 case 'priority':
                     $json($svc->setPriority($id, $me, (string) ($b['priority'] ?? '')));
                 case 'panel':
-                    $json($app['contacts']->panel($me, $id));
+                    $json($app['contacts']->panel($me, $id) + ['sac' => $svc->sacStatus($id, $me)]);
                 case 'history':
                     $json($app['contacts']->history($me, $id, (int) ($_GET['pagina'] ?? 1)));
                 case 'tags':

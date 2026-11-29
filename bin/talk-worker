@@ -38,6 +38,8 @@ $conversations = $app['conversations'];
 $started = time();
 $maxSeconds = 60 * max(1, (int) $app['env']('WORKER_MAX_MINUTES', '60'));
 $lastTriage = 0;
+$lastSac = 0;
+$sacEvery = max(5, (int) $app['env']('SAC_SYNC_SECONDS', '15')); // respostas do SAC e mensagens para o chamado
 $lastPush = 0;
 $lastBeat = 0;
 $errors = 0;
@@ -62,6 +64,10 @@ while (!$stop) {
         if ($app['push_on'] && time() - $lastPush >= 3) { // notificações do app no celular a cada 3 s
             $app['push']->run();
             $lastPush = time();
+        }
+        if ($app['sac_sync']->enabled() && time() - $lastSac >= $sacEvery) {
+            $lastSac = time();
+            $app['sac_sync']->run();
         }
         $sent = $worker->runOnce() + $worker->fetchMedia() + $app['campaigns']->runDue(); // envio em massa no ritmo de cada campanha
         $errors = 0;

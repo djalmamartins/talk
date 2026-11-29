@@ -23,6 +23,9 @@ use ConnectTalk\Support\Phone;
  */
 class ConversationService
 {
+    /** De quanto em quanto tempo o cadastro de um contato já identificado é conferido de novo no ERP. */
+    public const ERP_REFRESH_HOURS = 12;
+
     public function __construct(
         private Db $db,
         private EventBus $events,
@@ -182,6 +185,7 @@ class ConversationService
             if ($isNew) {
                 $conv = $this->createConversation($channelId, $contact);
                 $this->parkInGeneral($conv);
+                $this->followSacTicket($conv);
             }
 
             $msgId = $this->db->insert('talk_messages', [
@@ -344,20 +348,27 @@ class ConversationService
     {
         $phone = Phone::normalize($in->fromPhone);
         $contact = $this->db->one('SELECT * FROM talk_contacts WHERE phone = ?', [$phone]);
-        if ($contact && $contact['erp_person_id'] !== null) {
+        // já identificado: confere de novo no ERP a cada ERP_REFRESH_HOURS (mudou de unidade, de nome, saiu do condomínio)
+        if ($contact && $contact['erp_person_id'] !== null && $contact['erp_checked_at'] !== null
+            && strtotime((string) $contact['erp_checked_at']) > time() - self::ERP_REFRESH_HOURS * 3600) {
             return $contact;
         }
         $person = $this->directory->findByPhone(Phone::candidates($phone));
+        if ($person === null && $contact && $contact['erp_person_id'] !== null) {
+            // ERP fora do ar ou sem resposta: fica o que já se sabia; tenta de novo depois
+            $this->db->run('UPDATE talk_contacts SET erp_checked_at = NOW() WHERE id = ?', [$contact['id']]);
+            return $this->db->one('SELECT * FROM talk_contacts WHERE id = ?', [$contact['id']]);
+        }
         $data = [
             'name' => $person['name'] ?? $in->contactName ?? $contact['name'] ?? null,
             'erp_person_id' => $person['person_id'] ?? null,
             'erp_snapshot' => $person ? json_encode($person['details'], JSON_UNESCAPED_UNICODE) : null,
         ];
         if ($contact) {
-            $this->db->run('UPDATE talk_contacts SET name = :name, erp_person_id = :erp_person_id, erp_snapshot = :erp_snapshot WHERE id = :id', $data + ['id' => $contact['id']]);
+            $this->db->run('UPDATE talk_contacts SET name = :name, erp_person_id = :erp_person_id, erp_snapshot = :erp_snapshot, erp_checked_at = NOW() WHERE id = :id', $data + ['id' => $contact['id']]);
             return $this->db->one('SELECT * FROM talk_contacts WHERE id = ?', [$contact['id']]);
         }
-        $id = $this->db->insert('talk_contacts', ['phone' => $phone] + $data);
+        $id = $this->db->insert('talk_contacts', ['phone' => $phone, 'erp_checked_at' => date('Y-m-d H:i:s')] + $data);
         return $this->db->one('SELECT * FROM talk_contacts WHERE id = ?', [$id]);
     }
 
@@ -1113,13 +1124,31 @@ class ConversationService
             );
         }
         $this->db->run(
-            'UPDATE talk_conversations SET helpdesk_ticket_id = ?, helpdesk_protocol = ?, helpdesk_url = ?, helpdesk_opened_by = ?, subject = ? WHERE id = ?',
-            [(int) $t['id'], $t['protocol'] ?? null, $t['url'] ?? null, $u->userId, $subject, $convId]
+            'UPDATE talk_conversations SET helpdesk_ticket_id = ?, helpdesk_protocol = ?, helpdesk_url = ?, helpdesk_opened_by = ?, subject = ?,
+                    helpdesk_from_message_id = (SELECT MAX(id) FROM talk_messages WHERE conversation_id = ?) WHERE id = ?',
+            [(int) $t['id'], $t['protocol'] ?? null, $t['url'] ?? null, $u->userId, $subject, $convId, $convId]
         );
         $conv = $this->get($convId);
         $this->addNote($convId, $u, 'Chamado aberto no SAC' . ($sector ? ' para ' . $sector['name'] : '') . ', protocolo ' . self::ticketNumber($conv) . ': ' . $subject);
         $this->events->publish('conversation.updated', $convId, $this->sector($conv), $u->userId, $this->summary($conv));
         return $conv;
+    }
+
+    /**
+     * Situação do chamado agora no SAC, para o painel da conversa (quem pode ver a conversa vê).
+     * @return array{status:string, label:string, last_reply_at:?string, url:?string}|null
+     */
+    public function sacStatus(int $convId, StaffMember $u): ?array
+    {
+        $conv = $this->get($convId);
+        if (!$this->policy->canView($u, $conv)) {
+            throw new DomainError('Sem acesso a esta conversa.', 403);
+        }
+        if (!$conv['helpdesk_ticket_id']) {
+            return null;
+        }
+        $s = $this->safeHelpdesk(fn () => $this->helpdesk->status((int) $conv['helpdesk_ticket_id']));
+        return is_array($s) ? $s : null;
     }
 
     public function addNote(int $convId, StaffMember $u, string $note): int
@@ -1160,9 +1189,44 @@ class ConversationService
         $t = $this->safeHelpdesk(fn () => $this->helpdesk->open($conv + ['transcript' => $this->transcript((int) $conv['id'])], $contact, $sectorName));
         if (is_array($t) && isset($t['id'])) {
             $this->db->run(
-                'UPDATE talk_conversations SET helpdesk_ticket_id = ?, helpdesk_protocol = ?, helpdesk_url = ? WHERE id = ?',
-                [(int) $t['id'], $t['protocol'] ?? null, $t['url'] ?? null, $conv['id']]
+                'UPDATE talk_conversations SET helpdesk_ticket_id = ?, helpdesk_protocol = ?, helpdesk_url = ?,
+                        helpdesk_from_message_id = (SELECT MAX(id) FROM talk_messages WHERE conversation_id = ?) WHERE id = ?',
+                [(int) $t['id'], $t['protocol'] ?? null, $t['url'] ?? null, $conv['id'], $conv['id']]
             );
+        }
+    }
+
+    /**
+     * Liga a conversa ao chamado de outra conversa da mesma pessoa (ADR 0008): o número e o link do chamado aparecem nela
+     * e o que o cliente escrever depois de $fromMessageId entra no chamado. helpdesk_opened_by vem junto para que encerrar
+     * esta conversa não encerre o chamado no SAC.
+     */
+    public static function linkTicket(Db $db, int $convId, array $ticketConv, int $fromMessageId): void
+    {
+        $db->run(
+            'UPDATE talk_conversations SET helpdesk_ticket_id = ?, helpdesk_protocol = ?, helpdesk_url = ?, helpdesk_opened_by = ?,
+                    helpdesk_from_message_id = ? WHERE id = ? AND helpdesk_ticket_id IS NULL',
+            [$ticketConv['helpdesk_ticket_id'], $ticketConv['helpdesk_protocol'], $ticketConv['helpdesk_url'],
+                $ticketConv['helpdesk_opened_by'] ?? $ticketConv['assigned_user_id'] ?? null, $fromMessageId, $convId]
+        );
+    }
+
+    /**
+     * Conversa nova de quem recebeu resposta do SAC nas últimas 48 h: continua o mesmo chamado, para a resposta do
+     * cliente chegar à equipe do SAC (o chamado da conversa encerrada continua aberto lá).
+     */
+    private function followSacTicket(array $conv): void
+    {
+        $prev = $this->db->one(
+            "SELECT c.* FROM talk_messages m JOIN talk_conversations c ON c.id = m.conversation_id
+              WHERE c.contact_id = ? AND c.channel_id = ? AND c.id <> ? AND c.helpdesk_ticket_id IS NOT NULL
+                AND m.sac_message_id IS NOT NULL AND m.created_at >= NOW() - INTERVAL " . SacSync::FORWARD_WINDOW_HOURS . " HOUR
+              ORDER BY m.id DESC LIMIT 1",
+            [$conv['contact_id'], $conv['channel_id'], $conv['id']]
+        );
+        if ($prev !== null) {
+            $last = (int) ($this->db->one('SELECT MAX(id) AS id FROM talk_messages')['id'] ?? 0);
+            self::linkTicket($this->db, (int) $conv['id'], $prev, $last);
         }
     }
 

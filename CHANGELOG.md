@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.7.0] — 2026-11-29 — SAC do ERP nos dois sentidos
+Pedido do Djalma em 29/11/2026: "fazer toda a movimentação pelo ERP" (ADR 0008).
+### Adicionado
+- **Resposta do SAC chega ao cliente no WhatsApp:** o que a equipe responde no chamado (não as notas internas) vai ao
+  cliente assinado "*Carla · SAC SAC…:*", com o link do chamado quando há anexo, e aparece na conversa marcado 🎫 SAC.
+- **Resposta do cliente chega ao SAC:** o que ele escreve depois de aberto o chamado entra no chamado (o ERP volta o
+  chamado para atendimento e avisa a equipe). Se ele responde numa conversa nova até 48 h depois, ela continua o chamado.
+- **Situação do chamado no painel da conversa** ("No SAC: Aguardando você · última resposta …"), lida na hora do ERP.
+- `SAC_SYNC` / `SAC_SYNC_SECONDS` no `.env` (padrão on / 15 s). Migração 031.
+### Alterado
+- **Dados do cliente atualizados do ERP:** quem já foi identificado é conferido de novo a cada 12 h (mudou de unidade, de
+  nome); com o ERP fora do ar fica o que já se sabia.
+
 ## [1.6.1] — 2026-11-28 — áudio e documentos no app
 Continuação do app (pedido do Djalma em 28/11/2026: "vamos seguir o desenvolvimento").
 ### Adicionado

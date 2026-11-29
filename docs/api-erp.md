@@ -134,6 +134,16 @@ Talk (fica no evento; não é usuário do ERP). Resposta `200 {"data": {...chama
 `status = 'resolved'`, `resolved_at = NOW()`, evento `status_changed` e a resolução como
 mensagem. Chamar de novo num chamado já resolvido devolve `200` sem mudar nada.
 
+## 5b. Conversa do chamado — `GET /api/v1/talk/tickets?after=N` e `POST /api/v1/talk/tickets/{id}/messages` (ADR 0634 do ERP, ADR 0008 do Talk)
+Escopo `tickets.write`. O worker do Talk chama a cada `SAC_SYNC_SECONDS` (15 s).
+- **Feed:** `GET /talk/tickets?after=501` → `{data:[{id, ticket:{id,...}, author, body, attachments, created_at}], meta:{after, next_after, has_more}}`.
+  Só mensagens públicas da equipe nos chamados de origem `talk` (nota interna nunca vem; o que o próprio Talk postou também não).
+  O Talk guarda `next_after` em `talk_settings.sac_feed_after`. Na primeira volta (sem cursor) só marca o ponto, sem reenviar.
+  Cada resposta vai ao cliente como `*Carla · SAC SAC202611290001:*` + texto (+ "📎 N anexos no chamado: link").
+- **Mensagem do cliente:** `POST /talk/tickets/77/messages {message, talk_message_id:"tlk-msg-123"}` → 201 (ou 200 com `duplicate:true`).
+  Vai só o que chegou **depois** de aberto o chamado (o anterior foi no texto do chamado), até 48 h. Arquivo vira
+  `[imagem pelo WhatsApp (está no Connect Talk)]`. O ERP volta o chamado para atendimento e avisa a equipe.
+
 ## 6. Boletos em aberto (2ª via) — `GET /api/v1/talk/charges?resident_id=77&phone=5531999998888`
 
 Usado pelo atendente no botão **2ª via** da conversa (ADR 0005) e, depois, pela assistente **Jack** (ADR 0004 do

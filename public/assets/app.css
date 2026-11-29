@@ -668,3 +668,5 @@ a.env-item:hover{background:#f1f5f2}.env-item[aria-current]{background:#e3f1e8}
 .t-tabs button{border:0;border-radius:8px;padding:8px 14px}
 .t-tabs button[aria-selected=true]{background:#e8f3ec;color:var(--primary-dark);border:0}
 .t-tabs button:hover{background:#f1f6f2}
+/* 1.7.0: situação do chamado no SAC, no painel da conversa */
+.st-sac{display:inline-block;padding:1px 8px;border-radius:10px;background:#e8f0fb;color:#1d4f91;font-size:.85em;font-weight:600}

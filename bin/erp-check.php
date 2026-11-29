@@ -54,3 +54,25 @@ if ($app['erp_login']->enabled()) {
     }
     echo "Login pelo ERP OK: entra quem tem a permissão \"Atendimento por WhatsApp\" no ERP.\n";
 }
+
+// SAC (ADR 0008): abrir chamado, respostas do SAC no WhatsApp e mensagens do cliente no chamado precisam de tickets.write.
+$scopes ??= (array) ((static function () use ($url, $token): array {
+    try {
+        return (array) ((new ErpApi(new CurlHttpClient(10), $url, $token))->call('GET', '/talk/me')['data']['data']['scopes'] ?? []);
+    } catch (\Throwable) {
+        return [];
+    }
+})());
+if (!in_array('tickets.write', $scopes, true)) {
+    fwrite(STDERR, "O token não tem o escopo tickets.write: o botão Abrir chamado e a conversa com o SAC não vão funcionar.\n");
+    exit(1);
+}
+try {
+    $feed = (new ErpApi(new CurlHttpClient(10), $url, $token))->call('GET', '/talk/tickets?after=' . PHP_INT_MAX);
+    echo $feed['status'] === 200
+        ? "SAC OK: chamados, respostas do SAC no WhatsApp e mensagens do cliente no chamado.\n"
+        : "SAC: o ERP não tem o feed de respostas (GET /talk/tickets); atualize o ERP.\n";
+} catch (\Throwable $e) {
+    fwrite(STDERR, 'SAC: o feed de respostas falhou: ' . $e->getMessage() . "\n");
+    exit(1);
+}

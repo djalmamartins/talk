@@ -83,6 +83,8 @@ if ($env('ERP_API_URL')) {
     $directory = new HttpContactDirectory($erp, static fn (string $m) => error_log("[talk] $m"));
     $helpdesk = new HttpHelpdesk($erp, (string) $env('APP_URL', ''));
     $charges = new \ConnectTalk\Erp\HttpChargeDirectory($erp);
+    // respostas do SAC voltam ao WhatsApp e o que o cliente escreve entra no chamado (ADR 0008). SAC_SYNC=off desliga.
+    $sacConversation = strtolower((string) $env('SAC_SYNC', 'on')) !== 'off' ? new \ConnectTalk\Erp\HttpSacConversation($erp) : null;
 } else {
     $directory = $env('TALK_CONTACT_SQL') ? new SqlContactDirectory($db, (string) $env('TALK_CONTACT_SQL')) : new NullContactDirectory();
     $helpdesk = new NullHelpdesk();
@@ -148,6 +150,7 @@ return [
     'inbox' => new InboxQuery($db, $policy),
     'webhook' => new WebhookHandler($gateways, $conversations),
     'worker' => new OutboxWorker($db, $gateways, $events, $media),
+    'sac_sync' => new \ConnectTalk\Service\SacSync($db, $sacConversation ?? null, $conversations),
     'media' => $media,
     'sse' => new SseStream($db, $policy),
     'gateways' => $gateways,
