@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.7.1] — 2026-11-30 — login pelo ERP completo
+Pedidos do Djalma em 29 e 30/11/2026: desenvolvedor entra com acesso a tudo, alternador com todos os ambientes e foto do ERP.
+### Adicionado
+- **Desenvolvedor e administrador global do ERP entram como supervisor** (ADR 0739 do ERP), sem precisar de setor.
+- **Alternador de ambientes do ERP:** o menu "Connect Talk" mostra todos os ambientes que a pessoa abre no ERP (cada um pela
+  sua permissão; quem não tem o Studio não o vê) e leva a `/ambiente/{chave}` do ERP.
+- **Foto do perfil vem do ERP** no login e na lista da equipe (barra lateral, topo e Equipe). Migração 032.
+### Corrigido
+- `TALK_KEY` com o token do ERP (`ctk_`) explica o erro e como voltar a chave, em vez do erro fatal.
+
 ## [1.7.0] — 2026-11-29 — SAC do ERP nos dois sentidos
 Pedido do Djalma em 29/11/2026: "fazer toda a movimentação pelo ERP" (ADR 0008).
 ### Adicionado
