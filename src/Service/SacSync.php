@@ -16,7 +16,7 @@ use ConnectTalk\Support\Phone;
  *   O cursor fica em talk_settings 'sac_feed_after'; sac_message_id único impede mandar duas vezes.
  * - forwardInbound(): o que o cliente escreve na conversa que tem chamado, depois de aberto o chamado, entra no chamado
  *   como resposta de quem pediu (o ERP volta o chamado para atendimento e avisa a equipe), e o que o atendente responde
- *   entra como nota interna (ADR 0727 do ERP), sem mudar a situação. Idempotente por "tlk-msg-{id}".
+ *   entra como nota interna (ADR 0738 do ERP), sem mudar a situação. Idempotente por "tlk-msg-{id}".
  *
  * ERP fora do ar não trava nada: registra o erro e tenta de novo na próxima volta.
  */

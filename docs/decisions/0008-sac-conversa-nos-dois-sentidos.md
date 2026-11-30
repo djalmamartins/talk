@@ -15,7 +15,7 @@ ao cliente e a resposta do cliente não chegava ao SAC.
    passa a acompanhar o chamado) ou, sem conversa aberta, na conversa do chamado, que continua encerrada.
 2. O que o cliente escreve **depois** de aberto o chamado entra no chamado como resposta de quem pediu, até 48 h depois de
    chegar. Arquivo vai como indicação (o arquivo fica no Talk). O que o atendente responde ao cliente no Talk entra como
-   nota interna (`from: staff`, ADR 0727 do ERP), sem a assinatura, sem mudar a situação.
+   nota interna (`from: staff`, ADR 0738 do ERP), sem a assinatura, sem mudar a situação.
 3. Se o cliente responde numa conversa nova até 48 h depois de uma resposta do SAC, a conversa nova herda o chamado.
    Encerrar essa conversa não encerra o chamado.
 4. O cadastro do contato no ERP é conferido de novo a cada 12 h; sem resposta do ERP, fica o que já se sabia.

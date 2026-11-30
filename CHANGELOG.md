@@ -8,7 +8,7 @@ Pedido do Djalma em 29/11/2026: "fazer toda a movimentação pelo ERP" (ADR 0008
 - **Resposta do cliente chega ao SAC:** o que ele escreve depois de aberto o chamado entra no chamado (o ERP volta o
   chamado para atendimento e avisa a equipe). Se ele responde numa conversa nova até 48 h depois, ela continua o chamado.
 - **Resposta do atendente no chamado:** o que o atendente responde ao cliente no Talk, depois de aberto o chamado, entra
-  no chamado como nota interna ("Ana Souza respondeu ao cliente no WhatsApp"), sem mudar a situação (ADR 0727 do ERP).
+  no chamado como nota interna ("Ana Souza respondeu ao cliente no WhatsApp"), sem mudar a situação (ADR 0738 do ERP).
 - **Situação do chamado no painel da conversa** ("No SAC: Aguardando você · última resposta …"), lida na hora do ERP.
 - **Ícone grafite** (0.22.1 da `main`, aprovado em 28/11) no lugar do balão verde da 1.4.1: favicon, ícones do app instalado e SVG.
 - `SAC_SYNC` / `SAC_SYNC_SECONDS` no `.env` (padrão on / 15 s). Migração 031.
