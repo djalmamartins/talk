@@ -40,7 +40,7 @@ if [[ -z "$email" ]]; then
   token=$(sed -n 's/^ERP_API_TOKEN=//p' "$envf" | tail -1)
 else
 echo "2/5 Token do Talk no ERP (usuário $email)"
-out=$(docker exec "$erp" php tools/talk-token.php criar --usuario="$email" --nome="Connect Talk (lab)" 2>&1) || die "$out"
+out=$(docker exec "$erp" php tools/talk-token.php criar --usuario="$email" --nome="Connect Talk (lab)" --escopos=people.read,charges.read,tickets.write,staff.login 2>&1) || die "$out"
 echo "$out" | grep -v '^ERP_API_TOKEN=' | sed '/^$/d' | sed 's/^/   /'
 token=$(echo "$out" | sed -n 's/^ERP_API_TOKEN=\(ctk_[0-9a-f]*\).*/\1/p')
 [[ "$token" =~ ^ctk_[0-9a-f]{64}$ ]] || die "Não consegui ler o token na saída do ERP."
