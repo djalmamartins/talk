@@ -1,5 +1,64 @@
 # Changelog
 
+## [Não lançado] — 2026-11-30 (revisão de arquitetura, PR #4)
+### Segurança
+- Ações de uma conversa (aceitar, encerrar, transferir, etiquetas, responder…) só rodam por **POST**.
+  Antes, um GET em `/api/conversations/{id}/accept` (ou `/close`, `/tags`…) também executava a ação, e
+  GET não passa pela conferência de CSRF: um link de outro site aberto por um atendente logado podia
+  aceitar ou encerrar uma conversa, ou apagar as etiquetas do contato. Agora esses GET dão 404.
+  As telas já usavam POST, então nada muda para quem usa o sistema.
+- Auditoria da equipe (`talk_audit_log.ip`) gravava o IP do proxy Caddy, não o de quem fez a ação: o
+  IP era lido na montagem, antes do ajuste do `TRUST_PROXY`. Agora é lido na hora de gravar. O teste de
+  fumaça roda com `TRUST_PROXY=1` e confere o IP (falhava no código anterior).
+### Alterado
+- Sem `DB_DATABASE`, `DB_USERNAME` ou `TALK_KEY` no `.env`, o Talk para na subida dizendo qual falta
+  (antes, dava erro de banco ou de chave sem explicação). Quem já roda não precisa mudar nada.
+### Interno (sem mudança de comportamento)
+- Etapa 4B: "é laboratório?" calculado uma vez no `bootstrap.php` (estava repetido em 4 lugares).
+- Revisão de arquitetura em `docs/arquitetura-melhorias.md`, com plano em 5 etapas.
+- Etapa 1: o `public/index.php` deixou de consultar o banco no `/api/me`, no contato da conversa e
+  no simulador. As consultas foram para `StaffRepository::directory()`, `InboxQuery::contact()` e
+  a nova classe `Lab\Simulator`.
+- `Support\Signature::of()` substitui as 4 cópias da regra "Maria (Financeiro)" → "Maria".
+- Etapa 1B: as 4 consultas restantes saíram do `index.php`. Agora são `OutboxWorker::secondsSinceHeartbeat()`,
+  `isAlive()` e `heartbeat()` (que também servem ao `bin/talk-worker --check`, sem duplicar a regra dos 90 s),
+  `LoginGuard::check()`, `StaffRepository::email()` e `EventBus::lastId()`. O `index.php` não acessa mais o banco direto.
+- Etapa 2, preparo: `RoutesSmokeTest` sobe o site de verdade (`php -S`, modo lab) e compara 44 rotas
+  (código HTTP e chaves do JSON) com o retrato em `tests/Fixtures/routes-snapshot.json`. É a rede de
+  segurança para trocar o roteador.
+- Etapa 2A: roteador mínimo `Http\Router` (método + padrão, `{id}` numérico) e as 16 rotas de conversa
+  em `src/Http/Routes/conversations.php`. O `switch` de ações saiu do `index.php`.
+- Etapa 2B: rotas da equipe (usuários, setores, auditoria, troca de senha) em `src/Http/Routes/team.php`,
+  com método explícito em cada uma. Retrato das rotas ganhou 6 casos da equipe (gravado com o código anterior).
+- Etapa 2C: rotas dos números de WhatsApp em `src/Http/Routes/channels.php`. GET numa ação continua
+  respondendo 405 "Use POST." como antes. Retrato ganhou 5 casos de canais.
+- Etapa 2D: envio em massa e modelos em `src/Http/Routes/campaigns.php`. Iniciar, pausar, retomar e
+  cancelar só por POST (por GET essas URLs devolviam a campanha; agora dão 404, nenhuma tela usava).
+  Retrato ganhou 6 casos com campanha e modelo de verdade no banco.
+- Etapa 2E: o resto da API foi para `src/Http/Routes/inbox.php` (eu, avisos, conversas, busca, fila,
+  contatos, etiquetas, mensagens rápidas, relatórios, Jack) e `settings.php` (agendamentos, horário,
+  feriados). **Toda a API passa pelo roteador**; o `index.php` só cuida de sessão, CSRF, páginas,
+  mídia, SSE, webhooks e simulador. Retrato com 78 casos.
+- Etapa 2F: as 9 telas viraram uma tabela em `src/Http/Routes/pages.php` (caminho → tela → quem pode),
+  no lugar de 9 blocos repetidos de "tem login? tem permissão?". Retrato ganhou o atendente comum
+  (telas de supervisor voltam para `/`) e o destino de cada redirecionamento. 87 casos.
+- Etapa 2G: webhooks, login/logout, SSE, arquivos e simulador em `src/Http/Routes/web.php`.
+  **Etapa 2 concluída:** o `public/index.php` caiu de 634 para 165 linhas e só faz a montagem
+  (sessão, CSRF, respostas, erros) e o despacho; todas as rotas estão em `src/Http/Routes/`. Retrato com 93 casos.
+- Etapa 3 (divisão do `ConversationService` em `TicketBridge`, `ConversationStore`, `Triage` e
+  `InboundService`) foi **desfeita ao trazer a 1.7.0**: a 1.5.0–1.7.0 mudou justamente essas partes
+  (Geral, menu de setores, distribuição automática, chamado pelo botão com o protocolo TLK, consulta do
+  chamado pelo WhatsApp, SAC nos dois sentidos). O `ConversationService` ficou igual ao da `main`; a divisão
+  volta num PR próprio, em cima do código novo, para não misturar com a 1.0 que já está em produção.
+- Atualização para a 1.7.0: as rotas novas da `main` entraram no roteador, sem mudar comportamento:
+  entrada do app do celular e login pelo ERP em `web.php`; Fila como página inicial, `/atendimentos` e
+  `/servico` em `pages.php`; Serviço da Jack em `jack.php` (a conferência "Jack desligada = 404" e
+  "só supervisor e gerentes = 403" vale para todo `/api/jack/...`, como antes); `/api/app/push` e
+  `/api/app/logout` em `app.php`; equipe do ERP em `team.php`; 2ª via do boleto e situação do chamado
+  no SAC em `conversations.php`. O roteador ganhou parâmetro com regex (`{code:[a-f0-9]{64}}`) e
+  `before()` (conferência por prefixo). A 2ª via também usa `Signature::of()`.
+- Testes novos: `RouterTest` (com parâmetro por regex e `before()`), `LabAndDirectoryTest`, `RoutesSmokeTest` (115 rotas, incluindo app do celular com token, login pelo ERP, Serviço da Jack, 2ª via e chamado) e a assinatura no `SupportTest`. 274 testes passando no MariaDB 10.11.
+
 ## [1.7.0] — 2026-11-29 — SAC do ERP nos dois sentidos
 Pedido do Djalma em 29/11/2026: "fazer toda a movimentação pelo ERP" (ADR 0008).
 ### Adicionado
