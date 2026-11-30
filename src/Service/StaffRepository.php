@@ -41,9 +41,14 @@ final class StaffRepository
             'users' => $names,
             'staff' => $this->db->all(
                 "SELECT s.user_id, u.name, s.sector_id, s.role FROM talk_staff s JOIN talk_users u ON u.id = s.user_id
-                  WHERE u.active = 1 ORDER BY u.name"
+                  WHERE u.active = 1 AND u.is_bot = 0 ORDER BY u.name"
             ),
         ];
+    }
+
+    public function name(int $userId): string
+    {
+        return (string) ($this->db->one('SELECT name FROM talk_users WHERE id = ?', [$userId])['name'] ?? '');
     }
 
     public function email(int $userId): string

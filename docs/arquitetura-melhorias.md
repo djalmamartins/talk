@@ -1,6 +1,6 @@
 # Melhorias de arquitetura do Talk (revisão de 2026-11-20)
 
-Status: **concluída** em 2026-11-21 (ver "Andamento" e "O que ficou de fora").
+Status: **concluída** em 2026-11-21; **atualizada para a 1.7.0** em 2026-11-30 (ver "Andamento" e "O que ficou de fora").
 Base analisada: `claude/project-thread-bhzf0c` em `a977898` (0.22.0).
 
 ## Resumo
@@ -120,19 +120,39 @@ SSE, toasts) para `core.js` quando a próxima tela precisar, não antes.
   obrigatória no `.env`. As leituras do `.env` já estavam todas no `bootstrap.php`; uma classe `Config`
   só mudaria o lugar delas.
 
+- **2026-11-30 — atualização para a 1.7.0 (main):** a `main` recebeu a 1.0 (1.5.0 a 1.7.0) enquanto este
+  PR esperava. As rotas novas entraram no roteador sem mudar comportamento: entrada do app do celular e
+  login pelo ERP (`web.php`), Fila como página inicial, `/atendimentos` e `/servico` (`pages.php`), Serviço
+  da Jack (`jack.php`, novo), `/api/app/push` e `/api/app/logout` (`app.php`, novo), equipe do ERP
+  (`team.php`), 2ª via do boleto e situação do chamado no SAC (`conversations.php`). O `Http\Router` ganhou
+  parâmetro com regex (`{code:[a-f0-9]{64}}`, para o código do login pelo ERP) e `before()`, uma conferência
+  por prefixo que roda antes das rotas (Jack desligada = 404 e "só supervisor e gerentes" = 403 em todo
+  `/api/jack/...`, e "só pelo app" = 400 em `/api/app/...`), como era no `if` em sequência.
+  O retrato das rotas foi gravado de novo **com o código da `main`** (115 casos, 22 novos para as rotas da
+  1.0) e o código deste PR dá o mesmo retrato, menos os 3 casos do conserto do GET (ação por GET = 404).
+  **A etapa 3 foi desfeita:** a 1.5.0–1.7.0 mudou quase tudo que tinha sido separado (Geral, menu de
+  setores, distribuição automática, chamado só pelo botão com o protocolo TLK, consulta do chamado pelo
+  WhatsApp, SAC nos dois sentidos). Levar cada mudança para `InboundService`, `Triage`, `TicketBridge` e
+  `ConversationStore` à mão seria arriscado justo na parte que está em produção. O `ConversationService`
+  ficou igual ao da `main` (1.359 linhas); a divisão volta num PR próprio, em cima do código novo, com os
+  testes da 1.0 como rede de segurança.
+
 ## O que ficou de fora (de propósito)
 - **Classe `App` tipada no lugar do array `$app[...]`:** mexeria em todos os arquivos de rota e no worker
   só para trocar `['x']` por `->x`. Vale fazer junto com a próxima mudança grande, não sozinha.
 - **`core.js` no front:** como previsto, junto com a próxima tela.
-- **`ConversationActions`:** o que sobrou no `ConversationService` (458 linhas) são as ações do atendente;
-  separar seria só trocar o nome.
+- **Divisão do `ConversationService` (etapa 3):** desfeita na atualização para a 1.7.0 (ver acima). Com a
+  1.0 ele cresceu para 1.359 linhas; dividir de novo é o próximo passo, num PR separado. Cortes naturais
+  agora: entrada (mensagem, contato no ERP, avaliação, consulta do chamado), triagem e distribuição
+  (Jack, Geral, menu, distribuição automática), ponte com o SAC (abrir, transferir, encerrar, ligar
+  conversas ao mesmo chamado) e as ações do atendente.
 
 ## Resultado
 | | Antes | Depois |
 |---|---|---|
-| `public/index.php` | 634 linhas, 13 consultas SQL, todas as rotas | 165 linhas, 0 SQL, só monta e despacha |
-| `ConversationService` | 863 linhas, 4 responsabilidades | 458 linhas + `InboundService`, `Triage`, `TicketBridge`, `ConversationStore` |
-| Rotas | `if`/`switch` em sequência | `Http\Router` + 8 arquivos em `src/Http/Routes/` |
-| Testes | 151 | 161, incluindo retrato de 93 rotas com o site rodando de verdade |
+| `public/index.php` | 852 linhas na 1.7.0, consultas SQL, todas as rotas | 210 linhas, 0 SQL, só monta (sessão, token do app, CSRF) e despacha |
+| `ConversationService` | 1.359 linhas (1.7.0) | igual à `main`; a divisão fica para o próximo PR |
+| Rotas | `if`/`switch` em sequência | `Http\Router` + 10 arquivos em `src/Http/Routes/` |
+| Testes | 263 na 1.7.0 | 274, incluindo retrato de 115 rotas com o site rodando de verdade |
 
 Achados corrigidos no caminho: ações de conversa por GET pulavam o CSRF; auditoria gravava o IP do proxy.

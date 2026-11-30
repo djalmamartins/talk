@@ -47,11 +47,69 @@
             "error"
         ]
     ],
+    "anon GET /api/app/config": [
+        200,
+        [
+            "login",
+            "name",
+            "scheme"
+        ]
+    ],
+    "anon GET /app/entrar?state=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": [
+        400,
+        "text/plain"
+    ],
+    "anon POST /api/app/token": [
+        401,
+        [
+            "error"
+        ]
+    ],
+    "anon POST /api/app/login": [
+        401,
+        [
+            "error"
+        ]
+    ],
+    "anon GET /ambiente/entrar/talk/abababababababababababababababababababababababababababababababab": [
+        302,
+        "→ /login"
+    ],
+    "anon GET /ambiente/entrar/talk/curto": [
+        404,
+        "text/html"
+    ],
+    "app GET /api/me": [
+        401,
+        [
+            "error"
+        ]
+    ],
+    "app POST /api/app/push": [
+        422,
+        [
+            "error"
+        ]
+    ],
+    "app POST /api/app/logout": [
+        200,
+        [
+            "ok"
+        ]
+    ],
     "anon POST /login": [
         302,
         "→ /"
     ],
     "supervisor GET /": [
+        200,
+        "text/html"
+    ],
+    "supervisor GET /?aba=fila": [
+        200,
+        "text/html"
+    ],
+    "supervisor GET /atendimentos": [
         200,
         "text/html"
     ],
@@ -87,6 +145,10 @@
         200,
         "text/html"
     ],
+    "supervisor GET /servico": [
+        302,
+        "→ /"
+    ],
     "supervisor GET /api/me": [
         200,
         [
@@ -113,10 +175,14 @@
             "acertos",
             "com_sugestao",
             "conversas",
+            "dias",
             "erros",
+            "erros_recentes",
             "modo",
             "por_setor",
-            "taxa"
+            "sem_assunto",
+            "taxa",
+            "termos_dos_erros"
         ]
     ],
     "supervisor GET /api/contacts": [
@@ -174,6 +240,7 @@
         [
             [
                 "active",
+                "bot",
                 "closed_today",
                 "created_at",
                 "email",
@@ -198,6 +265,7 @@
                 "description",
                 "id",
                 "jack",
+                "menu_key",
                 "name",
                 "open_count",
                 "people",
@@ -253,6 +321,7 @@
         200,
         [
             "attendants",
+            "attending",
             "distribution",
             "now",
             "stats",
@@ -278,10 +347,35 @@
             "error"
         ]
     ],
-    "supervisor GET /api/team/users/{id}": [
+    "supervisor GET /api/jack/service": [
+        404,
+        [
+            "error"
+        ]
+    ],
+    "supervisor GET /api/jack/feedback": [
+        404,
+        [
+            "error"
+        ]
+    ],
+    "supervisor GET /api/jack/nada": [
+        404,
+        [
+            "error"
+        ]
+    ],
+    "supervisor GET /api/app/push": [
+        400,
+        [
+            "error"
+        ]
+    ],
+    "supervisor GET /api/team/users/{id}01": [
         200,
         [
             "active",
+            "bot",
             "closed_today",
             "created_at",
             "email",
@@ -295,10 +389,11 @@
             "sector_ids"
         ]
     ],
-    "supervisor POST /api/team/users/{id}": [
+    "supervisor POST /api/team/users/{id}01": [
         200,
         [
             "active",
+            "bot",
             "closed_today",
             "created_at",
             "email",
@@ -321,6 +416,7 @@
             "description",
             "id",
             "jack",
+            "menu_key",
             "name",
             "open_count",
             "people",
@@ -342,6 +438,7 @@
             "description",
             "id",
             "jack",
+            "menu_key",
             "name",
             "open_count",
             "people",
@@ -352,6 +449,15 @@
         422,
         [
             "error"
+        ]
+    ],
+    "supervisor POST /api/team/erp-sync": [
+        200,
+        [
+            "added",
+            "deactivated",
+            "total",
+            "updated"
         ]
     ],
     "supervisor GET /api/channels/{id}": [
@@ -524,6 +630,7 @@
             "history_pages",
             "history_total",
             "notes",
+            "sac",
             "tags"
         ]
     ],
@@ -535,6 +642,14 @@
             "page",
             "pages",
             "total"
+        ]
+    ],
+    "supervisor GET /api/conversations/{id}/charges": [
+        200,
+        [
+            "available",
+            "charges",
+            "reason"
         ]
     ],
     "supervisor GET /api/conversations/{id}/accept": [
@@ -558,10 +673,14 @@
             "closed_at",
             "closed_by",
             "contact_id",
+            "helpdesk_from_message_id",
+            "helpdesk_opened_by",
             "helpdesk_protocol",
             "helpdesk_ticket_id",
+            "helpdesk_url",
             "history_from_message_id",
             "id",
+            "jack_pending",
             "last_message_at",
             "legacy_protocol",
             "off_hours_at",
@@ -573,6 +692,8 @@
             "stage",
             "status",
             "subject",
+            "transfer_pending",
+            "transferred_by",
             "unread",
             "updated_at"
         ]
@@ -593,6 +714,18 @@
         200,
         [
             "ok"
+        ]
+    ],
+    "supervisor POST /api/conversations/{id}/ticket": [
+        409,
+        [
+            "error"
+        ]
+    ],
+    "supervisor POST /api/conversations/{id}/charges": [
+        500,
+        [
+            "error"
         ]
     ],
     "supervisor POST /api/conversations/{id}/acao-que-nao-existe": [
@@ -623,6 +756,7 @@
             "blocked_messages",
             "can_block",
             "created_at",
+            "erp_checked_at",
             "erp_person_id",
             "erp_snapshot",
             "history",
@@ -643,6 +777,7 @@
             "blocked_by",
             "blocked_messages",
             "created_at",
+            "erp_checked_at",
             "erp_person_id",
             "erp_snapshot",
             "id",
@@ -660,6 +795,7 @@
             "blocked_by",
             "blocked_messages",
             "created_at",
+            "erp_checked_at",
             "erp_person_id",
             "erp_snapshot",
             "id",
@@ -677,6 +813,7 @@
             "blocked_by",
             "blocked_messages",
             "created_at",
+            "erp_checked_at",
             "erp_person_id",
             "erp_snapshot",
             "id",
@@ -855,7 +992,23 @@
         200,
         "text/html"
     ],
+    "atendente GET /servico": [
+        302,
+        "→ /"
+    ],
     "atendente GET /api/jack/stats": [
+        403,
+        [
+            "error"
+        ]
+    ],
+    "atendente GET /api/jack/service": [
+        404,
+        [
+            "error"
+        ]
+    ],
+    "atendente POST /api/team/erp-sync": [
         403,
         [
             "error"

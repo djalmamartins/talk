@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 /**
  * Rotas do dia a dia do atendimento: quem sou eu, avisos, lista de conversas, busca, fila, contatos,
- * etiquetas, mensagens rápidas, relatórios e acertos da Jack.
+ * etiquetas, mensagens rápidas e relatórios. A Jack fica em jack.php.
  */
 
 use ConnectTalk\Domain\StaffMember;
@@ -23,12 +23,6 @@ return static function (Router $r, array $app, StaffMember $me, callable $json, 
     });
     $r->get('/api/search', fn () => $json($app['inbox']->search($me, $_GET)));
     $r->get('/api/queue', fn () => $json($app['queue']->overview($me)));
-    $r->get('/api/jack/stats', function () use ($app, $me, $json) {
-        if (!$me->supervisor && $me->managerSectors === []) {
-            $json(['error' => 'Só supervisor e gerentes veem os acertos da Jack.'], 403);
-        }
-        $json($app['jack']->stats(max(1, min(365, (int) ($_GET['days'] ?? 30)))));
-    });
 
     // contatos
     $cb = $app['contactbook'];

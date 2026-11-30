@@ -29,4 +29,29 @@ final class RouterTest extends TestCase
         $this->assertFalse($r->dispatch('POST', '/api/conversations/abc/accept'));
         $this->assertFalse($r->dispatch('POST', '/api/conversations/1/accept/x'));
     }
+
+    public function test_parametro_com_regex_fica_texto(): void
+    {
+        $r = new Router();
+        $got = null;
+        $r->get('/ambiente/entrar/talk/{code:[a-f0-9]{64}}', function (array $p) use (&$got) { $got = $p; });
+        $code = str_repeat('ab', 32);
+        $this->assertTrue($r->dispatch('GET', "/ambiente/entrar/talk/$code"));
+        $this->assertSame(['code' => $code], $got);
+        $this->assertFalse($r->dispatch('GET', '/ambiente/entrar/talk/' . str_repeat('z', 64)));
+        $this->assertFalse($r->dispatch('GET', '/ambiente/entrar/talk/abc'));
+    }
+
+    public function test_before_roda_para_o_prefixo_antes_das_rotas(): void
+    {
+        $r = new Router();
+        $log = [];
+        $r->before('/api/jack/', function (string $path) use (&$log) { $log[] = "antes $path"; });
+        $r->get('/api/jack/service', function () use (&$log) { $log[] = 'rota'; });
+        $r->get('/api/me', function () use (&$log) { $log[] = 'me'; });
+        $r->dispatch('GET', '/api/jack/service');
+        $r->dispatch('GET', '/api/me');
+        $r->dispatch('POST', '/api/jack/nada');
+        $this->assertSame(['antes /api/jack/service', 'rota', 'me', 'antes /api/jack/nada'], $log);
+    }
 }

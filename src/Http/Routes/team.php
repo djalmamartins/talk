@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-/** Rotas da equipe: usuários, setores, auditoria e troca da própria senha (/api/team/..., /api/me/password). */
+/** Rotas da equipe: usuários, setores, auditoria, equipe vinda do ERP e troca da própria senha (/api/team/..., /api/me/password). */
 
 use ConnectTalk\Domain\StaffMember;
 use ConnectTalk\Http\Router;
@@ -16,7 +16,22 @@ return static function (Router $r, array $app, StaffMember $me, callable $json, 
         $json(['ok' => true]);
     });
 
-    $r->get('/api/team/users', fn () => $json($team->users($me)));
+    // Equipe vinda do ERP (1.5.0): só o supervisor puxa a lista
+    $r->post('/api/team/erp-sync', function () use ($app, $me, $json) {
+        if (!$me->supervisor) {
+            $json(['error' => 'Só o supervisor atualiza a equipe.'], 403);
+        }
+        try {
+            $json($app['erp_login']->syncTeam($me->userId, $_SERVER['REMOTE_ADDR'] ?? null));
+        } catch (\Throwable $e) {
+            error_log('[talk] equipe do ERP: ' . $e->getMessage());
+            $json(['error' => 'Não foi possível buscar a equipe no Connect ERP agora.'], 502);
+        }
+    });
+
+    // Jack desligada: ela não aparece na equipe
+    $jackOn = $app['jack']->mode() !== 'off';
+    $r->get('/api/team/users', fn () => $json(array_values(array_filter($team->users($me), static fn (array $u): bool => $jackOn || empty($u['bot'])))));
     $r->post('/api/team/users', fn () => $json($team->saveUser($me, $body())));
     $r->get('/api/team/users/{id}', fn (array $p) => $json($team->user($me, $p['id'])));
     // mexer no próprio cadastro mantém esta sessão e atualiza o nome do topo

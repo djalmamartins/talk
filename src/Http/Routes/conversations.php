@@ -19,7 +19,7 @@ return static function (Router $r, array $app, StaffMember $me, callable $json, 
         $json(['conversation' => $conv, 'contact' => $app['inbox']->contact((int) $conv['contact_id']),
             'messages' => $app['inbox']->messages($me, $p['id']), 'can_act' => $app['policy']->canAct($me, $conv)]);
     });
-    $r->get('/api/conversations/{id}/panel', fn (array $p) => $json($app['contacts']->panel($me, $p['id'])));
+    $r->get('/api/conversations/{id}/panel', fn (array $p) => $json($app['contacts']->panel($me, $p['id']) + ['sac' => $svc->sacStatus($p['id'], $me)]));
     $r->get('/api/conversations/{id}/history', fn (array $p) => $json($app['contacts']->history($me, $p['id'], (int) ($_GET['pagina'] ?? 1))));
 
     $r->post('/api/conversations/{id}/accept', fn (array $p) => $json($svc->accept($p['id'], $me)));
@@ -54,7 +54,14 @@ return static function (Router $r, array $app, StaffMember $me, callable $json, 
     $r->post('/api/conversations/{id}/close', fn (array $p) => $json($svc->close($p['id'], $me, $body()['resolution'] ?? null)));
     $r->post('/api/conversations/{id}/ticket', function (array $p) use ($svc, $me, $json, $body) {
         $b = $body();
-        $json($svc->openTicketNow($p['id'], $me, (string) ($b['subject'] ?? ''), (string) ($b['description'] ?? '')));
+        $json($svc->openTicketNow($p['id'], $me, (string) ($b['subject'] ?? ''), (string) ($b['description'] ?? ''),
+            ($b['sector_id'] ?? null) ? (int) $b['sector_id'] : null));
+    });
+    // 2ª via do boleto: GET lista as cobranças em aberto; POST envia a escolhida ao cliente
+    $r->get('/api/conversations/{id}/charges', fn (array $p) => $json($app['second_copy']->list($me, $p['id'])));
+    $r->post('/api/conversations/{id}/charges', function (array $p) use ($app, $me, $json, $body, $sign) {
+        $b = $body();
+        $json(['message_id' => $app['second_copy']->send($p['id'], $me, (int) ($b['charge_id'] ?? 0), $sign((bool) ($b['sign'] ?? true)))]);
     });
     $r->post('/api/conversations/{id}/notes', fn (array $p) => $json(['message_id' => $svc->addNote($p['id'], $me, (string) ($body()['note'] ?? ''))]));
     $r->post('/api/conversations/{id}/read', function (array $p) use ($svc, $me, $json) {

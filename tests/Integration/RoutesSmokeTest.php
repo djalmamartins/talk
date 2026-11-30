@@ -19,6 +19,7 @@ final class RoutesSmokeTest extends DbTestCase
     private string $base = '';
     private string $cookies = '';
     private string $csrf = '';
+    private ?string $bearer = null;
 
     protected function setUp(): void
     {
@@ -45,9 +46,9 @@ final class RoutesSmokeTest extends DbTestCase
             usleep(100_000);
         }
         $this->cookies = tempnam(sys_get_temp_dir(), 'talk-cookies');
-        $this->db->insert('talk_users', ['id' => 1, 'name' => 'Sara (Supervisão)', 'email' => 'sara@exemplo.test',
+        $this->db->insert('talk_users', ['id' => 101, 'name' => 'Sara (Supervisão)', 'email' => 'sara@exemplo.test',
             'password_hash' => password_hash('segredo', PASSWORD_DEFAULT)]);
-        $this->db->insert('talk_staff', ['user_id' => 1, 'sector_id' => null, 'role' => 'supervisor']);
+        $this->db->insert('talk_staff', ['user_id' => 101, 'sector_id' => null, 'role' => 'supervisor']);
         $this->db->insert('talk_channels', ['name' => 'Simulado', 'kind' => 'lab', 'purpose' => 'attendance',
             'config_encrypted' => $this->crypto->encrypt([])]);
     }
@@ -83,30 +84,49 @@ final class RoutesSmokeTest extends DbTestCase
         $take('GET', '/logout');
         $take('GET', '/media/1');
         $take('GET', '/lab/customer?phone=5531900000000');
+        // app do celular antes do login (login pelo ERP desligado no laboratório)
+        $take('GET', '/api/app/config');
+        $take('GET', '/app/entrar?state=' . str_repeat('a', 32));
+        $take('POST', '/api/app/token', ['code' => 'x', 'state' => 'y'], false);
+        $take('POST', '/api/app/login', ['email' => 'sara@exemplo.test', 'password' => 'errada'], false);
+        $take('GET', '/ambiente/entrar/talk/' . str_repeat('ab', 32));
+        $take('GET', '/ambiente/entrar/talk/curto');
+        $this->bearer = 'tka_invalido';
+        $take('GET', '/api/me');
+        $this->bearer = (new \ConnectTalk\Service\AppTokens($this->db, 30))->issue(101, 'Teste', 'ios');
+        $who = 'app';
+        $take('GET', '/api/me');
+        $take('POST', '/api/app/push', ['push_token' => 'ExponentPushToken[teste]'], false);
+        $take('POST', '/api/app/logout', [], false);
+        $take('GET', '/api/me');
+        $this->bearer = null;
+        $who = 'anon';
 
         // login
         $this->request('GET', '/login');
         $take('POST', '/login', ['email' => 'sara@exemplo.test', 'password' => 'segredo', 'csrf' => $this->csrf]);
         $who = 'supervisor';
 
-        foreach (['/', '/contatos', '/agendamentos', '/envios', '/configuracoes', '/equipe', '/conexoes', '/painel', '/fila'] as $page) {
+        foreach (['/', '/?aba=fila', '/atendimentos', '/contatos', '/agendamentos', '/envios', '/configuracoes', '/equipe', '/conexoes', '/painel', '/fila', '/servico'] as $page) {
             $take('GET', $page);
         }
         foreach (['/api/me', '/api/notifications', '/api/conversations?tab=pending', '/api/jack/stats', '/api/contacts', '/api/templates',
             '/api/campaigns', '/api/schedules', '/api/settings/hours', '/api/team/users', '/api/team/sectors', '/api/team/audit',
-            '/api/channels', '/api/reports', '/api/queue', '/api/tags', '/api/quick-messages', '/api/search?q=boleto', '/api/nao-existe'] as $api) {
+            '/api/channels', '/api/reports', '/api/queue', '/api/tags', '/api/quick-messages', '/api/search?q=boleto', '/api/nao-existe',
+            '/api/jack/service', '/api/jack/feedback', '/api/jack/nada', '/api/app/push'] as $api) {
             $take('GET', $api);
         }
 
         // equipe
-        $take('GET', '/api/team/users/1');
-        $take('POST', '/api/team/users/1', ['name' => 'Sara (Supervisão)', 'email' => 'sara@exemplo.test', 'role' => 'supervisor']);
+        $take('GET', '/api/team/users/101');
+        $take('POST', '/api/team/users/101', ['name' => 'Sara (Supervisão)', 'email' => 'sara@exemplo.test', 'role' => 'supervisor']);
         // auditoria grava o IP do cliente (atrás do proxy), não o do proxy
         $this->assertSame('203.0.113.7', $this->db->one('SELECT ip FROM talk_audit_log ORDER BY id DESC LIMIT 1')['ip'] ?? null);
         $take('GET', '/api/team/sectors/' . $this->sectors['Financeiro']);
         $take('POST', '/api/team/sectors/' . $this->sectors['Financeiro'] . '/deactivate');
         $take('POST', '/api/team/sectors/' . $this->sectors['Financeiro'] . '/activate');
         $take('POST', '/api/me/password', ['current' => 'errada', 'new' => 'NovaSenha#2026']);
+        $take('POST', '/api/team/erp-sync');
         $shot = array_combine(array_map(fn ($k) => preg_replace('#/sectors/\d+#', '/sectors/{id}', $k), array_keys($shot)), $shot);
 
         // canais (o simulado criado no setUp é o 2º canal)
@@ -121,7 +141,7 @@ final class RoutesSmokeTest extends DbTestCase
         // envio em massa: modelo e campanha em rascunho direto no banco (sem disparar nada)
         $tpl = $this->db->insert('talk_templates', ['channel_id' => $this->channelId, 'name' => 'aviso_manutencao', 'body' => 'Olá {{1}}, aviso de manutenção.', 'variables' => 1]);
         $cid = $this->db->insert('talk_campaigns', ['name' => 'Aviso', 'channel_id' => $this->channelId, 'template_id' => $tpl,
-            'sector_id' => $this->sectors['Manutenção'], 'audience' => '{"type":"list","rows":[]}', 'created_by' => 1]);
+            'sector_id' => $this->sectors['Manutenção'], 'audience' => '{"type":"list","rows":[]}', 'created_by' => 101]);
         $take('POST', '/api/campaigns/preview', ['template_id' => $tpl, 'audience' => ['type' => 'list', 'rows' => []]]);
         $take('GET', "/api/campaigns/$cid");
         $take('GET', "/api/campaigns/$cid/recipients");
@@ -134,7 +154,7 @@ final class RoutesSmokeTest extends DbTestCase
         $id = (int) ($take('POST', '/lab/simulate', ['text' => 'Preciso da segunda via do boleto', 'phone' => '5531977776666', 'name' => 'Rita'])['conversation_id'] ?? 0);
         $this->assertGreaterThan(0, $id);
         $shot = array_combine(array_map(fn ($k) => str_replace("/$id", '/{id}', $k), array_keys($shot)), $shot);
-        foreach (['', '/panel', '/history'] as $sub) {
+        foreach (['', '/panel', '/history', '/charges'] as $sub) {
             $take('GET', "/api/conversations/$id$sub");
         }
         // ação por GET não pode rodar: o CSRF só é conferido em POST (antes, GET /tags apagava as etiquetas)
@@ -145,6 +165,8 @@ final class RoutesSmokeTest extends DbTestCase
         $take('POST', "/api/conversations/$id/reply", ['text' => 'Já envio.']);
         $take('POST', "/api/conversations/$id/notes", ['note' => 'Cliente pediu por e-mail também.']);
         $take('POST', "/api/conversations/$id/read");
+        $take('POST', "/api/conversations/$id/ticket", ['subject' => 'Segunda via', 'description' => 'Cliente pediu a segunda via do boleto.']);
+        $take('POST', "/api/conversations/$id/charges", ['charge_id' => 1]);
         $take('POST', "/api/conversations/$id/acao-que-nao-existe");
         $take('GET', '/lab/customer?phone=5531977776666');
         $take('GET', '/media/999999');
@@ -177,16 +199,18 @@ final class RoutesSmokeTest extends DbTestCase
         $take('POST', '/logout', ['csrf' => $this->csrf], false);
         $who = 'anon';
         $take('GET', '/fila');
-        $this->db->insert('talk_users', ['id' => 2, 'name' => 'Ana (Financeiro)', 'email' => 'ana@exemplo.test',
+        $this->db->insert('talk_users', ['id' => 102, 'name' => 'Ana (Financeiro)', 'email' => 'ana@exemplo.test',
             'password_hash' => password_hash('segredo', PASSWORD_DEFAULT)]);
-        $this->db->insert('talk_staff', ['user_id' => 2, 'sector_id' => $this->sectors['Financeiro'], 'role' => 'agent']);
+        $this->db->insert('talk_staff', ['user_id' => 102, 'sector_id' => $this->sectors['Financeiro'], 'role' => 'agent']);
         $this->request('GET', '/login');
         $this->request('POST', '/login', ['email' => 'ana@exemplo.test', 'password' => 'segredo', 'csrf' => $this->csrf], false);
         $who = 'atendente';
-        foreach (['/', '/envios', '/configuracoes', '/equipe', '/conexoes', '/fila'] as $page) {
+        foreach (['/', '/envios', '/configuracoes', '/equipe', '/conexoes', '/fila', '/servico'] as $page) {
             $take('GET', $page);
         }
         $take('GET', '/api/jack/stats');
+        $take('GET', '/api/jack/service');
+        $take('POST', '/api/team/erp-sync');
 
         if (getenv('UPDATE_ROUTES_SNAPSHOT') === '1' || !is_file(self::SNAPSHOT)) {
             file_put_contents(self::SNAPSHOT, json_encode($shot, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) . "\n");
@@ -200,6 +224,9 @@ final class RoutesSmokeTest extends DbTestCase
     {
         $ch = curl_init($this->base . $path);
         $headers = ['Accept: application/json', 'X-Forwarded-For: 203.0.113.7'];
+        if ($this->bearer !== null) {
+            $headers[] = 'Authorization: Bearer ' . $this->bearer;
+        }
         if ($method === 'POST' && $withCsrf) {
             $headers[] = 'X-CSRF: ' . $this->csrf;
         }

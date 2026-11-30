@@ -50,7 +50,7 @@ final class LoginGuard
     /** Usuário ativo com esse e-mail e senha, ou null. Não conta tentativa: quem chama decide. */
     public function check(string $email, string $password): ?array
     {
-        $u = $this->db->one('SELECT * FROM talk_users WHERE email = ? AND active = 1', [mb_strtolower(trim($email))]);
+        $u = $this->db->one('SELECT * FROM talk_users WHERE email = ? AND active = 1 AND is_bot = 0', [mb_strtolower(trim($email))]);
         return $u && password_verify($password, $u['password_hash']) ? $u : null;
     }
 }
