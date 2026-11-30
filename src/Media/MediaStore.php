@@ -27,8 +27,48 @@ final class MediaStore
     ];
     public const MAX_BYTES = 16 * 1024 * 1024; // limite do WhatsApp para mídia (documento vai até 100 MB, mas 16 MB basta)
 
-    public function __construct(private string $root)
+    /** Áudios que o iPhone não toca (o AVPlayer não abre Ogg/Opus, WebM nem AMR); o app pede uma cópia em M4A. */
+    public const NEEDS_M4A = ['audio/ogg', 'audio/webm', 'audio/amr'];
+
+    /** @param string $ffmpeg caminho do ffmpeg; vazio desliga a conversão */
+    public function __construct(private string $root, private string $ffmpeg = 'ffmpeg')
     {
+    }
+
+    /**
+     * Cópia em M4A (AAC) de um áudio guardado, para o app do iPhone. Fica ao lado do original (<arquivo>.m4a) e é
+     * feita uma vez só. Devolve null quando o tipo já toca no iPhone; erro quando não há ffmpeg ou a conversão falha.
+     */
+    public function m4a(string $abs, string $mime): ?string
+    {
+        if (!in_array($mime, self::NEEDS_M4A, true)) {
+            return null;
+        }
+        $out = $abs . '.m4a';
+        if (is_file($out) && filesize($out) > 0) {
+            return $out;
+        }
+        if ($this->ffmpeg === '') {
+            throw new DomainError('Este áudio só toca pela web.', 415);
+        }
+        $tmp = $abs . '.' . bin2hex(random_bytes(4)) . '.tmp.m4a';
+        // sem shell: argumentos em lista; -vn tira capa/vídeo; mono 64 kbps basta para voz
+        $cmd = [$this->ffmpeg, '-nostdin', '-hide_banner', '-loglevel', 'error', '-y', '-i', $abs, '-vn', '-ac', '1',
+            '-c:a', 'aac', '-b:a', '64k', '-movflags', '+faststart', '-f', 'mp4', $tmp];
+        $proc = @proc_open($cmd, [0 => ['file', '/dev/null', 'r'], 1 => ['file', '/dev/null', 'w'], 2 => ['pipe', 'w']], $pipes);
+        if (!is_resource($proc)) {
+            throw new DomainError('Este áudio só toca pela web.', 415);
+        }
+        $err = stream_get_contents($pipes[2]);
+        fclose($pipes[2]);
+        $code = proc_close($proc);
+        if ($code !== 0 || !is_file($tmp) || filesize($tmp) === 0) {
+            @unlink($tmp);
+            error_log('ffmpeg falhou (' . $code . '): ' . mb_substr(trim((string) $err), 0, 300));
+            throw new DomainError('Não consegui preparar este áudio. Ouça pela web.', 415);
+        }
+        rename($tmp, $out);
+        return $out;
     }
 
     /** @return array{path:string, mime:string, type:string, size:int, name:string} */
