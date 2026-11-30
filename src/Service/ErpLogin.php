@@ -48,8 +48,9 @@ final class ErpLogin
         $erpId = (int) $who['id'];
         $email = mb_strtolower(trim((string) ($who['email'] ?? '')));
         $name = mb_substr(trim((string) ($who['name'] ?? '')) ?: $email, 0, 100);
+        $admin = !empty($who['admin']);
 
-        return $this->db->transaction(function () use ($erpId, $email, $name, $ip): ?array {
+        $r = $this->db->transaction(function () use ($erpId, $email, $name, $ip): ?array {
             $u = $this->db->one('SELECT * FROM talk_users WHERE erp_user_id = ? AND is_bot = 0 LIMIT 1', [$erpId]);
             if (!$u && $email !== '') {
                 // só liga pelo e-mail um perfil que ainda não é de outra pessoa do ERP
@@ -79,6 +80,20 @@ final class ErpLogin
             }
             return ['id' => (int) $u['id'], 'name' => $name ?: (string) $u['name']];
         });
+        if ($r !== null && $admin) {
+            $this->makeSupervisor((int) $r['id'], $ip);
+        }
+        return $r;
+    }
+
+    /** Desenvolvedor e Administrador global do ERP (ADR 0739 do ERP) entram como supervisor: veem todos os setores. */
+    private function makeSupervisor(int $userId, ?string $ip): void
+    {
+        if ($this->db->one("SELECT id FROM talk_staff WHERE user_id = ? AND role = 'supervisor'", [$userId])) {
+            return;
+        }
+        $this->db->run("INSERT INTO talk_staff (user_id, sector_id, role) VALUES (?, NULL, 'supervisor')", [$userId]);
+        $this->audit($userId, 'erp_admin_supervisor', ['user_id' => $userId], $ip);
     }
 
     /**
@@ -135,6 +150,7 @@ final class ErpLogin
                     continue;
                 }
                 $seen[] = $erpId;
+                $promote = !empty($p['admin']);
                 $u = $this->db->one('SELECT * FROM talk_users WHERE erp_user_id = ? AND is_bot = 0 LIMIT 1', [$erpId])
                     ?? $this->db->one('SELECT * FROM talk_users WHERE email = ? AND erp_user_id IS NULL AND is_bot = 0', [$email]);
                 if ($u === null) {
@@ -146,8 +162,12 @@ final class ErpLogin
                         'erp_user_id' => $erpId, 'active' => 1,
                     ]);
                     $this->audit($actorId ?? $id, 'erp_sync_add', ['erp_user_id' => $erpId, 'user_id' => $id], $ip);
+                    $promote && $this->makeSupervisor($id, $ip);
                     $out['added']++;
                     continue;
+                }
+                if ($promote) {
+                    $this->makeSupervisor((int) $u['id'], $ip);
                 }
                 $taken = $email !== $u['email'] && $this->db->one('SELECT id FROM talk_users WHERE email = ? AND id <> ?', [$email, (int) $u['id']]);
                 if ((int) ($u['erp_user_id'] ?? 0) !== $erpId || $u['name'] !== $name || (!$taken && $u['email'] !== $email)) {

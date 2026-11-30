@@ -48,6 +48,16 @@ final class ErpLoginTest extends DbTestCase
         $this->assertNotNull($this->db->one("SELECT id FROM talk_audit_log WHERE action = 'erp_first_login' AND target_id = ?", [$who['id']]));
     }
 
+    public function test_desenvolvedor_do_erp_entra_como_supervisor(): void
+    {
+        $this->erpSays(200, ['id' => 7, 'name' => 'Djalma Martins', 'email' => 'dev@connect.com.br', 'admin' => true]);
+        $who = $this->login()->exchange($this->code);
+        $this->assertTrue((new \ConnectTalk\Service\StaffRepository($this->db))->find($who['id'])->supervisor);
+        $this->erpSays(200, ['id' => 7, 'name' => 'Djalma Martins', 'email' => 'dev@connect.com.br', 'admin' => true]);
+        $this->login()->exchange($this->code); // segundo login não duplica
+        $this->assertSame(1, (int) $this->db->one("SELECT COUNT(*) n FROM talk_staff WHERE user_id = ? AND role = 'supervisor'", [$who['id']])['n']);
+    }
+
     public function test_liga_pelo_email_o_supervisor_do_setup_e_depois_pelo_id(): void
     {
         $sup = $this->db->insert('talk_users', ['name' => 'Djalma', 'email' => 'djalma@connect.com.br', 'password_hash' => 'x']);
