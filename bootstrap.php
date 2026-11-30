@@ -94,7 +94,7 @@ $sacOn = $helpdesk instanceof HttpHelpdesk;
 // Login (ADR 0006): com o ERP ligado, só pelo Connect ERP (talk.access por usuário). TALK_LOGIN=senha volta às senhas do Talk.
 $erpLoginOn = strtolower((string) $env('TALK_LOGIN', ($env('ERP_API_URL') && $env('ERP_WEB_URL')) ? 'erp' : 'senha')) === 'erp'
     && isset($erp) && $env('ERP_WEB_URL');
-$erpLogin = new \ConnectTalk\Service\ErpLogin($db, $erp ?? null, (bool) $erpLoginOn, (int) $env('TALK_LOGIN_RECHECK_SECONDS', '600'));
+$erpLogin = new \ConnectTalk\Service\ErpLogin($db, $erp ?? null, (bool) $erpLoginOn, (int) $env('TALK_LOGIN_RECHECK_SECONDS', '600'), (string) $env('ERP_WEB_URL', ''));
 // números de teste da Jack (DDD 00, bin/jack-carga.php) nunca vão ao ERP nem saem pelo WhatsApp (GatewayFactory)
 $directory = new \ConnectTalk\Erp\TestSafeDirectory($directory);
 $helpdesk = new \ConnectTalk\Erp\TestSafeHelpdesk($helpdesk);

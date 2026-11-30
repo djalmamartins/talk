@@ -26,7 +26,7 @@ final class ErpApi
         $data = $r['body'] !== '' ? json_decode($r['body'], true) : null;
         if ($r['status'] >= 500 || ($r['status'] >= 400 && $r['status'] !== 404)) {
             $msg = is_array($data) ? (string) ($data['error']['message'] ?? $data['error']['code'] ?? '') : '';
-            throw new \RuntimeException("ERP respondeu {$r['status']} em $method $path" . ($msg ? ": $msg" : ''));
+            throw new ErpError($r['status'], $msg, "ERP respondeu {$r['status']} em $method $path" . ($msg ? ": $msg" : ''));
         }
         return ['status' => $r['status'], 'data' => $data];
     }

@@ -85,6 +85,8 @@ final class ErpLoginTest extends DbTestCase
         $this->login()->exchange($this->code);
         $this->assertNull($this->db->one('SELECT photo_url FROM talk_users WHERE id = ?', [$who['id']])['photo_url'], 'Tirou a foto no ERP: some no Talk.');
         $this->assertNull(ErpLogin::photo('javascript:alert(1)'));
+        $this->assertSame('https://erp.connect.lab/storage/images/cache/ana-80x80.webp?v=2',
+            ErpLogin::photo('http://host.docker.internal:8088/storage/images/cache/ana-80x80.webp?v=2', 'https://erp.connect.lab/'), 'No lab, a foto abre pelo endereço web do ERP.');
         $this->assertNull(ErpLogin::photo('https://x/' . str_repeat('a', 600)));
     }
 

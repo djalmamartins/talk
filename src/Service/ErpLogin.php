@@ -20,7 +20,7 @@ use ConnectTalk\Support\Db;
  */
 final class ErpLogin
 {
-    public function __construct(private Db $db, private ?ErpApi $erp, private bool $on, private int $everySeconds = 600)
+    public function __construct(private Db $db, private ?ErpApi $erp, private bool $on, private int $everySeconds = 600, private string $erpWebUrl = '')
     {
     }
 
@@ -86,17 +86,28 @@ final class ErpLogin
         if ($r !== null) {
             $r['environments'] = self::environments($who['environments'] ?? null);
             if (array_key_exists('photo', $who)) {
-                $this->db->run('UPDATE talk_users SET photo_url = ? WHERE id = ?', [self::photo($who['photo']), (int) $r['id']]);
+                $this->db->run('UPDATE talk_users SET photo_url = ? WHERE id = ?', [self::photo($who['photo'], $this->erpWebUrl), (int) $r['id']]);
             }
         }
         return $r;
     }
 
     /** Só link http(s) vira foto; o resto (ou null) mostra as iniciais. */
-    public static function photo(mixed $url): ?string
+    public static function photo(mixed $url, string $erpWebUrl = ''): ?string
     {
         $url = is_string($url) ? trim($url) : '';
-        return $url !== '' && strlen($url) <= 500 && preg_match('#^https?://[^\s"\'<>]+$#i', $url) ? $url : null;
+        if ($url === '' || strlen($url) > 500 || !preg_match('#^https?://[^\s"\'<>]+$#i', $url)) {
+            return null;
+        }
+        // O ERP monta o link com o endereço por onde o Talk o chamou (no lab, host.docker.internal) ou com o de
+        // produção; quem abre a foto é o navegador, então vale o endereço web do ERP (ERP_WEB_URL) com o mesmo caminho.
+        $base = rtrim(trim($erpWebUrl), '/');
+        if ($base !== '' && preg_match('#^https?://[^/\s]+$#i', $base)) {
+            $path = (string) parse_url($url, PHP_URL_PATH);
+            $query = parse_url($url, PHP_URL_QUERY);
+            $url = $base . ($path !== '' ? $path : '/') . ($query ? '?' . $query : '');
+        }
+        return strlen($url) <= 500 ? $url : null;
     }
 
     /**
@@ -209,7 +220,7 @@ final class ErpLogin
                 $seen[] = $erpId;
                 $promote = !empty($p['admin']);
                 $hasPhoto = array_key_exists('photo', $p);
-                $photo = self::photo($p['photo'] ?? null);
+                $photo = self::photo($p['photo'] ?? null, $this->erpWebUrl);
                 $u = $this->db->one('SELECT * FROM talk_users WHERE erp_user_id = ? AND is_bot = 0 LIMIT 1', [$erpId])
                     ?? $this->db->one('SELECT * FROM talk_users WHERE email = ? AND erp_user_id IS NULL AND is_bot = 0', [$email]);
                 if ($u === null) {

@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.7.2] — 2026-11-30 — motivo do SAC e foto no lab
+### Corrigido
+- **Abrir chamado mostra o motivo:** quando o ERP recusa (dados do morador, token, escopo) ou não é alcançado, o atendente vê a
+  razão em vez de só "o SAC do ERP não respondeu".
+- **Foto do ERP no lab:** o link da foto passa a usar o `ERP_WEB_URL` (o ERP o montava com o endereço de produção quando o
+  Talk o chamava por `host.docker.internal`).
+
 ## [1.7.1] — 2026-11-30 — login pelo ERP completo
 Pedidos do Djalma em 29 e 30/11/2026: desenvolvedor entra com acesso a tudo, alternador com todos os ambientes e foto do ERP.
 ### Adicionado
