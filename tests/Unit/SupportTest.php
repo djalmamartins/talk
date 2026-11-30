@@ -35,6 +35,12 @@ final class SupportTest extends TestCase
         (new Crypto(random_bytes(32)))->decrypt($enc);
     }
 
+    public function test_token_do_erp_na_talk_key_explica_o_erro(): void
+    {
+        $this->expectExceptionMessage('ERP_API_TOKEN');
+        Crypto::fromBase64('ctk_' . str_repeat('a', 64));
+    }
+
     public function test_planilha_nao_vira_formula(): void
     {
         $this->assertSame("'=HYPERLINK(\"x\")", \ConnectTalk\Service\ReportService::csvCell('=HYPERLINK("x")'));

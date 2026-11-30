@@ -15,6 +15,11 @@ final class Crypto
 
     public static function fromBase64(string $b64): self
     {
+        if (str_starts_with(trim($b64), 'ctk_')) {
+            // erro comum: o token do ERP colado na linha errada do .env
+            throw new \InvalidArgumentException('TALK_KEY no .env está com um token do ERP (ctk_…). O token vai em ERP_API_TOKEN; '
+                . 'a TALK_KEY é a chave do Talk (base64 de 32 bytes): volte a de um .env.bak-* ou, numa instalação nova, gere com openssl rand -base64 32.');
+        }
         return new self((string) base64_decode($b64, true));
     }
 
