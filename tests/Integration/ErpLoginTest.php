@@ -54,8 +54,38 @@ final class ErpLoginTest extends DbTestCase
         $who = $this->login()->exchange($this->code);
         $this->assertTrue((new \ConnectTalk\Service\StaffRepository($this->db))->find($who['id'])->supervisor);
         $this->erpSays(200, ['id' => 7, 'name' => 'Djalma Martins', 'email' => 'dev@connect.com.br', 'admin' => true]);
+        $this->assertNull($who['environments'], 'ERP sem a lista: alternador de antes.');
         $this->login()->exchange($this->code); // segundo login não duplica
         $this->assertSame(1, (int) $this->db->one("SELECT COUNT(*) n FROM talk_staff WHERE user_id = ? AND role = 'supervisor'", [$who['id']])['n']);
+    }
+
+    public function test_alternador_so_com_os_ambientes_que_a_pessoa_abre(): void
+    {
+        $this->erpSays(200, ['id' => 8, 'name' => 'Bia', 'email' => 'bia@connect.com.br', 'environments' => [
+            ['key' => 'erp', 'label' => 'ERP Connect Condomínios', 'description' => 'Gestão administrativa'],
+            ['key' => 'talk', 'label' => 'Talk', 'description' => 'Atendimento por WhatsApp'],
+            ['key' => '../x', 'label' => 'ruim'],
+        ]]);
+        $who = $this->login()->exchange($this->code);
+        $this->assertSame(['erp', 'talk'], array_column($who['environments'], 'key'));
+        $items = ErpLogin::switcher([], $who['environments'], 'https://erp.connect.lab/');
+        $this->assertSame('https://erp.connect.lab/ambiente/erp', $items[0]['href']);
+        $this->assertSame(['/', true, 'Connect Talk'], [$items[1]['href'], $items[1]['current'], $items[1]['label']]);
+        $this->assertNotContains('studio', array_column($items, 'key'));
+        $fallback = [['key' => 'erp', 'href' => null]];
+        $this->assertSame($fallback, ErpLogin::switcher($fallback, null, 'https://erp.connect.lab'));
+    }
+
+    public function test_foto_vem_do_erp(): void
+    {
+        $this->erpSays(200, ['id' => 9, 'name' => 'Caio', 'email' => 'caio@connect.com.br', 'photo' => 'https://erp.connect.lab/storage/avatars/9.jpg']);
+        $who = $this->login()->exchange($this->code);
+        $this->assertSame('https://erp.connect.lab/storage/avatars/9.jpg', $this->db->one('SELECT photo_url FROM talk_users WHERE id = ?', [$who['id']])['photo_url']);
+        $this->erpSays(200, ['id' => 9, 'name' => 'Caio', 'email' => 'caio@connect.com.br', 'photo' => null]);
+        $this->login()->exchange($this->code);
+        $this->assertNull($this->db->one('SELECT photo_url FROM talk_users WHERE id = ?', [$who['id']])['photo_url'], 'Tirou a foto no ERP: some no Talk.');
+        $this->assertNull(ErpLogin::photo('javascript:alert(1)'));
+        $this->assertNull(ErpLogin::photo('https://x/' . str_repeat('a', 600)));
     }
 
     public function test_liga_pelo_email_o_supervisor_do_setup_e_depois_pelo_id(): void

@@ -150,8 +150,10 @@ $view = static function (string $name, array $vars = []) use ($app): never {
     $vars['isSupervisor'] = $sm !== null && $sm->supervisor;
     $vars['canBulk'] = $sm !== null && ($sm->supervisor || $sm->managerSectors);
     $vars['roleLabel'] = $sm === null ? '' : ($sm->supervisor ? 'Supervisor' : ($sm->managerSectors ? 'Gerente de setor' : 'Atendente'));
-    $vars['userEmail'] = $sm !== null ? (string) ($app['db']->one('SELECT email FROM talk_users WHERE id = ?', [$sm->userId])['email'] ?? '') : '';
-    $vars['systems'] = $app['systems'];
+    $me = $sm !== null ? $app['db']->one('SELECT email, photo_url FROM talk_users WHERE id = ?', [$sm->userId]) : null;
+    $vars['userEmail'] = (string) ($me['email'] ?? '');
+    $vars['userPhoto'] = $me['photo_url'] ?? null; // foto do perfil no ERP (ADR 0739 do ERP)
+    $vars['systems'] = \ConnectTalk\Service\ErpLogin::switcher($app['systems'], $_SESSION['erp_envs'] ?? null, (string) $app['env']('ERP_WEB_URL', ''));
     $vars['jackOn'] = $app['jack']->mode() !== 'off'; // 1.5.0: Jack desligada some de todas as telas
     $vars['erpLoginOn'] = $app['erp_login']->enabled(); // login pelo ERP: sem senha do Talk (Trocar senha some)
     extract($vars);
@@ -290,6 +292,7 @@ try {
         $_SESSION['user_name'] = $who['name'];
         $_SESSION['auth_at'] = time();
         $_SESSION['erp_checked_at'] = time();
+        $_SESSION['erp_envs'] = $who['environments'] ?? null; // alternador: só os ambientes que a pessoa abre no ERP
         $_SESSION['csrf'] = bin2hex(random_bytes(16));
         header('Location: /');
         exit;

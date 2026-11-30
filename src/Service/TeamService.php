@@ -29,7 +29,7 @@ final class TeamService
     {
         $this->assertSupervisor($u);
         $rows = $this->db->all(
-            "SELECT u.id, u.name, u.email, u.active, u.is_bot, u.erp_user_id, u.last_seen_at, u.created_at,
+            "SELECT u.id, u.name, u.email, u.photo_url, u.active, u.is_bot, u.erp_user_id, u.last_seen_at, u.created_at,
                     (u.last_seen_at IS NOT NULL AND u.last_seen_at >= NOW() - INTERVAL 60 SECOND) AS online,
                     (SELECT COUNT(*) FROM talk_conversations c WHERE c.assigned_user_id = u.id AND c.status = 'open') AS open_count,
                     (SELECT COUNT(*) FROM talk_conversations c WHERE c.assigned_user_id = u.id AND c.status = 'closed' AND c.closed_at >= CURDATE()) AS closed_today

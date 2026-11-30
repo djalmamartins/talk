@@ -20,7 +20,7 @@ $onInbox = ($active ?? '') === 'inbox';
       </div>
     </details>
     <details class="tb-drop">
-      <summary class="tb-user" aria-label="Menu do usuário"><span class="avatar xs"><?= htmlspecialchars($initials) ?></span><span class="tb-user-txt"><b><?= htmlspecialchars($userName) ?></b><small class="live" id="live">● conectando</small></span><svg class="tb-caret" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg></summary>
+      <summary class="tb-user" aria-label="Menu do usuário"><?php if (!empty($userPhoto)): ?><img class="avatar xs" src="<?= htmlspecialchars($userPhoto) ?>" alt="" style="object-fit:cover" referrerpolicy="no-referrer"><?php else: ?><span class="avatar xs"><?= htmlspecialchars($initials) ?></span><?php endif ?><span class="tb-user-txt"><b><?= htmlspecialchars($userName) ?></b><small class="live" id="live">● conectando</small></span><svg class="tb-caret" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg></summary>
       <div class="tb-panel">
         <h2><?= htmlspecialchars($userName) ?><small><?= htmlspecialchars($userEmail ?? '') ?></small><small><?= htmlspecialchars($roleLabel ?? '') ?></small></h2>
 <?php if (empty($erpLoginOn)): ?>

@@ -31,7 +31,13 @@ $link = static function (string $key, string $href, string $label, string $svg, 
       <small class="env-title">Sistemas Connect</small>
 <?php foreach ($systems ?? [] as $sys): $tag = $sys['href'] === null ? 'span' : 'a'; ?>
       <<?= $tag ?> class="env-item<?= $sys['href'] === null ? ' off' : '' ?>"<?= $sys['href'] !== null ? ' href="' . htmlspecialchars($sys['href']) . '"' : '' ?><?= $sys['current'] ? ' aria-current="page"' : '' ?> role="menuitem">
-        <span class="env-ico env-<?= htmlspecialchars($sys['key']) ?>" aria-hidden="true"><?= $sys['key'] === 'talk' ? '<img src="/assets/icons/talk.svg" alt="">' : '<svg viewBox="0 0 24 24"><path d="M4 21V8l8-5 8 5v13M9 21v-6h6v6M4 21h16"/></svg>' ?></span>
+        <span class="env-ico env-<?= htmlspecialchars($sys['key']) ?>" aria-hidden="true"><?= $sys['key'] === 'talk' ? '<img src="/assets/icons/talk.svg" alt="">' : '<svg viewBox="0 0 24 24"><path d="' . ([
+            'studio' => 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
+            'helpdesk' => 'M4 14v-2a8 8 0 0 1 16 0v2M4 14h3v6H4zM17 14h3v6h-3z',
+            'residents' => 'M3 11l9-7 9 7M5 10v10h14V10M10 20v-5h4v5',
+            'email' => 'M3 6h18v12H3zM3 6l9 7 9-7',
+            'site' => 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18',
+        ][$sys['key']] ?? 'M4 21V8l8-5 8 5v13M9 21v-6h6v6M4 21h16') . '"/></svg>' ?></span>
         <span><strong><?= htmlspecialchars($sys['label']) ?></strong><small><?= htmlspecialchars($sys['href'] === null ? 'Endereço ainda não configurado' : $sys['description']) ?></small></span>
         <?= $sys['current'] ? '<em>Atual</em>' : '' ?>
       </<?= $tag ?>>
@@ -63,7 +69,7 @@ $link = static function (string $key, string $href, string $label, string $svg, 
   </nav>
   <div class="sidebar-foot">
     <div class="sb-profile" title="<?= htmlspecialchars($userName) ?>">
-      <span class="avatar sm" aria-hidden="true"><?= htmlspecialchars($initials) ?></span>
+      <?php if (!empty($userPhoto)): ?><img class="avatar sm" src="<?= htmlspecialchars($userPhoto) ?>" alt="" style="object-fit:cover" referrerpolicy="no-referrer"><?php else: ?><span class="avatar sm" aria-hidden="true"><?= htmlspecialchars($initials) ?></span><?php endif ?>
       <div><strong><?= htmlspecialchars($userName) ?></strong><small><?= htmlspecialchars($roleLabel ?? 'Connect Talk') ?></small></div>
     </div>
   </div>

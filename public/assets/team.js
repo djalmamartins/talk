@@ -45,7 +45,7 @@ function renderUsers() {
     const status = !u.active ? '<span class="t-st off">Desativado</span>' : u.online ? (u.open_count ? '<span class="t-st busy">Atendendo</span>' : '<span class="t-st on">Disponível</span>')
       : `<span class="t-st">Offline${u.last_seen_at ? ` <small>visto ${dt(u.last_seen_at)}</small>` : ''}</span>`;
     return `<tr data-id="${u.id}" class="${u.active ? '' : 'inactive'}">
-      <td><div class="who"><span class="avatar sm">${esc(initials(u.name))}</span><div><b>${esc(u.name)}${u.id === state.me ? ' <small class="you">você</small>' : ''}</b><small>${esc(u.email)}</small></div></div></td>
+      <td><div class="who">${u.photo_url ? `<img class="avatar sm" src="${esc(u.photo_url)}" alt="" style="object-fit:cover" referrerpolicy="no-referrer">` : `<span class="avatar sm">${esc(initials(u.name))}</span>`}<div><b>${esc(u.name)}${u.id === state.me ? ' <small class="you">você</small>' : ''}</b><small>${esc(u.email)}</small></div></div></td>
       <td><span class="role role-${u.role}">${roleLabel[u.role]}</span></td>
       <td><div class="chips">${u.role === 'supervisor' ? '<span class="meta">Todos</span>' : u.sector_ids.map(sectorChip).join('')}</div></td>
       <td>${status}</td><td>${u.open_count}</td><td>${u.closed_today}</td>

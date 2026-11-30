@@ -83,7 +83,64 @@ final class ErpLogin
         if ($r !== null && $admin) {
             $this->makeSupervisor((int) $r['id'], $ip);
         }
+        if ($r !== null) {
+            $r['environments'] = self::environments($who['environments'] ?? null);
+            if (array_key_exists('photo', $who)) {
+                $this->db->run('UPDATE talk_users SET photo_url = ? WHERE id = ?', [self::photo($who['photo']), (int) $r['id']]);
+            }
+        }
         return $r;
+    }
+
+    /** Só link http(s) vira foto; o resto (ou null) mostra as iniciais. */
+    public static function photo(mixed $url): ?string
+    {
+        $url = is_string($url) ? trim($url) : '';
+        return $url !== '' && strlen($url) <= 500 && preg_match('#^https?://[^\s"\'<>]+$#i', $url) ? $url : null;
+    }
+
+    /**
+     * Itens do alternador de sistemas: com a lista do ERP, os ambientes que a pessoa abre (cada link passa pelo
+     * /ambiente/{chave} do ERP, que confere a permissão de novo); sem ela, o alternador fixo de antes.
+     * @param list<array{key:string,label:string,description:string,href:?string,current:bool}> $fallback
+     */
+    public static function switcher(array $fallback, ?array $envs, string $erpWebUrl): array
+    {
+        $base = rtrim($erpWebUrl, '/');
+        if ($envs === null || $base === '') {
+            return $fallback;
+        }
+        $out = [];
+        foreach ($envs as $e) {
+            $talk = $e['key'] === 'talk';
+            $out[] = ['key' => $e['key'], 'label' => $talk ? 'Connect Talk' : $e['label'], 'description' => $e['description'],
+                'href' => $talk ? '/' : $base . '/ambiente/' . $e['key'], 'current' => $talk];
+        }
+        if (!in_array('talk', array_column($out, 'key'), true)) {
+            $out[] = ['key' => 'talk', 'label' => 'Connect Talk', 'description' => 'Atendimento pelo WhatsApp', 'href' => '/', 'current' => true];
+        }
+        return $out;
+    }
+
+    /**
+     * Ambientes que o ERP diz que a pessoa abre (ADR 0739 do ERP), para o alternador de sistemas.
+     * null = ERP antigo, sem a lista (o Talk mostra o alternador de antes).
+     * @return list<array{key:string, label:string, description:string}>|null
+     */
+    public static function environments(mixed $list): ?array
+    {
+        if (!is_array($list)) {
+            return null;
+        }
+        $out = [];
+        foreach ($list as $e) {
+            $key = is_array($e) ? (string) ($e['key'] ?? '') : '';
+            if (!preg_match('/^[a-z][a-z0-9_-]{1,30}$/', $key)) {
+                continue;
+            }
+            $out[] = ['key' => $key, 'label' => mb_substr((string) ($e['label'] ?? $key), 0, 60), 'description' => mb_substr((string) ($e['description'] ?? ''), 0, 120)];
+        }
+        return $out;
     }
 
     /** Desenvolvedor e Administrador global do ERP (ADR 0739 do ERP) entram como supervisor: veem todos os setores. */
@@ -151,6 +208,8 @@ final class ErpLogin
                 }
                 $seen[] = $erpId;
                 $promote = !empty($p['admin']);
+                $hasPhoto = array_key_exists('photo', $p);
+                $photo = self::photo($p['photo'] ?? null);
                 $u = $this->db->one('SELECT * FROM talk_users WHERE erp_user_id = ? AND is_bot = 0 LIMIT 1', [$erpId])
                     ?? $this->db->one('SELECT * FROM talk_users WHERE email = ? AND erp_user_id IS NULL AND is_bot = 0', [$email]);
                 if ($u === null) {
@@ -163,8 +222,12 @@ final class ErpLogin
                     ]);
                     $this->audit($actorId ?? $id, 'erp_sync_add', ['erp_user_id' => $erpId, 'user_id' => $id], $ip);
                     $promote && $this->makeSupervisor($id, $ip);
+                    $hasPhoto && $this->db->run('UPDATE talk_users SET photo_url = ? WHERE id = ?', [$photo, $id]);
                     $out['added']++;
                     continue;
+                }
+                if ($hasPhoto && ($u['photo_url'] ?? null) !== $photo) {
+                    $this->db->run('UPDATE talk_users SET photo_url = ? WHERE id = ?', [$photo, (int) $u['id']]);
                 }
                 if ($promote) {
                     $this->makeSupervisor((int) $u['id'], $ip);
