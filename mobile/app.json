@@ -7,11 +7,6 @@
     "orientation": "default",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
-    "splash": {
-      "image": "./assets/splash-icon.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#ECEEED"
-    },
     "ios": {
       "bundleIdentifier": "br.com.connect.talk",
       "supportsTablet": true,
@@ -37,6 +32,15 @@
     },
     "plugins": [
       "expo-router",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 240,
+          "resizeMode": "contain",
+          "backgroundColor": "#ECEEED"
+        }
+      ],
       "expo-secure-store",
       "expo-web-browser",
       [

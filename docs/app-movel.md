@@ -29,6 +29,10 @@ Tocar na notificação abre a conversa. Quem fez a ação não é avisado.
 largura), conversa aberta à direita, como o Mail do iPad. O tablet gira (em pé ou deitado); o celular fica sempre em pé.
 iPad em tela dividida com outro app, estreito, volta ao jeito do celular. O iPad mini em pé (744) usa o jeito do celular.
 
+**Abertura:** a tela nativa mostra o logo da Connect (240 de largura sobre `#ECEEED`, `expo-splash-screen`); a
+animação (`src/components/IntroAnimation.js`) começa do mesmo quadro, troca para as letras de "talk" pulando e desenha o
+balão. Cerca de 3 s; um toque pula; respeita "Reduzir movimento".
+
 **Nova conversa:** manda a primeira mensagem na hora, pelo número de atendimento (QR Code), assinada com o nome de quem
 mandou, e a conversa já fica com essa pessoa (fica registrada em Agendamentos como enviada). Só nos setores da pessoa
 (supervisor: todos). Se o cliente já tem conversa aberta, nada é enviado: o app abre essa conversa, ou avisa com quem ela

@@ -16,6 +16,9 @@ Pedidos do Djalma em 01/12/2026: "pode desenvolver" e "para tablet também". App
 - **Ícone do app escolhido pelo Djalma** (01/12): o balão "talk" grafite sobre o floral cinza, o mesmo da web, no iPhone,
   iPad e Android (ícone adaptativo e monocromático), na abertura do app, na notificação e na tela de entrar. O Talk web
   mostra o ícone ao lado de "Connect Talk" na tela de entrar.
+- **Abertura animada do app** (pedido de 01/12): o logo da Connect (a tela nativa de abertura já é ele, do mesmo
+  tamanho), depois as letras t, a, l, k pulando uma a uma e o contorno do balão sendo desenhado; cerca de 3 s, um toque
+  pula, e com "Reduzir movimento" ligado só aparece e some. Igual no iPhone, no iPad e no Android.
 
 ## [1.7.1] — 2026-11-30 — login pelo ERP completo
 Pedidos do Djalma em 29 e 30/11/2026: desenvolvedor entra com acesso a tudo, alternador com todos os ambientes e foto do ERP.

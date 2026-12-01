@@ -1,15 +1,20 @@
 // Raiz do app: quem não entrou vê o login; quem entrou vê as abas. Tocar numa notificação abre a conversa.
 // Celular fica sempre em pé; tablet gira (em pé ou deitado) e divide a tela em lista e conversa.
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import * as SplashScreen from 'expo-splash-screen';
 import * as Notifications from 'expo-notifications';
 import * as Device from 'expo-device';
 import * as ScreenOrientation from 'expo-screen-orientation';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AuthProvider, useAuth } from '../lib/auth';
 import { SelectionProvider, useSelection } from '../lib/selection';
+import { IntroAnimation } from '../components/IntroAnimation';
+
+// a tela nativa (logo da Connect) fica até a animação de abertura desenhar o primeiro quadro, que é igual a ela
+SplashScreen.preventAutoHideAsync().catch(() => {});
 import { colors } from '../lib/theme';
 
 function notificationConversation(response) {
@@ -65,12 +70,14 @@ function Root() {
 }
 
 export default function Layout() {
+  const [intro, setIntro] = useState(true);
   return (
     <SafeAreaProvider>
       <AuthProvider>
         <SelectionProvider>
           <StatusBar style="dark" />
           <Root />
+          {intro ? <IntroAnimation onFirstFrame={() => SplashScreen.hideAsync().catch(() => {})} onDone={() => setIntro(false)} /> : null}
         </SelectionProvider>
       </AuthProvider>
     </SafeAreaProvider>
