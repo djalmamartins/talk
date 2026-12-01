@@ -161,6 +161,8 @@ return [
     'queue' => new \ConnectTalk\Service\QueueQuery($db, $policy, (int) $env('QUEUE_WARN_MINUTES', '15'), (int) $env('QUEUE_LATE_MINUTES', '30'), $hours),
     'contactbook' => new \ConnectTalk\Service\ContactBook($db, $conversations),
     'contacts' => new \ConnectTalk\Service\ContactPanel($db, $policy, $events),
+    // "Cadastrar no ERP" no painel do contato (ADR 0745 do ERP): o ERP cadastra em nome do atendente, o Talk guarda a cópia
+    'contact_register' => new \ConnectTalk\Service\ContactRegister($db, $policy, isset($erp) ? new \ConnectTalk\Erp\ErpRegistry($erp) : null, $events),
     'second_copy' => new \ConnectTalk\Service\SecondCopy($db, $policy, $conversations, $charges),
     'quick' => new \ConnectTalk\Service\QuickMessages($db),
     'team' => new \ConnectTalk\Service\TeamService($db, $events, $_SERVER['REMOTE_ADDR'] ?? null, $erpLogin->enabled()),

@@ -1,6 +1,11 @@
 # Changelog
 
-## [1.7.2] — 2026-12-01 — troca de ambiente, motivo do SAC e foto no lab
+## [1.7.2] — 2026-12-01 — troca de ambiente, cadastro no ERP, motivo do SAC e foto no lab
+Decisão do Djalma em 01/12/2026: o Talk depende do ERP; o ERP manda e o Talk guarda cópia (grava primeiro no ERP).
+### Adicionado
+- **Cadastrar no ERP** no painel do contato não identificado: o atendente escolhe condomínio, unidade (vindos do ERP) e
+  vínculo, e o ERP cadastra a pessoa em nome dele, com as permissões e regras da tela Proprietários e inquilinos (ADR
+  0745 do ERP). Só depois o contato fica ligado. O token do Talk precisa dos escopos `people.write` e `condominiums.read`.
 ### Corrigido
 - **Troca de ambiente sem pedir o login do ERP de novo:** o alternador passa por `/ambiente/{chave}` do Talk, que pede ao
   ERP o código de uso único (ADR 0744 do ERP, com a chave do login) e leva o navegador já logado ao ambiente. Sem a

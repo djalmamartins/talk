@@ -585,6 +585,13 @@ try {
             $d = $app['jack_monitor']->detail($me, (int) $m[1]);
             $d === null ? $json(['error' => 'Conversa não encontrada.'], 404) : $json($d);
         }
+        // condomínios e unidades do ERP para o "Cadastrar no ERP" (o ERP é a fonte; nada fica guardado aqui)
+        if ($path === '/api/erp/condominios' && $method === 'GET') {
+            $json(['items' => $app['contact_register']->condominiums()]);
+        }
+        if (preg_match('#^/api/erp/condominios/(\d+)/unidades$#', $path, $m) && $method === 'GET') {
+            $json(['items' => $app['contact_register']->units((int) $m[1])]);
+        }
         if ($path === '/api/contacts') {
             $json($app['contactbook']->list($me, $_GET));
         }
@@ -830,6 +837,8 @@ try {
                             ($b['sign'] ?? true) ? explode(' (', (string) ($_SESSION['user_name'] ?? ''))[0] : null)]);
                     }
                     $json($app['second_copy']->list($me, $id));
+                case 'register':
+                    $json($app['contact_register']->register($me, $id, $b, $_SESSION['erp_session_key'] ?? null));
                 case 'ticket':
                     $json($svc->openTicketNow($id, $me, (string) ($b['subject'] ?? ''), (string) ($b['description'] ?? ''), ($b['sector_id'] ?? null) ? (int) $b['sector_id'] : null));
                 case 'notes':
