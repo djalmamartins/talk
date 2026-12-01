@@ -13,6 +13,9 @@ Pedidos do Djalma em 01/12/2026: "pode desenvolver" e "para tablet também". App
   Agendamentos. Se o envio falha, o agendamento fica como falhou (o worker não tenta de novo).
 - **Gravar áudio no app:** microfone no campo vazio, gravação em M4A com tempo na tela, Enviar ou Descartar; vai ao
   cliente como mensagem de voz. O app passa a pedir o microfone (só na primeira gravação).
+- **Ícone do app escolhido pelo Djalma** (01/12): o balão "talk" grafite sobre o floral cinza, o mesmo da web, no iPhone,
+  iPad e Android (ícone adaptativo e monocromático), na abertura do app, na notificação e na tela de entrar. O Talk web
+  mostra o ícone ao lado de "Connect Talk" na tela de entrar.
 
 ## [1.7.1] — 2026-11-30 — login pelo ERP completo
 Pedidos do Djalma em 29 e 30/11/2026: desenvolvedor entra com acesso a tudo, alternador com todos os ambientes e foto do ERP.

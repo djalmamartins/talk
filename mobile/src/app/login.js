@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
+  Image,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -16,7 +17,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Constants from 'expo-constants';
 import { useAuth } from '../lib/auth';
 import { colors } from '../lib/theme';
-import { ConnectMark } from '../components/ConnectMark';
 
 export default function Login() {
   const insets = useSafeAreaInsets();
@@ -63,9 +63,7 @@ export default function Login() {
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.bg }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView contentContainerStyle={{ flexGrow: 1, width: '100%', maxWidth: 520, alignSelf: 'center' }} keyboardShouldPersistTaps="handled">
         <View style={[styles.hero, { paddingTop: insets.top + 56 }]}>
-          <View style={styles.logo}>
-            <ConnectMark size={52} color={colors.primary} />
-          </View>
+          <Image source={require('../../assets/icon.png')} style={styles.logo} accessibilityIgnoresInvertColors accessible={false} />
           <Text style={styles.brand}>Connect Talk</Text>
           <Text style={styles.tagline}>Atendimento da Connect</Text>
         </View>
@@ -170,15 +168,7 @@ const styles = StyleSheet.create({
     borderBottomRightRadius: 32,
     gap: 6,
   },
-  logo: {
-    width: 88,
-    height: 88,
-    borderRadius: 22,
-    backgroundColor: '#FFFFFF',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 10,
-  },
+  logo: { width: 88, height: 88, borderRadius: 22, marginBottom: 10 }, // o ícone do app (escolhido pelo Djalma em 01/12)
   brand: { fontSize: 28, fontWeight: '700', color: '#FFFFFF' },
   tagline: { fontSize: 15, color: colors.primarySoft },
   form: { padding: 28, gap: 18 },

@@ -89,8 +89,9 @@ Testes rápidos sem celular: `npm test` (funções de data e texto) e `npx expo 
 ## Publicar nas lojas
 
 1. Contas: Apple Developer (US$ 99/ano) e Google Play Console (US$ 25 uma vez), no nome da Connect.
-2. Ícone definitivo em `mobile/assets/` (hoje é o provisório: símbolo da Connect em branco sobre o verde `#12804A`;
-   as opções estão no layout aprovado). Apple e Google recusam ícone parecido com o de outra marca.
+2. Ícone: o balão "talk" grafite sobre o floral cinza da Connect, escolhido pelo Djalma em 01/12/2026 (o mesmo
+   `public/assets/icons/talk.svg` da web). Os PNGs de `mobile/assets/` saem desse SVG: ícone 1024, Android adaptativo
+   (fundo floral, frente com o balão, monocromático), abertura (`splash`) sobre `#ECEEED` e notificação em branco.
 3. `npx eas-cli@latest build --profile production --platform all` e `npx eas-cli@latest submit`.
 4. Para a Apple: conta de teste para a revisão (um usuário do ERP só com acesso ao Talk e dados fictícios), política de
    privacidade publicada e a explicação de que o app é de uso interno da Connect. Se a Apple pedir, dá para distribuir só

@@ -10,7 +10,7 @@
     "splash": {
       "image": "./assets/splash-icon.png",
       "resizeMode": "contain",
-      "backgroundColor": "#FFFFFF"
+      "backgroundColor": "#ECEEED"
     },
     "ios": {
       "bundleIdentifier": "br.com.connect.talk",
@@ -23,7 +23,7 @@
     "android": {
       "package": "br.com.connect.talk",
       "adaptiveIcon": {
-        "backgroundColor": "#12804A",
+        "backgroundColor": "#ECEEED",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
@@ -51,7 +51,7 @@
         "expo-notifications",
         {
           "icon": "./assets/notification-icon.png",
-          "color": "#12804A",
+          "color": "#3B403D",
           "defaultChannel": "atendimento"
         }
       ],

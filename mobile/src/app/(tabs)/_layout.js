@@ -1,7 +1,7 @@
 // Abas do app: Fila, Meus, Avisos e Você, numa barra flutuante arredondada (padrão escolhido pelo Djalma em 27/11/2026).
 // No tablet (largura de 768 para cima) a tela se divide: abas e lista à esquerda, conversa aberta à direita.
 import { useCallback, useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Image, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Tabs } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -9,7 +9,6 @@ import { Talk } from '../../lib/api';
 import { useDebounced, useRealtime } from '../../lib/realtime';
 import { colors } from '../../lib/theme';
 import { Badge } from '../../components/ui';
-import { ConnectMark } from '../../components/ConnectMark';
 import { ConversationView } from '../../components/ConversationView';
 import { useSelection } from '../../lib/selection';
 import { listWidth } from '../../lib/split';
@@ -102,7 +101,7 @@ export default function TabsLayout() {
           <ConversationView key={selected} id={selected} embedded onClose={closeConversation} />
         ) : (
           <View style={styles.placeholder}>
-            <ConnectMark size={56} color={colors.primaryLine} />
+            <Image source={require('../../../assets/splash-icon.png')} style={styles.placeholderMark} accessible={false} />
             <Text style={styles.placeholderTitle}>Escolha uma conversa</Text>
             <Text style={styles.placeholderText}>Toque em alguém da Fila ou dos seus atendimentos para abrir aqui.</Text>
           </View>
@@ -117,6 +116,7 @@ const styles = StyleSheet.create({
   listPane: { borderRightWidth: StyleSheet.hairlineWidth, borderRightColor: colors.chipLine },
   chatPane: { flex: 1, backgroundColor: colors.chatBg },
   placeholder: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 10, padding: 32 },
+  placeholderMark: { width: 120, height: 120, opacity: 0.35 },
   placeholderTitle: { fontSize: 20, fontWeight: '600', color: colors.text },
   placeholderText: { fontSize: 15, color: colors.muted, textAlign: 'center', maxWidth: 320 },
   bar: {
