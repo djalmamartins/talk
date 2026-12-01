@@ -18,7 +18,13 @@ Pedidos do Djalma em 01/12/2026: "pode desenvolver" e "para tablet também". App
   mostra o ícone ao lado de "Connect Talk" na tela de entrar.
 - **Abertura animada do app** (pedido de 01/12): o logo da Connect (a tela nativa de abertura já é ele, do mesmo
   tamanho), depois as letras t, a, l, k pulando uma a uma e o contorno do balão sendo desenhado; cerca de 3 s, um toque
-  pula, e com "Reduzir movimento" ligado só aparece e some. Igual no iPhone, no iPad e no Android.
+  pula, e com "Reduzir movimento" ligado só aparece e some. Igual no iPhone, no iPad e no Android. Quando o logo sai,
+  entra no fundo o floral do ícone.
+### Alterado
+- **Cores em grafite** (pedido de 01/12: "o floral no fundo igual do ícone... de grafite"): o verde da Connect deu lugar
+  ao grafite do ícone no app e no Talk web (botões, destaques, mensagem enviada, barra do navegador). O dourado e as
+  cores de setor e etiqueta continuam. A tela de entrar do app e a do Talk web têm o floral no fundo; no tablet, o
+  espaço sem conversa aberta mostra o ícone.
 
 ## [1.7.1] — 2026-11-30 — login pelo ERP completo
 Pedidos do Djalma em 29 e 30/11/2026: desenvolvedor entra com acesso a tudo, alternador com todos os ambientes e foto do ERP.

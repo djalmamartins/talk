@@ -101,7 +101,7 @@ export default function TabsLayout() {
           <ConversationView key={selected} id={selected} embedded onClose={closeConversation} />
         ) : (
           <View style={styles.placeholder}>
-            <Image source={require('../../../assets/splash-icon.png')} style={styles.placeholderMark} accessible={false} />
+            <Image source={require('../../../assets/icon.png')} style={styles.placeholderMark} accessible={false} />
             <Text style={styles.placeholderTitle}>Escolha uma conversa</Text>
             <Text style={styles.placeholderText}>Toque em alguém da Fila ou dos seus atendimentos para abrir aqui.</Text>
           </View>
@@ -116,7 +116,7 @@ const styles = StyleSheet.create({
   listPane: { borderRightWidth: StyleSheet.hairlineWidth, borderRightColor: colors.chipLine },
   chatPane: { flex: 1, backgroundColor: colors.chatBg },
   placeholder: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 10, padding: 32 },
-  placeholderMark: { width: 120, height: 120, opacity: 0.35 },
+  placeholderMark: { width: 96, height: 96, borderRadius: 24, opacity: 0.55 },
   placeholderTitle: { fontSize: 20, fontWeight: '600', color: colors.text },
   placeholderText: { fontSize: 15, color: colors.muted, textAlign: 'center', maxWidth: 320 },
   bar: {

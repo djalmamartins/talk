@@ -1,10 +1,12 @@
 // Abertura do app (pedido do Djalma em 01/12/2026): primeiro o logo da Connect, depois as letras de "talk" pulando
 // uma a uma (t, a, l, k) e por fim o contorno do balão sendo desenhado. Depois some e mostra o app.
 // A tela nativa de abertura já mostra o logo da Connect do mesmo tamanho (240 de largura), então a troca não pisca.
+// Ao sair o logo, entra no fundo o floral do ícone, e as cores são o grafite do ícone.
 // Tocar pula a animação; com "Reduzir movimento" ligado no celular, só aparece e some.
 import { useEffect, useMemo, useRef } from 'react';
 import { AccessibilityInfo, Animated, Easing, Pressable, StyleSheet, useWindowDimensions } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
+import { Floral } from './Floral';
 import { CONNECT_GOLD, CONNECT_LOGO_PATH, CONNECT_LOGO_VIEWBOX } from '../lib/connectLogo';
 
 const BG = '#ECEEED';
@@ -67,6 +69,10 @@ export function IntroAnimation({ onDone, onFirstFrame }) {
   const fontSize = 19 * k;
   return (
     <Animated.View style={[StyleSheet.absoluteFill, styles.root, { opacity: fade }]} onLayout={onFirstFrame}>
+      {/* o floral do fundo do ícone aparece enquanto o logo da Connect sai */}
+      <Animated.View style={[StyleSheet.absoluteFill, { opacity: logo.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }) }]}>
+        <Floral id="intro-floral" />
+      </Animated.View>
       <Pressable style={styles.center} onPress={finish} accessibilityRole="button" accessibilityLabel="Connect Talk. Toque para entrar">
         <Animated.View
           style={[styles.layer, { opacity: logo, transform: [{ scale: logo.interpolate({ inputRange: [0, 1], outputRange: [0.92, 1] }) }] }]}
