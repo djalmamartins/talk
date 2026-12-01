@@ -11,7 +11,7 @@ use ConnectTalk\Realtime\EventBus;
 use ConnectTalk\Support\Db;
 
 /**
- * "Cadastrar no ERP" no painel do contato (ADR 0745 do ERP; decisão do Djalma de 01/12/2026: o ERP manda e o Talk
+ * "Cadastrar no ERP" no painel do contato (ADR 0746 do ERP; decisão do Djalma de 01/12/2026: o ERP manda e o Talk
  * guarda cópia). Quem escreveu e não está no ERP se identifica; o atendente escolhe condomínio, unidade e vínculo, o
  * ERP cadastra em nome dele (com as permissões e regras da tela do ERP) e só então o contato fica ligado à pessoa.
  */

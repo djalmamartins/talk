@@ -695,7 +695,7 @@ document.addEventListener('mousedown', (e) => {
 });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('#emoji-pick') && !$('#emoji-pick').hidden) emojiPick(false); });
 
-// "Cadastrar no ERP" (ADR 0745 do ERP): o ERP cadastra em nome do atendente; o Talk só guarda a cópia
+// "Cadastrar no ERP" (ADR 0746 do ERP): o ERP cadastra em nome do atendente; o Talk só guarda a cópia
 async function regUnits() {
   const sel = $('#reg-unit'); const id = +$('#reg-condo').value;
   sel.innerHTML = '<option value="">Carregando…</option>';

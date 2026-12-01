@@ -253,6 +253,19 @@ try {
     }
 
     // ---------------------------------------------------------------- login
+    // sessão do Talk para quem o ERP liberou (pelo código de /ambiente/talk ou pela senha do ERP na tela do Talk)
+    $erpSession = static function (array $who): never {
+        session_regenerate_id(true);
+        $_SESSION['user_id'] = $who['id'];
+        $_SESSION['user_name'] = $who['name'];
+        $_SESSION['auth_at'] = time();
+        $_SESSION['erp_checked_at'] = time();
+        $_SESSION['erp_envs'] = $who['environments'] ?? null; // alternador: só os ambientes que a pessoa abre no ERP
+        $_SESSION['erp_session_key'] = $who['session_key'] ?? null; // troca de ambiente sem pedir o login do ERP de novo
+        $_SESSION['csrf'] = bin2hex(random_bytes(16));
+        header('Location: /');
+        exit;
+    };
     // Login pelo ERP (ADR 0006): o ERP confere senha, 2FA e talk.access e devolve o código de uso único para cá.
     if (preg_match('#^/ambiente/entrar/talk/([a-f0-9]{64})$#', $path, $m) && $method === 'GET') {
         header('Cache-Control: no-store, private');
@@ -287,20 +300,36 @@ try {
             header('Location: ' . APP_SCHEME . '://entrar?code=' . $code . '&state=' . rawurlencode($state));
             exit;
         }
-        session_regenerate_id(true);
-        $_SESSION['user_id'] = $who['id'];
-        $_SESSION['user_name'] = $who['name'];
-        $_SESSION['auth_at'] = time();
-        $_SESSION['erp_checked_at'] = time();
-        $_SESSION['erp_envs'] = $who['environments'] ?? null; // alternador: só os ambientes que a pessoa abre no ERP
-        $_SESSION['erp_session_key'] = $who['session_key'] ?? null; // troca de ambiente sem pedir o login do ERP de novo
-        $_SESSION['csrf'] = bin2hex(random_bytes(16));
-        header('Location: /');
-        exit;
+        $erpSession($who);
     }
     if ($path === '/login' && $app['erp_login']->enabled()) {
-        // só o botão "Entrar pelo Connect ERP"; senha do Talk não vale
-        $view('login', ['error' => $method === 'POST' ? 'Entre pelo Connect ERP.' : null, 'isLab' => $isLab, 'erpLogin' => $app['erp_web_url'] . '/ambiente/talk']);
+        // e-mail (ou CPF) e senha do ERP, conferidos pelo ERP (ADR 0747 do ERP), ou o botão "Entrar pelo Connect ERP"
+        $erpVars = ['isLab' => $isLab, 'erpLogin' => $app['erp_web_url'] . '/ambiente/talk', 'erpPassword' => true];
+        if ($method === 'POST') {
+            $csrf();
+            $login = mb_substr(trim((string) ($_POST['email'] ?? '')), 0, 160);
+            $ip = (string) ($_SERVER['REMOTE_ADDR'] ?? '');
+            if ($app['login']->blocked(mb_strtolower($login), $ip)) {
+                http_response_code(429);
+                $view('login', ['error' => 'Muitas tentativas. Espere 15 minutos e tente de novo.', 'email' => $login] + $erpVars);
+            }
+            try {
+                $who = $app['erp_login']->passwordLogin($login, (string) ($_POST['password'] ?? ''), (string) ($_POST['otp'] ?? ''), $ip);
+            } catch (DomainError $e) {
+                if ($e->getCode() !== 428) {
+                    $app['login']->failed(mb_strtolower($login), $ip);
+                }
+                http_response_code($e->getCode() === 428 ? 200 : 401);
+                $view('login', ['error' => $e->getMessage(), 'email' => $login, 'askOtp' => $e->getCode() === 428] + $erpVars);
+            } catch (\Throwable $e) {
+                error_log('[talk] login com senha: ' . $e->getMessage());
+                http_response_code(502);
+                $view('login', ['error' => 'Não foi possível falar com o Connect ERP agora. Tente de novo em instantes.', 'email' => $login] + $erpVars);
+            }
+            $app['login']->succeeded(mb_strtolower($login));
+            $erpSession($who);
+        }
+        $view('login', ['error' => null] + $erpVars);
     }
     if ($path === '/login') {
         if ($method === 'POST') {
@@ -332,7 +361,7 @@ try {
         header('Location: /login');
         exit;
     }
-    // troca de ambiente pelo alternador (ADR 0744 do ERP): o ERP emite o código de uso único e o navegador entra já logado
+    // troca de ambiente pelo alternador (ADR 0745 do ERP): o ERP emite o código de uso único e o navegador entra já logado
     if (preg_match('#^/ambiente/([a-z][a-z0-9_-]{1,30})$#', $path, $m) && $method === 'GET') {
         if (!$sessionOk()) {
             header('Location: /login');

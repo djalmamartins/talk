@@ -45,6 +45,40 @@ final class ErpLogin
         if ($r['status'] !== 200 || $who === null || (int) ($who['id'] ?? 0) <= 0) {
             return null;
         }
+        return $this->fromErp($who, $ip);
+    }
+
+    /**
+     * Login na tela do Talk com o e-mail (ou CPF) e a senha do ERP (ADR 0747 do ERP): o ERP confere senha, 2FA,
+     * limite de tentativas e talk.access. A senha só passa por aqui; nada dela fica gravado.
+     * Recusa vira DomainError com a mensagem do ERP; 428 = falta o código do autenticador.
+     */
+    public function passwordLogin(string $login, string $password, ?string $otp, ?string $ip): array
+    {
+        if (!$this->enabled()) {
+            throw new DomainError('Login pelo ERP desligado.', 409);
+        }
+        try {
+            $r = $this->erp->call('POST', '/talk/staff/password-login', array_filter(['login' => trim($login), 'password' => $password,
+                'otp' => $otp !== null && trim($otp) !== '' ? trim($otp) : null, 'ip' => $ip], fn ($v) => $v !== null));
+        } catch (\ConnectTalk\Erp\ErpError $e) {
+            if ($e->status === 403 && str_contains($e->erpMessage, 'escopo')) {
+                error_log('[talk] login com senha: ' . $e->getMessage());
+                throw new DomainError('O Talk ainda não pode entrar pelo ERP (token sem staff.login). Use o botão Entrar pelo Connect ERP.', 502);
+            }
+            throw new DomainError($e->erpMessage !== '' ? $e->erpMessage : 'E-mail ou senha inválidos.', in_array($e->status, [401, 403, 428, 429], true) ? $e->status : 401);
+        }
+        $who = is_array($r['data']['data'] ?? null) ? $r['data']['data'] : null;
+        $out = $r['status'] === 200 && $who !== null && (int) ($who['id'] ?? 0) > 0 ? $this->fromErp($who, $ip) : null;
+        if ($out === null) {
+            throw new DomainError('Seu usuário do ERP não pode entrar no Talk. Fale com o supervisor.', 403);
+        }
+        return $out;
+    }
+
+    /** Liga (ou cria) o perfil do Talk ao funcionário que o ERP devolveu e traz ambientes, foto e chave de sessão. */
+    private function fromErp(array $who, ?string $ip): ?array
+    {
         $erpId = (int) $who['id'];
         $email = mb_strtolower(trim((string) ($who['email'] ?? '')));
         $name = mb_substr(trim((string) ($who['name'] ?? '')) ?: $email, 0, 100);
@@ -85,7 +119,7 @@ final class ErpLogin
         }
         if ($r !== null) {
             $r['environments'] = self::environments($who['environments'] ?? null);
-            // chave do login para trocar de ambiente sem pedir o login do ERP de novo (ADR 0744 do ERP)
+            // chave do login para trocar de ambiente sem pedir o login do ERP de novo (ADR 0745 do ERP)
             $r['session_key'] = is_string($who['session_key'] ?? null) && preg_match('/^[a-f0-9]{64}$/', $who['session_key']) ? $who['session_key'] : null;
             if (array_key_exists('photo', $who)) {
                 $this->db->run('UPDATE talk_users SET photo_url = ? WHERE id = ?', [self::photo($who['photo'], $this->erpWebUrl), (int) $r['id']]);
@@ -95,7 +129,7 @@ final class ErpLogin
     }
 
     /**
-     * Endereço para o navegador entrar em outro ambiente já logado (ADR 0744 do ERP): o ERP confere a chave do login,
+     * Endereço para o navegador entrar em outro ambiente já logado (ADR 0745 do ERP): o ERP confere a chave do login,
      * a permissão e devolve /ambiente/entrar/{ambiente}/{código} no host do ambiente. null = use o link direto do ERP.
      */
     public function handoff(string $key, ?string $sessionKey): ?string

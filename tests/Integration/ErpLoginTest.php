@@ -112,6 +112,28 @@ final class ErpLoginTest extends DbTestCase
         $this->assertNull($this->login()->handoff('erp', null), 'Sem a chave (ERP antigo), nem pergunta.');
     }
 
+    public function test_login_com_a_senha_do_erp_na_tela_do_talk(): void
+    {
+        $this->erpSays(200, ['id' => 41, 'name' => 'Ana Lima', 'email' => 'ana@connect.com.br', 'session_key' => str_repeat('f', 64)]);
+        $who = $this->login()->passwordLogin('ana@connect.com.br', 'Senha@123', '', '10.0.0.5');
+        $this->assertSame(41, (int) $this->db->one('SELECT erp_user_id FROM talk_users WHERE id = ?', [$who['id']])['erp_user_id']);
+        $this->assertSame(str_repeat('f', 64), $who['session_key']);
+        $this->assertSame('https://erp.connect.lab/api/v1/talk/staff/password-login', $this->erpHttp->calls[0]['url']);
+        $this->assertSame(['login' => 'ana@connect.com.br', 'password' => 'Senha@123', 'ip' => '10.0.0.5'], $this->erpHttp->calls[0]['body'], 'Sem otp vazio.');
+        $this->assertNull($this->db->one("SELECT id FROM talk_audit_log WHERE details LIKE '%Senha@123%'"), 'A senha não fica gravada.');
+
+        $this->erpHttp->responses[] = ['status' => 428, 'body' => json_encode(['error' => ['code' => 'otp_required', 'message' => 'Informe o código do aplicativo autenticador.']])];
+        try {
+            $this->login()->passwordLogin('ana@connect.com.br', 'Senha@123', null, '10.0.0.5');
+            $this->fail('Pede o código.');
+        } catch (DomainError $e) {
+            $this->assertSame(428, $e->getCode());
+        }
+        $this->erpHttp->responses[] = ['status' => 401, 'body' => json_encode(['error' => ['code' => 'invalid_credentials', 'message' => 'E-mail ou senha inválidos, ou sem acesso ao Talk.']])];
+        $this->expectExceptionMessage('E-mail ou senha inválidos, ou sem acesso ao Talk.');
+        $this->login()->passwordLogin('ana@connect.com.br', 'errada', '123456', '10.0.0.5');
+    }
+
     public function test_liga_pelo_email_o_supervisor_do_setup_e_depois_pelo_id(): void
     {
         $sup = $this->db->insert('talk_users', ['name' => 'Djalma', 'email' => 'djalma@connect.com.br', 'password_hash' => 'x']);
