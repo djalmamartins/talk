@@ -1,7 +1,10 @@
 # Changelog
 
-## [1.7.2] — 2026-11-30 — motivo do SAC e foto no lab
+## [1.7.2] — 2026-12-01 — troca de ambiente, motivo do SAC e foto no lab
 ### Corrigido
+- **Troca de ambiente sem pedir o login do ERP de novo:** o alternador passa por `/ambiente/{chave}` do Talk, que pede ao
+  ERP o código de uso único (ADR 0744 do ERP, com a chave do login) e leva o navegador já logado ao ambiente. Sem a
+  chave (ERP antigo) ou com recusa, cai no link direto de antes.
 - **Abrir chamado mostra o motivo:** quando o ERP recusa (dados do morador, token, escopo) ou não é alcançado, o atendente vê a
   razão em vez de só "o SAC do ERP não respondeu".
 - **Foto do ERP no lab:** o link da foto passa a usar o `ERP_WEB_URL` (o ERP o montava com o endereço de produção quando o

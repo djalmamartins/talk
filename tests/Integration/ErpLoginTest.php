@@ -26,7 +26,7 @@ final class ErpLoginTest extends DbTestCase
 
     private function login(bool $on = true): ErpLogin
     {
-        return new ErpLogin($this->db, new ErpApi($this->erpHttp, 'https://erp.connect.lab/api/v1', 'TOKEN'), $on, 600);
+        return new ErpLogin($this->db, new ErpApi($this->erpHttp, 'https://erp.connect.lab/api/v1', 'TOKEN'), $on, 600, 'https://erp.connect.lab/');
     }
 
     private function erpSays(int $status, ?array $data = null): void
@@ -88,6 +88,28 @@ final class ErpLoginTest extends DbTestCase
         $this->assertSame('https://erp.connect.lab/storage/images/cache/ana-80x80.webp?v=2',
             ErpLogin::photo('http://host.docker.internal:8088/storage/images/cache/ana-80x80.webp?v=2', 'https://erp.connect.lab/'), 'No lab, a foto abre pelo endereço web do ERP.');
         $this->assertNull(ErpLogin::photo('https://x/' . str_repeat('a', 600)));
+    }
+
+    public function test_troca_de_ambiente_pelo_codigo_do_erp(): void
+    {
+        $key = str_repeat('c', 64);
+        $this->erpSays(200, ['id' => 8, 'name' => 'Bia', 'email' => 'bia@connect.com.br', 'session_key' => $key]);
+        $who = $this->login()->exchange($this->code);
+        $this->assertSame($key, $who['session_key']);
+        $items = ErpLogin::switcher([], [['key' => 'erp', 'label' => 'ERP', 'description' => '']], 'https://erp.connect.lab', true);
+        $this->assertSame('/ambiente/erp', $items[0]['href'], 'Passa pelo Talk, que pede o código ao ERP.');
+
+        $this->erpSays(200, ['url' => 'https://erp.connect.lab/ambiente/entrar/erp/' . str_repeat('d', 64)]);
+        $this->assertSame('https://erp.connect.lab/ambiente/entrar/erp/' . str_repeat('d', 64), $this->login()->handoff('erp', $key));
+        $call = end($this->erpHttp->calls);
+        $this->assertSame('https://erp.connect.lab/api/v1/talk/staff/handoff', $call['url']);
+        $this->assertSame(['session_key' => $key, 'environment' => 'erp', 'erp_web_url' => 'https://erp.connect.lab'], $call['body']);
+
+        $this->erpSays(404);
+        $this->assertNull($this->login()->handoff('studio', $key), 'Recusado: cai no link direto do ERP.');
+        $this->erpSays(200, ['url' => 'javascript:alert(1)']);
+        $this->assertNull($this->login()->handoff('erp', $key));
+        $this->assertNull($this->login()->handoff('erp', null), 'Sem a chave (ERP antigo), nem pergunta.');
     }
 
     public function test_liga_pelo_email_o_supervisor_do_setup_e_depois_pelo_id(): void

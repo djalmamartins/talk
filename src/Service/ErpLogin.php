@@ -85,11 +85,32 @@ final class ErpLogin
         }
         if ($r !== null) {
             $r['environments'] = self::environments($who['environments'] ?? null);
+            // chave do login para trocar de ambiente sem pedir o login do ERP de novo (ADR 0744 do ERP)
+            $r['session_key'] = is_string($who['session_key'] ?? null) && preg_match('/^[a-f0-9]{64}$/', $who['session_key']) ? $who['session_key'] : null;
             if (array_key_exists('photo', $who)) {
                 $this->db->run('UPDATE talk_users SET photo_url = ? WHERE id = ?', [self::photo($who['photo'], $this->erpWebUrl), (int) $r['id']]);
             }
         }
         return $r;
+    }
+
+    /**
+     * Endereço para o navegador entrar em outro ambiente já logado (ADR 0744 do ERP): o ERP confere a chave do login,
+     * a permissão e devolve /ambiente/entrar/{ambiente}/{código} no host do ambiente. null = use o link direto do ERP.
+     */
+    public function handoff(string $key, ?string $sessionKey): ?string
+    {
+        if ($this->erp === null || $sessionKey === null || !preg_match('/^[a-z][a-z0-9_-]{1,30}$/', $key) || $this->erpWebUrl === '') {
+            return null;
+        }
+        try {
+            $r = $this->erp->call('POST', '/talk/staff/handoff', ['session_key' => $sessionKey, 'environment' => $key, 'erp_web_url' => rtrim($this->erpWebUrl, '/')]);
+        } catch (\Throwable $e) {
+            error_log('[talk] troca de ambiente: ' . $e->getMessage());
+            return null;
+        }
+        $url = (string) ($r['data']['data']['url'] ?? '');
+        return $r['status'] === 200 && preg_match('#^https?://[^\s"\'<>]+$#i', $url) && strlen($url) <= 600 ? $url : null;
     }
 
     /** Só link http(s) vira foto; o resto (ou null) mostra as iniciais. */
@@ -115,7 +136,7 @@ final class ErpLogin
      * /ambiente/{chave} do ERP, que confere a permissão de novo); sem ela, o alternador fixo de antes.
      * @param list<array{key:string,label:string,description:string,href:?string,current:bool}> $fallback
      */
-    public static function switcher(array $fallback, ?array $envs, string $erpWebUrl): array
+    public static function switcher(array $fallback, ?array $envs, string $erpWebUrl, bool $viaTalk = false): array
     {
         $base = rtrim($erpWebUrl, '/');
         if ($envs === null || $base === '') {
@@ -124,8 +145,9 @@ final class ErpLogin
         $out = [];
         foreach ($envs as $e) {
             $talk = $e['key'] === 'talk';
+            // com a chave do login, o Talk pede ao ERP o código de uso único (/ambiente/{chave} do Talk); sem ela, o link do ERP
             $out[] = ['key' => $e['key'], 'label' => $talk ? 'Connect Talk' : $e['label'], 'description' => $e['description'],
-                'href' => $talk ? '/' : $base . '/ambiente/' . $e['key'], 'current' => $talk];
+                'href' => $talk ? '/' : ($viaTalk ? '/ambiente/' : $base . '/ambiente/') . $e['key'], 'current' => $talk];
         }
         if (!in_array('talk', array_column($out, 'key'), true)) {
             $out[] = ['key' => 'talk', 'label' => 'Connect Talk', 'description' => 'Atendimento pelo WhatsApp', 'href' => '/', 'current' => true];

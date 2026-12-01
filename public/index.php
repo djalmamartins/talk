@@ -153,7 +153,7 @@ $view = static function (string $name, array $vars = []) use ($app): never {
     $me = $sm !== null ? $app['db']->one('SELECT email, photo_url FROM talk_users WHERE id = ?', [$sm->userId]) : null;
     $vars['userEmail'] = (string) ($me['email'] ?? '');
     $vars['userPhoto'] = $me['photo_url'] ?? null; // foto do perfil no ERP (ADR 0739 do ERP)
-    $vars['systems'] = \ConnectTalk\Service\ErpLogin::switcher($app['systems'], $_SESSION['erp_envs'] ?? null, (string) $app['env']('ERP_WEB_URL', ''));
+    $vars['systems'] = \ConnectTalk\Service\ErpLogin::switcher($app['systems'], $_SESSION['erp_envs'] ?? null, (string) $app['env']('ERP_WEB_URL', ''), !empty($_SESSION['erp_session_key']));
     $vars['jackOn'] = $app['jack']->mode() !== 'off'; // 1.5.0: Jack desligada some de todas as telas
     $vars['erpLoginOn'] = $app['erp_login']->enabled(); // login pelo ERP: sem senha do Talk (Trocar senha some)
     extract($vars);
@@ -293,6 +293,7 @@ try {
         $_SESSION['auth_at'] = time();
         $_SESSION['erp_checked_at'] = time();
         $_SESSION['erp_envs'] = $who['environments'] ?? null; // alternador: só os ambientes que a pessoa abre no ERP
+        $_SESSION['erp_session_key'] = $who['session_key'] ?? null; // troca de ambiente sem pedir o login do ERP de novo
         $_SESSION['csrf'] = bin2hex(random_bytes(16));
         header('Location: /');
         exit;
@@ -329,6 +330,16 @@ try {
         $csrf();
         session_destroy();
         header('Location: /login');
+        exit;
+    }
+    // troca de ambiente pelo alternador (ADR 0744 do ERP): o ERP emite o código de uso único e o navegador entra já logado
+    if (preg_match('#^/ambiente/([a-z][a-z0-9_-]{1,30})$#', $path, $m) && $method === 'GET') {
+        if (!$sessionOk()) {
+            header('Location: /login');
+            exit;
+        }
+        $url = $app['erp_login']->handoff($m[1], $_SESSION['erp_session_key'] ?? null);
+        header('Location: ' . ($url ?? rtrim((string) $app['env']('ERP_WEB_URL', ''), '/') . '/ambiente/' . $m[1]));
         exit;
     }
     // a página inicial é a Fila de atendimento (pedido do Djalma, 22/11/2026); Atendimentos fica em
