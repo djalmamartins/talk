@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.8.0] — 2026-12-01 — app no tablet, contatos, nova conversa e áudio gravado
+Pedidos do Djalma em 01/12/2026: "pode desenvolver" e "para tablet também". App 1.2.0.
+### Adicionado
+- **App no tablet (iPad e Android):** de 768 de largura para cima, lista à esquerda e conversa à direita; o tablet gira,
+  o celular fica em pé. Fila, Meus, Avisos e notificações abrem a conversa no painel; a linha aberta fica destacada.
+- **Contatos no app:** busca por nome, telefone, condomínio ou unidade, ficha com o que veio do ERP, conversas anteriores
+  e notas.
+- **Nova conversa** pelo app (`POST /api/conversations/start`): manda a primeira mensagem na hora, pelo número de QR
+  Code, assinada, e a conversa já fica com quem mandou. Só nos setores da pessoa; cliente com conversa aberta não ganha
+  outra (o app abre a que existe ou avisa com quem está). Reaproveita o agendamento, então fica registrada em
+  Agendamentos. Se o envio falha, o agendamento fica como falhou (o worker não tenta de novo).
+- **Gravar áudio no app:** microfone no campo vazio, gravação em M4A com tempo na tela, Enviar ou Descartar; vai ao
+  cliente como mensagem de voz. O app passa a pedir o microfone (só na primeira gravação).
+
 ## [1.7.1] — 2026-11-30 — login pelo ERP completo
 Pedidos do Djalma em 29 e 30/11/2026: desenvolvedor entra com acesso a tudo, alternador com todos os ambientes e foto do ERP.
 ### Adicionado

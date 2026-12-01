@@ -3,8 +3,8 @@
     "name": "Connect Talk",
     "slug": "connect-talk",
     "scheme": "connecttalk",
-    "version": "1.1.0",
-    "orientation": "portrait",
+    "version": "1.2.0",
+    "orientation": "default",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "splash": {
@@ -42,8 +42,8 @@
       [
         "expo-audio",
         {
-          "microphonePermission": false,
-          "recordAudioAndroid": false,
+          "microphonePermission": "Para gravar áudio e mandar ao cliente no atendimento.",
+          "recordAudioAndroid": true,
           "enableBackgroundPlayback": false
         }
       ],
@@ -59,8 +59,7 @@
         "expo-image-picker",
         {
           "photosPermission": "Para enviar fotos ao cliente no atendimento.",
-          "cameraPermission": false,
-          "microphonePermission": false
+          "cameraPermission": false
         }
       ]
     ],

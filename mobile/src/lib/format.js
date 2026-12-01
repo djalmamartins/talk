@@ -82,3 +82,31 @@ export function cacheName(m) {
     .slice(0, 100);
   return `${m.id}-${base || 'arquivo'}`;
 }
+
+/** Setores em que a pessoa pode começar conversa: todos para o supervisor; senão os dela (atendente ou gerente). */
+export function mySectors(me) {
+  const all = me?.sectors || [];
+  if (me?.user?.supervisor) return all;
+  const mine = new Set([...(me?.user?.agent_sectors || []), ...(me?.user?.manager_sectors || [])].map(Number));
+  return all.filter((s) => mine.has(Number(s.id)));
+}
+
+/** Linha do ERP no contato: "Residencial Jardins · Bloco A 101" (vazio se não foi identificado). */
+export function erpLine(snapshot) {
+  let d = snapshot;
+  if (typeof d === 'string') {
+    try {
+      d = JSON.parse(d);
+    } catch {
+      return '';
+    }
+  }
+  if (!d || typeof d !== 'object') return '';
+  return [d.condominio, d.unidade].filter(Boolean).join(' · ');
+}
+
+/** Telefone com DDD para digitar uma conversa nova: só números, de 10 a 13 dígitos. */
+export function phoneDigits(text) {
+  const d = String(text || '').replace(/\D+/g, '');
+  return d.length >= 10 && d.length <= 13 ? d : null;
+}

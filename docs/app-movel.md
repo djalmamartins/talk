@@ -4,14 +4,15 @@ App dos atendentes da Connect, em React Native (Expo), na pasta [`mobile/`](../m
 [ADR 0007](decisions/0007-app-movel-react-native.md). Layout aprovado pelo Djalma em 27/11/2026 (padrão da lista de
 mensagens do iPhone, com as cores e o símbolo da Connect).
 
-## O que o app faz (1.0)
+## O que o app faz (app 1.2.0, Talk 1.8.0)
 
 | Aba / tela | O que mostra | Rota do Talk |
 |---|---|---|
 | Entrar | Endereço do Talk (uma vez) e "Entrar pelo Connect ERP"; no laboratório, e-mail e senha | `GET /api/app/config`, `/app/entrar`, `POST /api/app/token` ou `POST /api/app/login` |
 | Fila | Quem espera, filtro por setor, tempo de espera (fica laranja depois de `QUEUE_WARN_MINUTES`), botão Atender | `GET /api/queue`, `POST /api/conversations/{id}/accept` |
-| Meus | Minhas conversas: Todos, Não lidas, Aguardando, Encerrados | `GET /api/conversations?tab=mine` (e `closed`) |
-| Conversa | Mensagens, foto inline (toque abre em tela cheia), áudio com tocador, documento e vídeo que abrem no visualizador do celular, nota interna, resposta com `/` para respostas rápidas, anexo (foto ou documento), Atender, Transferir (setor, pessoa, motivo), Aguardando cliente, Encerrar, Reabrir | `GET /api/conversations/{id}`, `/media/{id}` (no iPhone, áudio do WhatsApp com `?como=m4a`) e as ações `reply`, `notes`, `attach`, `transfer`, `status`, `close`, `read` |
+| Meus | Minhas conversas: Todos, Não lidas, Aguardando, Encerrados; botão de lápis para Contatos e nova conversa | `GET /api/conversations?tab=mine` (e `closed`) |
+| Contatos | Busca por nome, telefone, condomínio ou unidade; ficha com o que veio do ERP, conversas anteriores e notas; "Mandar mensagem" e "Nova conversa com um número" | `GET /api/contacts`, `GET /api/contacts/{id}`, `POST /api/conversations/start` |
+| Conversa | Mensagens, foto inline (toque abre em tela cheia), áudio com tocador, documento e vídeo que abrem no visualizador do celular, nota interna, resposta com `/` para respostas rápidas, anexo (foto ou documento), gravar áudio (microfone), Atender, Transferir (setor, pessoa, motivo), Aguardando cliente, Encerrar, Reabrir | `GET /api/conversations/{id}`, `/media/{id}` (no iPhone, áudio do WhatsApp com `?como=m4a`) e as ações `reply`, `notes`, `attach`, `transfer`, `status`, `close`, `read` |
 | Avisos | O mesmo sino da web (fila, transferências, não lidas, agendamentos, avaliações) | `GET /api/notifications` |
 | Você | Nome, papel, setores, endereço do Talk, versão e Sair | `GET /api/me`, `POST /api/app/logout` |
 
@@ -24,8 +25,20 @@ quem avisa é a notificação:
 
 Tocar na notificação abre a conversa. Quem fez a ação não é avisado.
 
-Ainda não está no app (fica na web): contatos, agendamentos, envio em massa, painel, equipe, conexões do WhatsApp,
-configurações, abrir chamado no SAC e 2ª via. Gravar áudio também fica para depois (o app não pede microfone).
+**Tablet (iPad e Android):** de 768 pontos de largura para cima, a tela se divide: abas e lista à esquerda (340 a 420 de
+largura), conversa aberta à direita, como o Mail do iPad. O tablet gira (em pé ou deitado); o celular fica sempre em pé.
+iPad em tela dividida com outro app, estreito, volta ao jeito do celular. O iPad mini em pé (744) usa o jeito do celular.
+
+**Nova conversa:** manda a primeira mensagem na hora, pelo número de atendimento (QR Code), assinada com o nome de quem
+mandou, e a conversa já fica com essa pessoa (fica registrada em Agendamentos como enviada). Só nos setores da pessoa
+(supervisor: todos). Se o cliente já tem conversa aberta, nada é enviado: o app abre essa conversa, ou avisa com quem ela
+está se a pessoa não a vê.
+
+**Gravar áudio:** o botão do microfone aparece com o campo vazio. Grava em M4A (AAC, mono, 64 kbps), até 10 minutos; o
+Talk manda ao WhatsApp como mensagem de voz. O microfone só é pedido na primeira gravação.
+
+Ainda não está no app (fica na web): agendamentos, envio em massa, painel, equipe, conexões do WhatsApp, configurações,
+abrir chamado no SAC e 2ª via.
 
 **Áudio no iPhone:** o iPhone não toca o formato do áudio do WhatsApp (Ogg/Opus). O app pede ao Talk uma cópia em M4A,
 que o servidor faz uma vez com o `ffmpeg` e guarda ao lado do original. A imagem de produção já instala o `ffmpeg`; fora
@@ -89,13 +102,16 @@ Testes rápidos sem celular: `npm test` (funções de data e texto) e `npx expo 
 ```
 mobile/
   app.json, eas.json         nome, ícone, connecttalk://, identificador br.com.connect.talk, builds
-  src/app/                   telas (Expo Router): login, (tabs)/index (Fila), meus, avisos, voce, conversa/[id]
+  src/app/                   telas (Expo Router): login, (tabs)/index (Fila), meus, avisos, voce, conversa/[id], contatos/
+  src/lib/selection.js       abrir conversa: tela cheia no celular, painel da direita no tablet
+  src/lib/split.js           quando dividir a tela (768) e a largura da lista
   src/lib/api.js             chamadas ao Talk com o token
   src/lib/auth.js            entrar (ERP ou senha) e sair
   src/lib/push.js            permissão e registro da notificação
   src/lib/media.js           baixar e abrir anexos com o token; cache apagado ao Sair
   src/lib/realtime.js        /events (SSE) com o app aberto
-  src/components/            peças das listas, anexos (Attachment.js) e o símbolo da Connect
+  src/components/            peças das listas, conversa (ConversationView.js), anexos, gravador de áudio,
+                             nova conversa (NewMessageSheet.js) e o símbolo da Connect
 src/Service/AppTokens.php    token por aparelho e código de login
 src/Service/PushNotifier.php notificações pelo Expo
 src/Media/MediaStore.php     cópia M4A dos áudios para o iPhone (m4a())

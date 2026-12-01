@@ -71,14 +71,53 @@ final class ScheduleService
      * conversation_id (agenda a partir de uma conversa) | contact_id | phone (+ name opcional);
      * sector_id quando não vem de uma conversa.
      */
-    public function save(StaffMember $u, array $in, ?int $id = null): array
+    /**
+     * Nova conversa pelo app: manda a mensagem agora a um contato (ou telefone) e devolve a conversa, já em atendimento
+     * com quem mandou. Reaproveita o agendamento (fica registrado em Agendamentos como enviado). Se o cliente já tem
+     * conversa aberta, não manda nada: devolve essa conversa para a pessoa continuar nela (ou avisa de quem ela é).
+     *
+     * @return array{conversation_id:int, existing:bool}
+     */
+    public function sendNow(StaffMember $u, array $in): array
+    {
+        unset($in['conversation_id']);
+        $contactId = $this->contactFor($u, $in);
+        $open = $this->db->one(
+            "SELECT c.*, u.name AS assigned_name FROM talk_conversations c LEFT JOIN talk_users u ON u.id = c.assigned_user_id
+              WHERE c.contact_id = ? AND c.status <> 'closed' ORDER BY c.id DESC LIMIT 1",
+            [$contactId]
+        );
+        if ($open !== null) {
+            if ($this->policy->canView($u, $open)) {
+                return ['conversation_id' => (int) $open['id'], 'existing' => true];
+            }
+            throw new DomainError('Este cliente já está em atendimento' . ($open['assigned_name'] ? ' com ' . explode(' (', (string) $open['assigned_name'])[0] : ' em outro setor') . '.', 409);
+        }
+        $in['contact_id'] = $contactId;
+        $created = $this->save($u, $in, null, true);
+        try {
+            $this->db->transaction(fn (): bool => $this->sendOne((int) $created['id'], 'Conversa iniciada pelo app por '));
+        } catch (\Throwable $e) {
+            // não deixa o agendamento para o worker tentar depois: quem está no app já viu o erro
+            $this->db->run("UPDATE talk_schedules SET status = 'failed', error = ?, updated_at = NOW() WHERE id = ? AND status IN ('scheduled','sending')",
+                [mb_substr($e->getMessage(), 0, 255), $created['id']]);
+            throw $e instanceof DomainError ? $e : new DomainError('Não consegui mandar a mensagem.');
+        }
+        $sent = $this->db->one('SELECT status, error, sent_conversation_id FROM talk_schedules WHERE id = ?', [$created['id']]);
+        if ($sent['status'] !== 'sent') {
+            throw new DomainError($sent['error'] ?: 'Não consegui mandar a mensagem.');
+        }
+        return ['conversation_id' => (int) $sent['sent_conversation_id'], 'existing' => false];
+    }
+
+    public function save(StaffMember $u, array $in, ?int $id = null, bool $now = false): array
     {
         $old = $id !== null ? $this->editable($u, $id) : null;
         $body = trim(str_replace("\r\n", "\n", (string) ($in['body'] ?? '')));
         if ($body === '' || mb_strlen($body) > self::MAX_BODY) {
             throw new DomainError('Mensagem: obrigatória, até ' . self::MAX_BODY . ' caracteres.');
         }
-        $sendAt = $this->parseDate((string) ($in['send_at'] ?? ''));
+        $sendAt = $now ? (string) $this->db->one('SELECT NOW() n')['n'] : $this->parseDate((string) ($in['send_at'] ?? ''));
         $sign = !array_key_exists('sign', $in) || filter_var($in['sign'], FILTER_VALIDATE_BOOL);
 
         if ($old !== null) {
@@ -149,7 +188,7 @@ final class ScheduleService
         return $sent;
     }
 
-    private function sendOne(int $sid): bool
+    private function sendOne(int $sid, string $startedBy = 'Conversa iniciada por mensagem agendada por '): bool
     {
         $s = $this->db->one("SELECT * FROM talk_schedules WHERE id = ? AND status = 'scheduled' FOR UPDATE", [$sid]);
         if (!$s) {
@@ -171,7 +210,7 @@ final class ScheduleService
         $author = $this->db->one('SELECT name FROM talk_users WHERE id = ?', [$s['created_by']]);
         if ($conv === null) {
             $conv = $this->conversations->startOutbound((int) $s['channel_id'], $contact, (int) $s['sector_id'], (int) $s['created_by'],
-                'Conversa iniciada por mensagem agendada por ' . explode(' (', (string) ($author['name'] ?? '—'))[0] . '.');
+                $startedBy . explode(' (', (string) ($author['name'] ?? '—'))[0] . '.');
         }
         $first = explode(' (', (string) ($author['name'] ?? ''))[0];
         $body = (int) $s['sign'] === 1 && $first !== '' ? "*{$first}:*\n{$s['body']}" : $s['body'];

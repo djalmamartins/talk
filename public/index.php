@@ -626,6 +626,9 @@ try {
                 default => $cs->save($me, $body(), $cid),
             });
         }
+        if ($path === '/api/conversations/start' && $method === 'POST') { // nova conversa (app): manda agora
+            $json($app['schedules']->sendNow($me, $body()), 201);
+        }
         if ($path === '/api/schedules') {
             $json($method === 'POST' ? $app['schedules']->save($me, $body())
                 : ['items' => $app['schedules']->list($me, $_GET), 'counts' => $app['schedules']->counts($me)]);

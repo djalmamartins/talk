@@ -120,6 +120,10 @@ export const Talk = {
       body: { sector_id: sectorId, note, user_id: userId || null },
     }),
   quickMessages: () => api('/api/quick-messages'),
+  contacts: (q = '', page = 1) => api(`/api/contacts?q=${encodeURIComponent(q)}&page=${page}`),
+  contact: (id) => api(`/api/contacts/${id}`),
+  // nova conversa: manda agora (contact_id ou phone + name, sector_id, body); devolve { conversation_id, existing }
+  startConversation: (body) => api('/api/conversations/start', { method: 'POST', body }),
   attach: (id, file) => {
     const form = new FormData();
     form.append('file', { uri: file.uri, name: file.name, type: file.mimeType || 'application/octet-stream' });
