@@ -303,7 +303,7 @@ try {
         $erpSession($who);
     }
     if ($path === '/login' && $app['erp_login']->enabled()) {
-        // e-mail (ou CPF) e senha do ERP, conferidos pelo ERP (ADR 0747 do ERP), ou o botão "Entrar pelo Connect ERP"
+        // e-mail (ou CPF) e senha do ERP, conferidos pelo ERP (ADR 0761 do ERP), ou o botão "Entrar pelo Connect ERP"
         $erpVars = ['isLab' => $isLab, 'erpLogin' => $app['erp_web_url'] . '/ambiente/talk', 'erpPassword' => true];
         if ($method === 'POST') {
             $csrf();
@@ -361,7 +361,7 @@ try {
         header('Location: /login');
         exit;
     }
-    // troca de ambiente pelo alternador (ADR 0745 do ERP): o ERP emite o código de uso único e o navegador entra já logado
+    // troca de ambiente pelo alternador (ADR 0759 do ERP): o ERP emite o código de uso único e o navegador entra já logado
     if (preg_match('#^/ambiente/([a-z][a-z0-9_-]{1,30})$#', $path, $m) && $method === 'GET') {
         if (!$sessionOk()) {
             header('Location: /login');

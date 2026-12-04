@@ -10,7 +10,7 @@ use ConnectTalk\Service\ContactRegister;
 use ConnectTalk\Service\DomainError;
 use ConnectTalk\Tests\Fixtures\FakeHttpClient;
 
-/** "Cadastrar no ERP" (ADR 0746 do ERP): o ERP cadastra em nome do atendente; o Talk só liga o contato depois. */
+/** "Cadastrar no ERP" (ADR 0760 do ERP): o ERP cadastra em nome do atendente; o Talk só liga o contato depois. */
 final class ContactRegisterTest extends DbTestCase
 {
     private FakeHttpClient $erpHttp;

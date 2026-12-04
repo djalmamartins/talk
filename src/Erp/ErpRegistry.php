@@ -4,8 +4,8 @@ declare(strict_types=1);
 namespace ConnectTalk\Erp;
 
 /**
- * Cadastro de pessoas no ERP pelo Talk (ADR 0746 do ERP): o ERP é a fonte; o Talk grava lá primeiro, em nome do
- * atendente (chave de sessão do login, ADR 0745), e só depois guarda a cópia no contato.
+ * Cadastro de pessoas no ERP pelo Talk (ADR 0760 do ERP): o ERP é a fonte; o Talk grava lá primeiro, em nome do
+ * atendente (chave de sessão do login, ADR 0759), e só depois guarda a cópia no contato.
  *   GET  /talk/condominiums, /talk/condominiums/{id}/units   (escopo condominiums.read)
  *   POST /talk/residents                                      (escopo people.write)
  */
