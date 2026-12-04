@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.8.1] — 2026-12-04 — 2ª via do boleto com PDF
+Pedido do Djalma em 04/12/2026: botão para, durante o atendimento, buscar no ERP a 2ª via do boleto e enviar (ADR 0009).
+### Adicionado
+- **Enviar 2ª via do boleto** sempre à vista no topo da conversa em atendimento (antes só aparecia com o contato ligado
+  ao ERP e se chamava "2ª via"). Sem cadastro no ERP, a janela explica o que falta.
+- **PDF do boleto no WhatsApp:** depois do texto (linha digitável e Pix), vai o PDF `boleto-AAAA-MM.pdf`, baixado na hora
+  do ERP (`GET /talk/charges/{id}/pdf`, ADR 0757 do ERP). O atendente pode desmarcar. Banco sem PDF ou fora do ar: vai
+  só o texto e aparece um aviso.
+- Mais de um boleto em aberto: a janela avisa e o atendente escolhe qual enviar (até 3, do mais antigo).
+### Depende de
+- connect-erp com a ADR 0757. Com o ERP antigo, a lista não traz `pdf_available` e vai só o texto, como antes.
+
 ## [1.7.1] — 2026-11-30 — login pelo ERP completo
 Pedidos do Djalma em 29 e 30/11/2026: desenvolvedor entra com acesso a tudo, alternador com todos os ambientes e foto do ERP.
 ### Adicionado
