@@ -9,7 +9,7 @@ use ConnectTalk\Support\Db;
 
 /**
  * Botão "2ª via do boleto" na conversa (ADR 0005). O atendente vê os boletos em aberto do morador identificado e manda
- * um deles ao cliente com a linha digitável e o Pix copia e cola. Quem decide o que pode sair é o ERP (proprietário ou
+ * um deles ao cliente com a linha digitável, o Pix copia e cola e, quando o banco fornece, o PDF (ADR 0757 do ERP). Quem decide o que pode sair é o ERP (proprietário ou
  * responsável financeiro, telefone igual ao do cadastro, até 3 boletos). Ao enviar, o Talk busca de novo no ERP: o
  * navegador só escolhe qual boleto, nunca manda o texto do boleto.
  */
@@ -33,11 +33,16 @@ final class SecondCopy
         }
         return ['available' => true, 'reason' => $list === [] ? 'Nenhum boleto em aberto para este morador. Só sai boleto do proprietário ou do responsável financeiro com o telefone do cadastro.' : null,
             'charges' => array_map(fn (array $c): array => $c + ['amount' => self::money($c['amount_cents']), 'due' => self::date($c['due_on']),
-                'reference' => self::competence($c['competence'])], $list)];
+                'reference' => self::competence($c['competence']), 'pdf_available' => !empty($c['pdf_available'])], $list)];
     }
 
-    /** Manda o boleto escolhido ao cliente, como resposta do atendente. Devolve o id da mensagem. */
-    public function send(StaffMember $u, int $convId, int $chargeId, ?string $signature = null): int
+    /**
+     * Manda o boleto escolhido ao cliente, como resposta do atendente: o texto (linha digitável e Pix) e, quando o banco
+     * fornece e o atendente quer, o PDF logo depois (ADR 0757 do ERP). Se o PDF falhar, o texto já foi e volta um aviso.
+     *
+     * @return array{message_id:int, pdf_message_id:?int, warning:?string}
+     */
+    public function send(StaffMember $u, int $convId, int $chargeId, ?string $signature = null, bool $withPdf = true): array
     {
         [, $contact] = $this->load($u, $convId, true);
         if ($contact['erp_person_id'] === null) {
@@ -45,11 +50,38 @@ final class SecondCopy
         }
         $list = $this->fetch($contact) ?? [];
         foreach ($list as $c) {
-            if ($c['id'] === $chargeId) {
-                return $this->conversations->reply($convId, $u, self::message($c), $signature);
+            if ($c['id'] !== $chargeId) {
+                continue;
+            }
+            $id = $this->conversations->reply($convId, $u, self::message($c), $signature);
+            if (!$withPdf) {
+                return ['message_id' => $id, 'pdf_message_id' => null, 'warning' => null];
+            }
+            if (empty($c['pdf_available'])) {
+                return ['message_id' => $id, 'pdf_message_id' => null,
+                    'warning' => 'Foi só o texto: o banco deste boleto não fornece o PDF.'];
+            }
+            try {
+                $pdf = $this->charges->chargePdf((int) $contact['erp_person_id'], (string) $contact['phone'], $chargeId);
+                if ($pdf === null) {
+                    return ['message_id' => $id, 'pdf_message_id' => null, 'warning' => 'Foi só o texto: o ERP não liberou o PDF deste boleto.'];
+                }
+                $pdfId = $this->conversations->sendFile($convId, $u, $pdf, 'application/pdf', self::fileName($c));
+                return ['message_id' => $id, 'pdf_message_id' => $pdfId, 'warning' => null];
+            } catch (\Throwable $e) {
+                error_log('[talk] 2ª via (PDF): ' . $e->getMessage());
+                return ['message_id' => $id, 'pdf_message_id' => null,
+                    'warning' => 'O texto foi enviado, mas o PDF não veio do banco agora. Tente de novo em instantes.'];
             }
         }
         throw new DomainError('Esse boleto não está mais em aberto. Atualize a lista.', 404);
+    }
+
+    /** Nome do PDF no WhatsApp: boleto-2026-11.pdf (regra pura). */
+    public static function fileName(array $c): string
+    {
+        $ref = preg_match('/^\d{4}-\d{2}$/', (string) $c['competence']) ? $c['competence'] : (string) $c['id'];
+        return 'boleto-' . $ref . '.pdf';
     }
 
     /** Texto da mensagem ao cliente (regra pura). */
