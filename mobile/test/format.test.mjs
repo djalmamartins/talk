@@ -50,3 +50,16 @@ test('nome do arquivo no cache não sai da pasta', () => {
   assert.equal(cacheName({ id: 7, media_name: '' }), '7-arquivo-7');
   assert.equal(cacheName({ id: 8, media_name: '...' }), '8-arquivo');
 });
+
+test('setores para nova conversa e linha do ERP', async () => {
+  const { mySectors, erpLine, phoneDigits } = await import('../src/lib/format.js');
+  const sectors = [{ id: 1, name: 'Financeiro' }, { id: 2, name: 'Administrativo' }, { id: 3, name: 'Manutenção' }];
+  assert.deepEqual(mySectors({ sectors, user: { supervisor: true } }).map((s) => s.id), [1, 2, 3]);
+  assert.deepEqual(mySectors({ sectors, user: { agent_sectors: [3], manager_sectors: ['1'] } }).map((s) => s.id), [1, 3]);
+  assert.deepEqual(mySectors(null), []);
+  assert.equal(erpLine('{"condominio":"Residencial Jardins","unidade":"Bloco A 101"}'), 'Residencial Jardins · Bloco A 101');
+  assert.equal(erpLine(null), '');
+  assert.equal(erpLine('não é json'), '');
+  assert.equal(phoneDigits('(31) 99999-0000'), '31999990000');
+  assert.equal(phoneDigits('9999-0000'), null);
+});

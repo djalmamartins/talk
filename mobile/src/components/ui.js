@@ -68,9 +68,13 @@ export function Empty({ title, text }) {
 }
 
 /** Linha da lista: foto, nome e hora, prévia em até duas linhas, rodapé e um elemento à direita. */
-export function ConversationRow({ name, phone, time, timeStyle, preview, footer, right, onPress }) {
+export function ConversationRow({ name, phone, time, timeStyle, preview, footer, right, onPress, active = false }) {
   return (
-    <Pressable onPress={onPress} style={({ pressed }) => [styles.row, pressed ? { backgroundColor: '#F4F6F5' } : null]}>
+    <Pressable
+      onPress={onPress}
+      accessibilityState={{ selected: active }}
+      style={({ pressed }) => [styles.row, active ? { backgroundColor: colors.primarySoft } : pressed ? { backgroundColor: '#F4F6F5' } : null]}
+    >
       <Avatar name={name} phone={phone} />
       <View style={styles.rowBody}>
         <View style={styles.rowTop}>

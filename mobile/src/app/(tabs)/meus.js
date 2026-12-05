@@ -5,6 +5,7 @@ import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Talk } from '../../lib/api';
+import { useSelection } from '../../lib/selection';
 import { useDebounced, useRealtime } from '../../lib/realtime';
 import { colors } from '../../lib/theme';
 import { displayName, listTime, plain } from '../../lib/format';
@@ -18,6 +19,7 @@ const FILTERS = [
 ];
 
 export default function Meus() {
+  const { openConversation, selected } = useSelection();
   const insets = useSafeAreaInsets();
   const [filter, setFilter] = useState('todos');
   const [rows, setRows] = useState(null);
@@ -58,6 +60,9 @@ export default function Meus() {
         <RoundButton label="Atualizar" onPress={() => load()}>
           <Ionicons name="refresh" size={20} color={colors.ink} />
         </RoundButton>
+        <RoundButton label="Contatos e nova conversa" onPress={() => router.push('/contatos')}>
+          <Ionicons name="create-outline" size={21} color={colors.ink} />
+        </RoundButton>
       </View>
       <LargeTitle>Meus atendimentos</LargeTitle>
       <View>
@@ -95,7 +100,8 @@ export default function Meus() {
               preview={plain(item.last_body) || 'Sem mensagem'}
               footer={`${item.sector_name || 'Sem setor'} · ${item.protocol}${item.stage === 'waiting_customer' ? ' · aguardando cliente' : item.stage === 'waiting_internal' ? ' · aguardando retorno interno' : ''}`}
               right={n ? <Badge count={n} /> : null}
-              onPress={() => router.push(`/conversa/${item.id}`)}
+              onPress={() => openConversation(item.id)}
+              active={Number(selected) === Number(item.id)}
             />
           );
         }}

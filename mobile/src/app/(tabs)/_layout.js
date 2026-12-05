@@ -1,6 +1,7 @@
 // Abas do app: Fila, Meus, Avisos e Você, numa barra flutuante arredondada (padrão escolhido pelo Djalma em 27/11/2026).
+// No tablet (largura de 768 para cima) a tela se divide: abas e lista à esquerda, conversa aberta à direita.
 import { useCallback, useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Image, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Tabs } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -8,6 +9,9 @@ import { Talk } from '../../lib/api';
 import { useDebounced, useRealtime } from '../../lib/realtime';
 import { colors } from '../../lib/theme';
 import { Badge } from '../../components/ui';
+import { ConversationView } from '../../components/ConversationView';
+import { useSelection } from '../../lib/selection';
+import { listWidth } from '../../lib/split';
 
 const ICONS = {
   index: ['list', 'list-outline'],
@@ -74,7 +78,10 @@ export default function TabsLayout() {
   }, [refresh]);
   useRealtime(() => later());
 
-  return (
+  const { wide, selected, closeConversation } = useSelection();
+  const { width } = useWindowDimensions();
+
+  const tabs = (
     <Tabs
       screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: colors.bg } }}
       tabBar={(props) => <FloatingBar {...props} counts={counts} />}
@@ -85,9 +92,33 @@ export default function TabsLayout() {
       <Tabs.Screen name="voce" options={{ title: 'Você' }} />
     </Tabs>
   );
+  if (!wide) return tabs;
+  return (
+    <View style={styles.split}>
+      <View style={[styles.listPane, { width: listWidth(width) }]}>{tabs}</View>
+      <View style={styles.chatPane}>
+        {selected ? (
+          <ConversationView key={selected} id={selected} embedded onClose={closeConversation} />
+        ) : (
+          <View style={styles.placeholder}>
+            <Image source={require('../../../assets/splash-icon.png')} style={styles.placeholderMark} accessible={false} />
+            <Text style={styles.placeholderTitle}>Escolha uma conversa</Text>
+            <Text style={styles.placeholderText}>Toque em alguém da Fila ou dos seus atendimentos para abrir aqui.</Text>
+          </View>
+        )}
+      </View>
+    </View>
+  );
 }
 
 const styles = StyleSheet.create({
+  split: { flex: 1, flexDirection: 'row', backgroundColor: colors.bg },
+  listPane: { borderRightWidth: StyleSheet.hairlineWidth, borderRightColor: colors.chipLine },
+  chatPane: { flex: 1, backgroundColor: colors.chatBg },
+  placeholder: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 10, padding: 32 },
+  placeholderMark: { width: 120, height: 120, opacity: 0.35 },
+  placeholderTitle: { fontSize: 20, fontWeight: '600', color: colors.text },
+  placeholderText: { fontSize: 15, color: colors.muted, textAlign: 'center', maxWidth: 320 },
   bar: {
     position: 'absolute',
     left: 14,

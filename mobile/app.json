@@ -3,15 +3,10 @@
     "name": "Connect Talk",
     "slug": "connect-talk",
     "scheme": "connecttalk",
-    "version": "1.1.0",
-    "orientation": "portrait",
+    "version": "1.2.0",
+    "orientation": "default",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
-    "splash": {
-      "image": "./assets/splash-icon.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#FFFFFF"
-    },
     "ios": {
       "bundleIdentifier": "br.com.connect.talk",
       "supportsTablet": true,
@@ -23,7 +18,7 @@
     "android": {
       "package": "br.com.connect.talk",
       "adaptiveIcon": {
-        "backgroundColor": "#12804A",
+        "backgroundColor": "#ECEEED",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
@@ -37,13 +32,22 @@
     },
     "plugins": [
       "expo-router",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 240,
+          "resizeMode": "contain",
+          "backgroundColor": "#ECEEED"
+        }
+      ],
       "expo-secure-store",
       "expo-web-browser",
       [
         "expo-audio",
         {
-          "microphonePermission": false,
-          "recordAudioAndroid": false,
+          "microphonePermission": "Para gravar áudio e mandar ao cliente no atendimento.",
+          "recordAudioAndroid": true,
           "enableBackgroundPlayback": false
         }
       ],
@@ -51,7 +55,7 @@
         "expo-notifications",
         {
           "icon": "./assets/notification-icon.png",
-          "color": "#12804A",
+          "color": "#3B403D",
           "defaultChannel": "atendimento"
         }
       ],
@@ -59,8 +63,7 @@
         "expo-image-picker",
         {
           "photosPermission": "Para enviar fotos ao cliente no atendimento.",
-          "cameraPermission": false,
-          "microphonePermission": false
+          "cameraPermission": false
         }
       ]
     ],

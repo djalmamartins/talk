@@ -1,5 +1,25 @@
 # Changelog
 
+## [1.8.0] — 2026-12-01 — app no tablet, contatos, nova conversa e áudio gravado
+Pedidos do Djalma em 01/12/2026: "pode desenvolver" e "para tablet também". App 1.2.0.
+### Adicionado
+- **App no tablet (iPad e Android):** de 768 de largura para cima, lista à esquerda e conversa à direita; o tablet gira,
+  o celular fica em pé. Fila, Meus, Avisos e notificações abrem a conversa no painel; a linha aberta fica destacada.
+- **Contatos no app:** busca por nome, telefone, condomínio ou unidade, ficha com o que veio do ERP, conversas anteriores
+  e notas.
+- **Nova conversa** pelo app (`POST /api/conversations/start`): manda a primeira mensagem na hora, pelo número de QR
+  Code, assinada, e a conversa já fica com quem mandou. Só nos setores da pessoa; cliente com conversa aberta não ganha
+  outra (o app abre a que existe ou avisa com quem está). Reaproveita o agendamento, então fica registrada em
+  Agendamentos. Se o envio falha, o agendamento fica como falhou (o worker não tenta de novo).
+- **Gravar áudio no app:** microfone no campo vazio, gravação em M4A com tempo na tela, Enviar ou Descartar; vai ao
+  cliente como mensagem de voz. O app passa a pedir o microfone (só na primeira gravação).
+- **Ícone do app escolhido pelo Djalma** (01/12): o balão "talk" grafite sobre o floral cinza, o mesmo da web, no iPhone,
+  iPad e Android (ícone adaptativo e monocromático), na abertura do app, na notificação e na tela de entrar. O Talk web
+  mostra o ícone ao lado de "Connect Talk" na tela de entrar.
+- **Abertura animada do app** (pedido de 01/12): o logo da Connect (a tela nativa de abertura já é ele, do mesmo
+  tamanho), depois as letras t, a, l, k pulando uma a uma e o contorno do balão sendo desenhado; cerca de 3 s, um toque
+  pula, e com "Reduzir movimento" ligado só aparece e some. Igual no iPhone, no iPad e no Android.
+
 ## [1.7.2] — 2026-12-01 — troca de ambiente, cadastro no ERP, motivo do SAC e foto no lab
 Decisão do Djalma em 01/12/2026: o Talk depende do ERP; o ERP manda e o Talk guarda cópia (grava primeiro no ERP).
 ### Adicionado
