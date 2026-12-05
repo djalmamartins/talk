@@ -31,15 +31,21 @@ final class HttpContactDirectory implements ContactDirectory
             return null;
         }
         $p = $list[0];
-        $details = array_filter([
+        $details = self::details($p, count($list));
+        return ['person_id' => (int) $p['id'], 'name' => (string) ($p['name'] ?? ''), 'details' => $details];
+    }
+
+    /** O que o Talk guarda do cadastro do ERP (erp_snapshot do contato), a partir de uma pessoa de GET /talk/people. */
+    public static function details(array $p, int $count = 1): array
+    {
+        return array_filter([
             'vinculo' => $p['relationship'] ?? null,
             'condominio' => $p['condominium']['name'] ?? null,
             'unidade' => $p['unit']['label'] ?? null,
             'condominio_id' => $p['condominium']['id'] ?? null,
             'unidade_id' => $p['unit']['id'] ?? null,
             'email' => $p['email'] ?? null,
-            'cadastros' => count($list) > 1 ? count($list) : null,
+            'cadastros' => $count > 1 ? $count : null,
         ], fn ($v) => $v !== null && $v !== '');
-        return ['person_id' => (int) $p['id'], 'name' => (string) ($p['name'] ?? ''), 'details' => $details];
     }
 }

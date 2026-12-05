@@ -1,5 +1,23 @@
 # Changelog
 
+## [1.7.2] — 2026-12-01 — troca de ambiente, cadastro no ERP, motivo do SAC e foto no lab
+Decisão do Djalma em 01/12/2026: o Talk depende do ERP; o ERP manda e o Talk guarda cópia (grava primeiro no ERP).
+### Adicionado
+- **Entrar direto na tela do Talk com o e-mail (ou CPF) e a senha do ERP:** o ERP confere a senha, o 2FA (o Talk pede
+  o código quando a pessoa usa autenticador), o limite de tentativas e a permissão do Talk (ADR 0761 do ERP). A senha
+  só é repassada ao ERP; nada fica gravado. O botão "Entrar pelo Connect ERP" continua.
+- **Cadastrar no ERP** no painel do contato não identificado: o atendente escolhe condomínio, unidade (vindos do ERP) e
+  vínculo, e o ERP cadastra a pessoa em nome dele, com as permissões e regras da tela Proprietários e inquilinos (ADR
+  0760 do ERP). Só depois o contato fica ligado. O token do Talk precisa dos escopos `people.write` e `condominiums.read`.
+### Corrigido
+- **Troca de ambiente sem pedir o login do ERP de novo:** o alternador passa por `/ambiente/{chave}` do Talk, que pede ao
+  ERP o código de uso único (ADR 0759 do ERP, com a chave do login) e leva o navegador já logado ao ambiente. Sem a
+  chave (ERP antigo) ou com recusa, cai no link direto de antes.
+- **Abrir chamado mostra o motivo:** quando o ERP recusa (dados do morador, token, escopo) ou não é alcançado, o atendente vê a
+  razão em vez de só "o SAC do ERP não respondeu".
+- **Foto do ERP no lab:** o link da foto passa a usar o `ERP_WEB_URL` (o ERP o montava com o endereço de produção quando o
+  Talk o chamava por `host.docker.internal`).
+
 ## [1.7.1] — 2026-11-30 — login pelo ERP completo
 Pedidos do Djalma em 29 e 30/11/2026: desenvolvedor entra com acesso a tudo, alternador com todos os ambientes e foto do ERP.
 ### Adicionado

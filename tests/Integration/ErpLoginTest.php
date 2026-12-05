@@ -26,7 +26,7 @@ final class ErpLoginTest extends DbTestCase
 
     private function login(bool $on = true): ErpLogin
     {
-        return new ErpLogin($this->db, new ErpApi($this->erpHttp, 'https://erp.connect.lab/api/v1', 'TOKEN'), $on, 600);
+        return new ErpLogin($this->db, new ErpApi($this->erpHttp, 'https://erp.connect.lab/api/v1', 'TOKEN'), $on, 600, 'https://erp.connect.lab/');
     }
 
     private function erpSays(int $status, ?array $data = null): void
@@ -85,7 +85,53 @@ final class ErpLoginTest extends DbTestCase
         $this->login()->exchange($this->code);
         $this->assertNull($this->db->one('SELECT photo_url FROM talk_users WHERE id = ?', [$who['id']])['photo_url'], 'Tirou a foto no ERP: some no Talk.');
         $this->assertNull(ErpLogin::photo('javascript:alert(1)'));
+        $this->assertSame('https://erp.connect.lab/storage/images/cache/ana-80x80.webp?v=2',
+            ErpLogin::photo('http://host.docker.internal:8088/storage/images/cache/ana-80x80.webp?v=2', 'https://erp.connect.lab/'), 'No lab, a foto abre pelo endereço web do ERP.');
         $this->assertNull(ErpLogin::photo('https://x/' . str_repeat('a', 600)));
+    }
+
+    public function test_troca_de_ambiente_pelo_codigo_do_erp(): void
+    {
+        $key = str_repeat('c', 64);
+        $this->erpSays(200, ['id' => 8, 'name' => 'Bia', 'email' => 'bia@connect.com.br', 'session_key' => $key]);
+        $who = $this->login()->exchange($this->code);
+        $this->assertSame($key, $who['session_key']);
+        $items = ErpLogin::switcher([], [['key' => 'erp', 'label' => 'ERP', 'description' => '']], 'https://erp.connect.lab', true);
+        $this->assertSame('/ambiente/erp', $items[0]['href'], 'Passa pelo Talk, que pede o código ao ERP.');
+
+        $this->erpSays(200, ['url' => 'https://erp.connect.lab/ambiente/entrar/erp/' . str_repeat('d', 64)]);
+        $this->assertSame('https://erp.connect.lab/ambiente/entrar/erp/' . str_repeat('d', 64), $this->login()->handoff('erp', $key));
+        $call = end($this->erpHttp->calls);
+        $this->assertSame('https://erp.connect.lab/api/v1/talk/staff/handoff', $call['url']);
+        $this->assertSame(['session_key' => $key, 'environment' => 'erp', 'erp_web_url' => 'https://erp.connect.lab'], $call['body']);
+
+        $this->erpSays(404);
+        $this->assertNull($this->login()->handoff('studio', $key), 'Recusado: cai no link direto do ERP.');
+        $this->erpSays(200, ['url' => 'javascript:alert(1)']);
+        $this->assertNull($this->login()->handoff('erp', $key));
+        $this->assertNull($this->login()->handoff('erp', null), 'Sem a chave (ERP antigo), nem pergunta.');
+    }
+
+    public function test_login_com_a_senha_do_erp_na_tela_do_talk(): void
+    {
+        $this->erpSays(200, ['id' => 41, 'name' => 'Ana Lima', 'email' => 'ana@connect.com.br', 'session_key' => str_repeat('f', 64)]);
+        $who = $this->login()->passwordLogin('ana@connect.com.br', 'Senha@123', '', '10.0.0.5');
+        $this->assertSame(41, (int) $this->db->one('SELECT erp_user_id FROM talk_users WHERE id = ?', [$who['id']])['erp_user_id']);
+        $this->assertSame(str_repeat('f', 64), $who['session_key']);
+        $this->assertSame('https://erp.connect.lab/api/v1/talk/staff/password-login', $this->erpHttp->calls[0]['url']);
+        $this->assertSame(['login' => 'ana@connect.com.br', 'password' => 'Senha@123', 'ip' => '10.0.0.5'], $this->erpHttp->calls[0]['body'], 'Sem otp vazio.');
+        $this->assertNull($this->db->one("SELECT id FROM talk_audit_log WHERE details LIKE '%Senha@123%'"), 'A senha não fica gravada.');
+
+        $this->erpHttp->responses[] = ['status' => 428, 'body' => json_encode(['error' => ['code' => 'otp_required', 'message' => 'Informe o código do aplicativo autenticador.']])];
+        try {
+            $this->login()->passwordLogin('ana@connect.com.br', 'Senha@123', null, '10.0.0.5');
+            $this->fail('Pede o código.');
+        } catch (DomainError $e) {
+            $this->assertSame(428, $e->getCode());
+        }
+        $this->erpHttp->responses[] = ['status' => 401, 'body' => json_encode(['error' => ['code' => 'invalid_credentials', 'message' => 'E-mail ou senha inválidos, ou sem acesso ao Talk.']])];
+        $this->expectExceptionMessage('E-mail ou senha inválidos, ou sem acesso ao Talk.');
+        $this->login()->passwordLogin('ana@connect.com.br', 'errada', '123456', '10.0.0.5');
     }
 
     public function test_liga_pelo_email_o_supervisor_do_setup_e_depois_pelo_id(): void

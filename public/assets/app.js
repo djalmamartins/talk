@@ -79,6 +79,7 @@ async function openConversation(id) {
   state.current = id;
   document.querySelector('.layout').classList.add('has-chat');
   const { conversation: c, contact, messages, can_act } = await api(`/api/conversations/${id}`);
+  state.canAct = can_act;
   state.conv = c;
   const actions = [];
   if (can_act && c.status !== 'bot') actions.push(statusSelect(c));
@@ -174,7 +175,8 @@ async function renderContact(contact, c) {
   $('#contact-panel').innerHTML = `
     <div class="cp-head"><span class="avatar">${esc(initials(contact.name))}</span>
       <div><b>${esc(contact.name || 'Sem nome')}</b>
-      ${contact.erp_person_id ? `<span class="badge-ok">${esc(relLabel[d.vinculo] || 'Cadastro no ERP')}</span>` : '<span class="badge-off">Não identificado no ERP</span>'}</div></div>
+      ${contact.erp_person_id ? `<span class="badge-ok">${esc(relLabel[d.vinculo] || 'Cadastro no ERP')}</span>` : '<span class="badge-off">Não identificado no ERP</span>'}
+      ${!contact.erp_person_id && state.canAct ? '<button type="button" class="link" id="erp-register" title="A pessoa se identificou: cadastre no Connect ERP">Cadastrar no ERP</button>' : ''}</div></div>
     <section><h4>Informações</h4><dl>${info.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}
       <dt>Protocolo</dt><dd>${protoHtml(c)}${c.helpdesk_ticket_id && c.helpdesk_url ? ` <a href="${esc(c.helpdesk_url)}" target="_blank" rel="noopener">acompanhar</a>` : ''}</dd>
       ${panel?.sac ? `<dt>No SAC</dt><dd><span class="st st-sac">${esc(panel.sac.label || panel.sac.status)}</span>${panel.sac.last_reply_at ? ` <small class="meta">última resposta ${esc(hhmm(panel.sac.last_reply_at))}</small>` : ''}</dd>` : ''}</dl>
@@ -692,3 +694,38 @@ document.addEventListener('mousedown', (e) => {
   if ($('#emoji-pick') && !$('#emoji-pick').hidden && !e.target.closest('#emoji-pick')) emojiPick(false);
 });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('#emoji-pick') && !$('#emoji-pick').hidden) emojiPick(false); });
+
+// "Cadastrar no ERP" (ADR 0760 do ERP): o ERP cadastra em nome do atendente; o Talk só guarda a cópia
+async function regUnits() {
+  const sel = $('#reg-unit'); const id = +$('#reg-condo').value;
+  sel.innerHTML = '<option value="">Carregando…</option>';
+  if (!id) { sel.innerHTML = '<option value="">Escolha o condomínio</option>'; return; }
+  try {
+    const r = await api(`/api/erp/condominios/${id}/unidades`);
+    sel.innerHTML = '<option value="">Escolha a unidade</option>' + r.items.map((u) => `<option value="${u.id}">${esc(u.label)}</option>`).join('');
+  } catch (err) { sel.innerHTML = '<option value="">Sem unidades</option>'; toast(err.message); }
+}
+document.addEventListener('click', async (e) => {
+  if (!e.target.closest('#erp-register') || !state.panel) return;
+  const { contact } = state.panel;
+  $('#reg-form').reset();
+  $('#reg-name').value = contact.name || '';
+  $('#reg-phone').textContent = fmtPhone(contact.phone);
+  $('#reg-condo').innerHTML = '<option value="">Carregando…</option>';
+  $('#reg-dialog').showModal();
+  try {
+    const r = await api('/api/erp/condominios');
+    $('#reg-condo').innerHTML = '<option value="">Escolha o condomínio</option>' + r.items.map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join('');
+  } catch (err) { $('#reg-dialog').close(); toast(err.message); }
+});
+$('#reg-condo').addEventListener('change', regUnits);
+$('#reg-dialog').addEventListener('close', async () => {
+  if ($('#reg-dialog').returnValue !== 'ok') return;
+  try {
+    const r = await api(`/api/conversations/${state.current}/register`, { method: 'POST', body: {
+      condominium_id: +$('#reg-condo').value, unit_id: +$('#reg-unit').value || null, relationship: $('#reg-rel').value,
+      name: $('#reg-name').value, document: $('#reg-doc').value, email: $('#reg-email').value } });
+    toast(`${r.name} cadastrado no Connect ERP e ligado a esta conversa.`);
+    await openConversation(state.current); loadList();
+  } catch (err) { toast(err.message); }
+});

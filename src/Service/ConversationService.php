@@ -1082,6 +1082,24 @@ class ConversationService
      * para o setor escolhido (a área que vai cuidar lá), com o mesmo protocolo da conversa. Encerrar a conversa depois
      * não encerra o chamado. Diferente da abertura automática, aqui o erro aparece para a pessoa.
      */
+    /** O motivo de o SAC não abrir o chamado, em palavras do atendente (o detalhe técnico fica no log). */
+    public static function sacFailure(\Throwable $e): string
+    {
+        if ($e instanceof \ConnectTalk\Erp\ErpError) {
+            if ($e->status === 401 || $e->status === 403) {
+                return 'O ERP recusou o token do Talk (ERP ' . $e->status . '). O supervisor confere ERP_API_TOKEN e o escopo tickets.write com php bin/erp-check.php.';
+            }
+            if ($e->status >= 400 && $e->status < 500) {
+                return 'O SAC recusou o chamado: ' . ($e->erpMessage !== '' ? $e->erpMessage : 'dados inválidos') . ' (ERP ' . $e->status . ').';
+            }
+            return 'O SAC do ERP deu erro ao abrir o chamado (ERP ' . $e->status . '). Tente de novo em instantes; se repetir, veja o log do ERP.';
+        }
+        if (str_starts_with($e->getMessage(), 'HTTP falhou')) {
+            return 'O Talk não conseguiu falar com o ERP (' . mb_substr($e->getMessage(), 13, 120) . '). Confira se o ERP está no ar e o ERP_API_URL do .env.';
+        }
+        return 'O SAC do ERP não respondeu. Tente de novo em instantes.';
+    }
+
     public function openTicketNow(int $convId, StaffMember $u, string $subject, string $description, ?int $sectorId = null): array
     {
         $subject = trim($subject);
@@ -1114,7 +1132,7 @@ class ConversationService
             $t = $this->helpdesk->open(array_replace($conv, ['subject' => $subject, 'ticket_message' => $description, 'transcript' => $this->transcript($convId)]), $contact, $sector['name'] ?? null);
         } catch (\Throwable $e) {
             error_log('[talk] abrir chamado: ' . $e->getMessage());
-            throw new DomainError('O SAC do ERP não respondeu. Tente de novo em instantes.', 502);
+            throw new DomainError(self::sacFailure($e), 502);
         }
         if (!is_array($t) || !isset($t['id'])) {
             throw new DomainError(
