@@ -70,7 +70,7 @@ final class SecondCopyTest extends DbTestCase
         $this->assertSame([77, '5531999998888'], $this->erp->asked[0]);
 
         $r = $this->copy()->send($ana, $id, 501, 'Ana');
-        $this->assertSame('Foi só o texto: o banco deste boleto não fornece o PDF.', $r['warning']);
+        $this->assertStringStartsWith('Foi só o texto: o ERP não ofereceu o PDF', $r['warning']);
         $this->assertSame([], $this->erp->pdfAsked, 'sem pdf_available nem pede o PDF ao ERP');
         $out = $this->lastOutbound($id);
         $this->assertStringStartsWith("*Ana:*\nSegue a 2ª via do boleto do Residencial Jardins, unidade A - 101:", $out);

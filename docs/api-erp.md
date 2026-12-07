@@ -180,7 +180,8 @@ agora ao mesmo morador e telefone. O Talk não guarda link nem expõe o PDF por 
 PDF e manda como documento na conversa (botão **Enviar 2ª via do boleto**, ADR 0009 do Talk).
 
 - `200 application/pdf`: o arquivo.
-- `404`: boleto, morador ou telefone não conferem (sem motivo). `409 pdf_unavailable`: banco sem PDF (sandbox).
+- Banco sem PDF (sandbox): o ERP devolve a carta de cobrança, com a ficha do boleto, código de barras e QR do Pix.
+- `404`: boleto, morador ou telefone não conferem (sem motivo). `409 pdf_unavailable`: o ERP não conseguiu gerar.
   O Talk trata os dois como "vai só o texto".
 - `502 bank_unavailable`: o banco não respondeu. O texto já foi; o atendente vê o aviso e pode tentar de novo.
 - Sem boleto em aberto: `200 {"data": []}`.

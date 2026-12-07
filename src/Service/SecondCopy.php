@@ -59,7 +59,7 @@ final class SecondCopy
             }
             if (empty($c['pdf_available'])) {
                 return ['message_id' => $id, 'pdf_message_id' => null,
-                    'warning' => 'Foi só o texto: o banco deste boleto não fornece o PDF.'];
+                    'warning' => 'Foi só o texto: o ERP não ofereceu o PDF deste boleto (boleto sem linha digitável ou ERP sem a ADR 0757).'];
             }
             try {
                 $pdf = $this->charges->chargePdf((int) $contact['erp_person_id'], (string) $contact['phone'], $chargeId);
