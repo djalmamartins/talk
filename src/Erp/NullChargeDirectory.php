@@ -12,4 +12,9 @@ final class NullChargeDirectory implements ChargeDirectory
     {
         return null;
     }
+
+    public function chargePdf(int $personId, string $phone, int $chargeId): ?string
+    {
+        return null;
+    }
 }

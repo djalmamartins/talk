@@ -76,3 +76,14 @@ try {
     fwrite(STDERR, 'SAC: o feed de respostas falhou: ' . $e->getMessage() . "\n");
     exit(1);
 }
+
+// 1.9.0: escopos que não impedem o atendimento, mas desligam um botão. Só avisa.
+foreach ([
+    'charges.read' => 'Enviar 2ª via do boleto',
+    'condominiums.read' => 'Cadastrar no ERP (lista de condomínios e unidades)',
+    'people.write' => 'Cadastrar no ERP o contato que se identificou',
+] as $scope => $what) {
+    if (!in_array($scope, $scopes, true)) {
+        echo "Aviso: o token não tem o escopo {$scope}; \"{$what}\" não vai funcionar.\n";
+    }
+}

@@ -1,3 +1,4 @@
+import { confirmar } from './dialog.js';
 const jackOn = document.body.dataset.jack === '1'; // 1.5.0: Jack desligada some da tela
 // Connect Talk — Equipe e setores (JS puro, sem build). Só o supervisor chega aqui.
 const csrf = document.querySelector('meta[name=csrf]').content;
@@ -190,7 +191,7 @@ $('#t-rows').addEventListener('click', async (ev) => {
   if (!b) return;
   const u = state.users.find((x) => x.id == b.closest('tr').dataset.id);
   if (b.dataset.act === 'edit') return openUser(u);
-  if (b.dataset.act === 'deactivate' && !confirm(`Desativar ${u.name}? A pessoa não consegue mais entrar e os atendimentos dela (${u.open_count}) voltam para a fila do setor.`)) return;
+  if (b.dataset.act === 'deactivate' && !(await confirmar(`Desativar ${u.name}? A pessoa não consegue mais entrar e os atendimentos dela (${u.open_count}) voltam para a fila do setor.`, { ok: 'Desativar', perigo: true }))) return;
   try {
     const r = await api(`/api/team/users/${u.id}/${b.dataset.act}`, { method: 'POST' });
     toast(b.dataset.act === 'deactivate' ? `${u.name} desativado.${r.returned_to_queue ? ` ${r.returned_to_queue} atendimento(s) voltaram para a fila.` : ''}` : `${u.name} reativado.`);
@@ -204,7 +205,7 @@ $('#s-cards').addEventListener('click', async (ev) => {
   if (!b) return;
   const s = state.sectors.find((x) => x.id == b.closest('.s-card').dataset.id);
   if (b.dataset.act === 'edit') return openSector(s);
-  if (b.dataset.act === 'deactivate' && !confirm(`Desativar o setor ${s.name}? Ele some das listas de transferência; números dedicados a ele voltam para a Jack.`)) return;
+  if (b.dataset.act === 'deactivate' && !(await confirmar(`Desativar o setor ${s.name}? Ele some das listas de transferência; números dedicados a ele voltam para a Jack.`, { ok: 'Desativar', perigo: true }))) return;
   try { await api(`/api/team/sectors/${s.id}/${b.dataset.act}`, { method: 'POST' }); await load(); } catch (e) { toast(e.message); }
 });
 

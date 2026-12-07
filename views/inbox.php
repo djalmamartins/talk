@@ -99,11 +99,26 @@
     <menu><button value="cancel" formnovalidate>Cancelar</button><button value="ok" class="primary">Abrir chamado</button></menu>
   </form>
 </dialog>
+<dialog id="reg-dialog">
+  <form method="dialog" id="reg-form">
+    <h3>Cadastrar no Connect ERP</h3>
+    <p class="meta">Para quem se identificou e ainda não está no ERP. O cadastro é feito no ERP em seu nome, com as mesmas regras da tela Proprietários e inquilinos, e o telefone <b id="reg-phone"></b> entra como WhatsApp.</p>
+    <label>Condomínio<select id="reg-condo" required></select></label>
+    <label>Unidade<select id="reg-unit" required><option value="">Escolha o condomínio</option></select></label>
+    <label>Vínculo<select id="reg-rel" required><option value="owner">Proprietário</option><option value="tenant">Inquilino</option><option value="resident">Morador</option></select></label>
+    <label>Nome completo<input id="reg-name" maxlength="160" minlength="3" required></label>
+    <label>CPF ou CNPJ (opcional)<input id="reg-doc" maxlength="20" inputmode="numeric"></label>
+    <label>E-mail (opcional)<input id="reg-email" type="email" maxlength="160"></label>
+    <menu><button value="cancel" formnovalidate>Cancelar</button><button value="ok" class="primary">Cadastrar no ERP</button></menu>
+  </form>
+</dialog>
 <dialog id="charges-dialog">
   <form method="dialog">
-    <h3>2ª via do boleto</h3>
-    <p class="meta">Boletos em aberto deste morador no Connect ERP (só do proprietário ou responsável financeiro, com o telefone do cadastro). O escolhido vai para o cliente com a linha digitável e o Pix.</p>
+    <h3>Enviar 2ª via do boleto</h3>
+    <p class="meta">Boletos em aberto deste morador no Connect ERP (só do proprietário ou responsável financeiro, com o telefone do cadastro). O escolhido vai para o cliente com a linha digitável, o Pix e o PDF do boleto.</p>
+    <p class="meta" id="charges-pick" hidden><b>Há mais de um boleto em aberto:</b> escolha qual enviar.</p>
     <ul id="charges-list" class="charges-list"></ul>
+    <label class="check"><input type="checkbox" id="charges-pdf" checked> Mandar também o PDF do boleto (quando o banco fornece)</label>
     <menu><button value="cancel">Fechar</button></menu>
   </form>
 </dialog>

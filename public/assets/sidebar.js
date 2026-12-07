@@ -1,3 +1,4 @@
+import './dialog.js'; // modal do Talk no lugar do alert do navegador em todas as telas
 // Connect Talk — menu lateral igual ao do Connect ERP: recolher no computador (fica guardado neste navegador),
 // já recolhido no tablet (901 a 1100 px) e gaveta no celular (até 900 px), com fundo escuro e Esc para fechar.
 const shell = document.querySelector('.shell');
@@ -42,4 +43,23 @@ if (shell && sidebar) {
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && shell.classList.contains('is-nav-open')) setOpen(false); });
   // no celular, escolher uma página (ou abrir um diálogo do menu) fecha a gaveta
   sidebar.querySelectorAll('.sb-nav a').forEach((a) => a.addEventListener('click', () => { if (mobile.matches) setOpen(false); }));
+}
+
+// Alternador de ambientes: o painel "Ambientes Connect" é fixo na tela (o menu corta o que passa da borda),
+// então abre logo abaixo do botão, como no ERP; sobe se não couber embaixo. Rolar o menu fecha o painel.
+const env = document.querySelector('.envswitch');
+const envPanel = env?.querySelector('.envswitch-panel');
+if (env && envPanel) {
+  const place = () => {
+    const r = env.querySelector('summary').getBoundingClientRect();
+    const w = envPanel.offsetWidth;
+    let top = r.bottom + 6;
+    const room = innerHeight - top - 10;
+    if (room < 220 && r.top > room) top = Math.max(10, r.top - 6 - envPanel.offsetHeight);
+    envPanel.style.left = `${Math.min(Math.max(10, r.left), Math.max(10, innerWidth - w - 10))}px`;
+    envPanel.style.top = `${top}px`;
+  };
+  env.addEventListener('toggle', () => { if (env.open) place(); });
+  addEventListener('resize', () => { if (env.open) place(); });
+  document.querySelector('.sb-nav')?.addEventListener('scroll', () => { env.open = false; }, { passive: true });
 }

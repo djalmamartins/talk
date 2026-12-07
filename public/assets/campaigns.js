@@ -1,3 +1,4 @@
+import { confirmar } from './dialog.js';
 // Connect Talk — Envio em massa (JS puro, sem build). Supervisor e gerentes.
 const csrf = document.querySelector('meta[name=csrf]').content;
 const isSup = document.body.dataset.sup === '1';
@@ -173,7 +174,7 @@ async function saveCampaign(start) {
     const c = await api(state.editing ? `/api/campaigns/${state.editing.id}` : '/api/campaigns', { method: 'POST', body: payload() });
     if (start) {
       const p = await api('/api/campaigns/preview', { method: 'POST', body: payload() });
-      if (!confirm(`Enviar o modelo para ${p.total} pessoa(s)? Depois de enviada, a mensagem não volta.`)) { await loadCampaigns(); state.editing = c; return; }
+      if (!(await confirmar(`Enviar o modelo para ${p.total} pessoa(s)? Depois de enviada, a mensagem não volta.`, { ok: 'Enviar' }))) { await loadCampaigns(); state.editing = c; return; }
       await api(`/api/campaigns/${c.id}/start`, { method: 'POST' });
     }
     $('#cp-dialog').close();
@@ -204,8 +205,8 @@ $('#cp-list').addEventListener('click', async (ev) => {
   const act = el.dataset.act;
   if (act === 'edit') return openDialog(c);
   if (act === 'recipients') return showRecipients(c);
-  if (act === 'cancel' && !confirm(c.status === 'draft' ? 'Descartar este rascunho?' : 'Cancelar o envio? Quem ainda está na fila não recebe.')) return;
-  if (act === 'start' && !confirm(`Iniciar o envio “${c.name}”?`)) return;
+  if (act === 'cancel' && !(await confirmar(c.status === 'draft' ? 'Descartar este rascunho?' : 'Cancelar o envio? Quem ainda está na fila não recebe.', { ok: c.status === 'draft' ? 'Descartar' : 'Cancelar o envio', cancelar: 'Voltar', perigo: true }))) return;
+  if (act === 'start' && !(await confirmar(`Iniciar o envio “${c.name}”?`, { ok: 'Iniciar' }))) return;
   try { await api(`/api/campaigns/${c.id}/${act}`, { method: 'POST' }); await loadCampaigns(); } catch (e) { toast(e.message); }
 });
 $('#cp-form').addEventListener('change', (ev) => {
@@ -236,7 +237,7 @@ document.querySelector('[data-panel=templates]').addEventListener('click', async
     return;
   }
   const del = ev.target.closest('[data-act=del]');
-  if (del && confirm('Excluir este modelo do Talk? (Na Meta ele continua.)')) {
+  if (del && await confirmar('Excluir este modelo do Talk? (Na Meta ele continua.)', { ok: 'Excluir', perigo: true })) {
     try { await api(`/api/templates/${del.closest('tr').dataset.id}/delete`, { method: 'POST' }); await loadTemplates(); } catch (e) { toast(e.message); }
   }
 });

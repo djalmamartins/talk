@@ -20,29 +20,29 @@ $link = static function (string $key, string $href, string $label, string $svg, 
   <div class="sidebar-head">
     <a class="brand-link" href="/" aria-label="Connect Talk: fila de atendimento">
       <img class="logo" src="/assets/logo.svg" alt="Connect Condomínios" width="190" height="63">
-      <img class="brand-mark" src="/assets/icons/talk.svg" alt="" width="36" height="36">
+      <img class="brand-mark" src="/assets/marca_connect.svg" alt="" width="40" height="40">
     </a>
     <button type="button" class="sb-collapse" id="sb-collapse" aria-label="Recolher menu" aria-controls="sidebar" aria-expanded="true" title="Recolher menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
     <button type="button" class="sb-close" data-sb-close aria-label="Fechar menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
   </div>
+  <?php
+  // Alternador de ambientes igual ao do ERP (ADR 0627 e 0711 do ERP): botão com o ambiente atual e, ao abrir,
+  // o painel "Ambientes Connect" com o ícone real de cada sistema. Outro sistema abre pelo código de uso único.
+  $envIcons = ['studio' => 'studio.svg', 'erp' => 'erp.svg', 'helpdesk' => 'helpdesk.png', 'residents' => 'residents.png',
+      'talk' => 'talk.png', 'email' => 'email.png', 'support' => 'support.svg', 'site' => 'site.svg'];
+  ?>
   <details class="envswitch">
-    <summary title="Trocar de sistema"><span class="env-mark" aria-hidden="true"><img src="/assets/icons/talk.svg" alt=""></span><span><small>Talk</small><strong>Connect Talk</strong></span><svg class="env-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></summary>
-    <div class="envswitch-panel" role="menu" aria-label="Sistemas Connect">
-      <small class="env-title">Sistemas Connect</small>
+    <summary title="Trocar de ambiente"><span class="env-context"><small>Talk</small><strong>Connect Talk</strong></span><svg class="env-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6.5 9.5 5.5 5.5 5.5-5.5"/></svg></summary>
+    <nav class="envswitch-panel" aria-label="Ambientes Connect">
+      <small class="env-title">Ambientes Connect</small>
 <?php foreach ($systems ?? [] as $sys): $tag = $sys['href'] === null ? 'span' : 'a'; ?>
-      <<?= $tag ?> class="env-item<?= $sys['href'] === null ? ' off' : '' ?>"<?= $sys['href'] !== null ? ' href="' . htmlspecialchars($sys['href']) . '"' : '' ?><?= $sys['current'] ? ' aria-current="page"' : '' ?> role="menuitem">
-        <span class="env-ico env-<?= htmlspecialchars($sys['key']) ?>" aria-hidden="true"><?= $sys['key'] === 'talk' ? '<img src="/assets/icons/talk.svg" alt="">' : '<svg viewBox="0 0 24 24"><path d="' . ([
-            'studio' => 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
-            'helpdesk' => 'M4 14v-2a8 8 0 0 1 16 0v2M4 14h3v6H4zM17 14h3v6h-3z',
-            'residents' => 'M3 11l9-7 9 7M5 10v10h14V10M10 20v-5h4v5',
-            'email' => 'M3 6h18v12H3zM3 6l9 7 9-7',
-            'site' => 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18',
-        ][$sys['key']] ?? 'M4 21V8l8-5 8 5v13M9 21v-6h6v6M4 21h16') . '"/></svg>' ?></span>
+      <<?= $tag ?> class="env-item<?= $sys['href'] === null ? ' off' : '' ?><?= $sys['current'] ? ' is-current' : '' ?>"<?= $sys['href'] !== null ? ' href="' . htmlspecialchars($sys['href']) . '"' : '' ?><?= $sys['current'] ? ' aria-current="page"' : '' ?>>
+        <img class="env-ico" src="/assets/envswitch/<?= $envIcons[$sys['key']] ?? 'site.svg' ?>?v=<?= TALK_ASSET_V ?>" width="30" height="30" alt="" decoding="async">
         <span><strong><?= htmlspecialchars($sys['label']) ?></strong><small><?= htmlspecialchars($sys['href'] === null ? 'Endereço ainda não configurado' : $sys['description']) ?></small></span>
         <?= $sys['current'] ? '<em>Atual</em>' : '' ?>
       </<?= $tag ?>>
 <?php endforeach; ?>
-    </div>
+    </nav>
   </details>
   <nav class="sb-nav" aria-label="Menu principal">
   <span class="nav-heading">Atendimento</span>
@@ -72,6 +72,7 @@ $link = static function (string $key, string $href, string $label, string $svg, 
       <?php if (!empty($userPhoto)): ?><img class="avatar sm" src="<?= htmlspecialchars($userPhoto) ?>" alt="" style="object-fit:cover" referrerpolicy="no-referrer"><?php else: ?><span class="avatar sm" aria-hidden="true"><?= htmlspecialchars($initials) ?></span><?php endif ?>
       <div><strong><?= htmlspecialchars($userName) ?></strong><small><?= htmlspecialchars($roleLabel ?? 'Connect Talk') ?></small></div>
     </div>
+    <small class="sb-version" title="Versão do sistema">Connect Talk <?= htmlspecialchars(\ConnectTalk\Support\Version::NUMBER) ?></small>
   </div>
 </aside>
 <div class="sb-backdrop" data-sb-close></div>

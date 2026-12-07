@@ -124,8 +124,34 @@ final class ErpApiTest extends TestCase
         $this->assertSame(501, $list[0]['id']);
         $this->assertNull($list[0]['digitable_line'], 'linha vazia vira null');
         $this->assertSame('0002PIX', $list[0]['pix_copy_paste']);
+        $this->assertNull($list[0]['download_url'], 'ERP sem o link: fica o do app');
 
         $this->http->responses[] = ['status' => 404, 'body' => json_encode(['error' => ['code' => 'not_found']])];
         $this->assertSame([], (new \ConnectTalk\Erp\HttpChargeDirectory($this->api))->openCharges(77, '31999998888'), '404 do ERP = sem boleto, sem motivo');
+    }
+
+    public function test_pdf_da_segunda_via_pelo_erp(): void
+    {
+        $dir = new \ConnectTalk\Erp\HttpChargeDirectory($this->api);
+        $this->http->responses[] = ['status' => 200, 'body' => "%PDF-1.4\nfake"];
+        $this->assertSame("%PDF-1.4\nfake", $dir->chargePdf(77, '+55 (31) 99999-8888', 501));
+        $this->assertSame('GET', $this->http->calls[0]['method']);
+        $this->assertSame('https://erp.connect.lab/api/talk/charges/501/pdf?resident_id=77&phone=5531999998888', $this->http->calls[0]['url']);
+
+        $this->http->responses[] = ['status' => 409, 'body' => '{"error":{"code":"pdf_unavailable"}}'];
+        $this->assertNull($dir->chargePdf(77, '31999998888', 501), 'banco sem PDF = null');
+        $this->http->responses[] = ['status' => 404, 'body' => '{"error":{"code":"not_found"}}'];
+        $this->assertNull($dir->chargePdf(77, '31999998888', 501), 'fora da lista = null');
+
+        $this->http->responses[] = ['status' => 200, 'body' => '<html>login</html>'];
+        try {
+            $dir->chargePdf(77, '31999998888', 501);
+            $this->fail('resposta que não é PDF não pode ir ao cliente');
+        } catch (\RuntimeException $e) {
+            $this->assertStringContainsString('não devolveu um PDF', $e->getMessage());
+        }
+        $this->http->responses[] = ['status' => 502, 'body' => '{"error":{"code":"bank_unavailable","message":"O banco não devolveu o PDF agora."}}'];
+        $this->expectExceptionMessage('O banco não devolveu o PDF agora.');
+        $dir->chargePdf(77, '31999998888', 501);
     }
 }

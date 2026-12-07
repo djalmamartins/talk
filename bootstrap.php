@@ -94,7 +94,7 @@ $sacOn = $helpdesk instanceof HttpHelpdesk;
 // Login (ADR 0006): com o ERP ligado, só pelo Connect ERP (talk.access por usuário). TALK_LOGIN=senha volta às senhas do Talk.
 $erpLoginOn = strtolower((string) $env('TALK_LOGIN', ($env('ERP_API_URL') && $env('ERP_WEB_URL')) ? 'erp' : 'senha')) === 'erp'
     && isset($erp) && $env('ERP_WEB_URL');
-$erpLogin = new \ConnectTalk\Service\ErpLogin($db, $erp ?? null, (bool) $erpLoginOn, (int) $env('TALK_LOGIN_RECHECK_SECONDS', '600'));
+$erpLogin = new \ConnectTalk\Service\ErpLogin($db, $erp ?? null, (bool) $erpLoginOn, (int) $env('TALK_LOGIN_RECHECK_SECONDS', '600'), (string) $env('ERP_WEB_URL', ''));
 // números de teste da Jack (DDD 00, bin/jack-carga.php) nunca vão ao ERP nem saem pelo WhatsApp (GatewayFactory)
 $directory = new \ConnectTalk\Erp\TestSafeDirectory($directory);
 $helpdesk = new \ConnectTalk\Erp\TestSafeHelpdesk($helpdesk);
@@ -161,6 +161,8 @@ return [
     'queue' => new \ConnectTalk\Service\QueueQuery($db, $policy, (int) $env('QUEUE_WARN_MINUTES', '15'), (int) $env('QUEUE_LATE_MINUTES', '30'), $hours),
     'contactbook' => new \ConnectTalk\Service\ContactBook($db, $conversations),
     'contacts' => new \ConnectTalk\Service\ContactPanel($db, $policy, $events),
+    // "Cadastrar no ERP" no painel do contato (ADR 0745 do ERP): o ERP cadastra em nome do atendente, o Talk guarda a cópia
+    'contact_register' => new \ConnectTalk\Service\ContactRegister($db, $policy, isset($erp) ? new \ConnectTalk\Erp\ErpRegistry($erp) : null, $events),
     'second_copy' => new \ConnectTalk\Service\SecondCopy($db, $policy, $conversations, $charges),
     'quick' => new \ConnectTalk\Service\QuickMessages($db),
     'team' => new \ConnectTalk\Service\TeamService($db, $events, $_SERVER['REMOTE_ADDR'] ?? null, $erpLogin->enabled()),

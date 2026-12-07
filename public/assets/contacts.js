@@ -1,3 +1,4 @@
+import { aviso, perguntar } from './dialog.js';
 // Connect Talk — Contatos (JS puro, sem build)
 const csrf = document.querySelector('meta[name=csrf]').content;
 const $ = (s, el = document) => el.querySelector(s);
@@ -65,24 +66,24 @@ async function show(id) {
 
 document.addEventListener('click', async (e) => {
   const tr = e.target.closest('#c-rows tr[data-id]');
-  if (tr) { show(tr.dataset.id).catch((err) => alert(err.message)); return; }
+  if (tr) { show(tr.dataset.id).catch((err) => aviso(err.message, { erro: true })); return; }
   const open = e.target.closest('[data-open]');
   if (open) { location.href = `/?c=${open.dataset.open}`; return; }
   try {
     if (e.target.id === 'c-rename') {
-      const name = prompt('Nome do contato:', $('#c-name').textContent);
+      const name = await perguntar('Nome do contato', { valor: $('#c-name').textContent });
       if (name && name.trim()) { await api(`/api/contacts/${state.current}/rename`, { method: 'POST', body: { name } }); await show(state.current); load(); }
     }
     if (e.target.id === 'c-block') { $('#block-reason').value = ''; $('#block-dialog').showModal(); }
     if (e.target.id === 'c-unblock') { await api(`/api/contacts/${state.current}/unblock`, { method: 'POST' }); await show(state.current); load(); }
     if (e.target.id === 'c-prev') { state.page--; load(); }
     if (e.target.id === 'c-next') { state.page++; load(); }
-  } catch (err) { alert(err.message); }
+  } catch (err) { aviso(err.message, { erro: true }); }
 });
 $('#block-dialog').addEventListener('close', async () => {
   if ($('#block-dialog').returnValue !== 'ok') return;
   try { await api(`/api/contacts/${state.current}/block`, { method: 'POST', body: { reason: $('#block-reason').value } }); await show(state.current); load(); }
-  catch (err) { alert(err.message); }
+  catch (err) { aviso(err.message, { erro: true }); }
 });
 let t;
 $('#c-q').addEventListener('input', (e) => { clearTimeout(t); t = setTimeout(() => { state.q = e.target.value.trim(); state.page = 1; load(); }, 250); });

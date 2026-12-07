@@ -1,3 +1,4 @@
+import { confirmar } from './dialog.js';
 // Connect Talk — Agendamentos (JS puro, sem build)
 const csrf = document.querySelector('meta[name=csrf]').content;
 const $ = (s, el = document) => el.querySelector(s);
@@ -170,7 +171,7 @@ $('#sc-list').addEventListener('click', async (ev) => {
   if (!b) return;
   const it = state.items.find((x) => x.id == b.closest('[data-id]').dataset.id);
   if (b.dataset.act === 'edit') return openDialog(it);
-  if (!confirm(`Cancelar a mensagem para ${it.contact_name || fmtPhone(it.phone)} de ${hm(it.send_at)}?`)) return;
+  if (!(await confirmar(`Cancelar a mensagem para ${it.contact_name || fmtPhone(it.phone)} de ${hm(it.send_at)}?`, { ok: 'Cancelar a mensagem', cancelar: 'Voltar', perigo: true }))) return;
   try { await api(`/api/schedules/${it.id}/cancel`, { method: 'POST' }); toast('Agendamento cancelado.'); await load(); } catch (e) { toast(e.message); }
 });
 document.querySelector('.t-tabs').addEventListener('click', (ev) => {

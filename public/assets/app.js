@@ -1,3 +1,4 @@
+import { aviso, confirmar, perguntar } from './dialog.js';
 // Connect Talk — caixa de entrada (JS puro, sem build)
 const csrf = document.querySelector('meta[name=csrf]').content;
 const isLab = document.body.dataset.lab === '1';
@@ -22,7 +23,7 @@ async function api(path, opts = {}) {
   if (!res.ok) { const e = new Error(data.error || 'Erro'); e.status = res.status; throw e; }
   return data;
 }
-const toast = (msg) => alert(msg);
+const toast = (msg) => aviso(msg);
 const statusLabel = { bot: 'no menu', pending: 'na fila', open: 'em atendimento', closed: 'encerrado' };
 const stageLabel = { waiting_customer: 'aguardando cliente', waiting_internal: 'aguardando retorno interno' };
 const statusText = (c) => (c.status === 'open' && stageLabel[c.stage]) || statusLabel[c.status];
@@ -79,13 +80,15 @@ async function openConversation(id) {
   state.current = id;
   document.querySelector('.layout').classList.add('has-chat');
   const { conversation: c, contact, messages, can_act } = await api(`/api/conversations/${id}`);
+  state.canAct = can_act;
   state.conv = c;
   const actions = [];
   if (can_act && c.status !== 'bot') actions.push(statusSelect(c));
   if (can_act && c.status === 'pending') actions.push('<button class="primary" data-act="accept">Aceitar</button>');
   if (can_act && c.status !== 'closed' && c.status !== 'bot') actions.push('<button data-act="transfer">Transferir</button>', '<button data-act="close">Encerrar</button>');
   if (can_act && c.status !== 'bot' && !c.helpdesk_ticket_id) actions.push('<button data-act="ticket" title="Abrir o chamado no SAC do Connect ERP">Abrir chamado</button>');
-  if (can_act && (c.status === 'open' || c.status === 'pending') && contact.erp_person_id) actions.push('<button data-act="charges" title="Boletos em aberto do morador no Connect ERP">2ª via</button>');
+  // 2ª via sempre à vista na conversa em atendimento; sem cadastro no ERP, a janela explica o que falta
+  if (can_act && (c.status === 'open' || c.status === 'pending')) actions.push('<button data-act="charges" title="Buscar no Connect ERP a 2ª via do boleto e enviar ao cliente">Enviar 2ª via do boleto</button>');
   if (can_act && c.status !== 'closed') actions.push('<button data-act="note">Nota interna</button>');
   if (can_act && c.status !== 'bot') actions.push('<button data-act="schedule" title="Marcar uma mensagem para outro dia e hora">Agendar</button>');
   $('#chat').innerHTML = `
@@ -174,7 +177,8 @@ async function renderContact(contact, c) {
   $('#contact-panel').innerHTML = `
     <div class="cp-head"><span class="avatar">${esc(initials(contact.name))}</span>
       <div><b>${esc(contact.name || 'Sem nome')}</b>
-      ${contact.erp_person_id ? `<span class="badge-ok">${esc(relLabel[d.vinculo] || 'Cadastro no ERP')}</span>` : '<span class="badge-off">Não identificado no ERP</span>'}</div></div>
+      ${contact.erp_person_id ? `<span class="badge-ok">${esc(relLabel[d.vinculo] || 'Cadastro no ERP')}</span>` : '<span class="badge-off">Não identificado no ERP</span>'}
+      ${!contact.erp_person_id && state.canAct ? '<button type="button" class="link" id="erp-register" title="A pessoa se identificou: cadastre no Connect ERP">Cadastrar no ERP</button>' : ''}</div></div>
     <section><h4>Informações</h4><dl>${info.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}
       <dt>Protocolo</dt><dd>${protoHtml(c)}${c.helpdesk_ticket_id && c.helpdesk_url ? ` <a href="${esc(c.helpdesk_url)}" target="_blank" rel="noopener">acompanhar</a>` : ''}</dd>
       ${panel?.sac ? `<dt>No SAC</dt><dd><span class="st st-sac">${esc(panel.sac.label || panel.sac.status)}</span>${panel.sac.last_reply_at ? ` <small class="meta">última resposta ${esc(hhmm(panel.sac.last_reply_at))}</small>` : ''}</dd>` : ''}</dl>
@@ -226,7 +230,7 @@ document.addEventListener('click', async (e) => {
   const open = e.target.closest('[data-open]');
   if (open) { openConversation(open.dataset.open).catch((err) => toast(err.message)); return; }
   const del = e.target.dataset.delnote;
-  if (del && confirm('Apagar esta nota?')) {
+  if (del && await confirmar('Apagar esta nota?', { ok: 'Apagar', perigo: true })) {
     try { await api(`/api/conversations/${state.current}/contact-notes/${del}/delete`, { method: 'POST' }); renderContact(state.panel.contact, state.panel.conv); } catch (err) { toast(err.message); }
   }
 });
@@ -302,7 +306,7 @@ $('#tags-dialog').addEventListener('close', () => { if (state.panel) renderConta
 $('#tags-list').addEventListener('click', async (e) => {
   const ed = e.target.dataset.tedit; const del = e.target.dataset.tdel;
   if (ed) tagForm(state.tags.find((t) => t.id == ed));
-  if (del && confirm('Excluir esta etiqueta? Ela sai de todos os contatos.')) {
+  if (del && await confirmar('Excluir esta etiqueta? Ela sai de todos os contatos.', { ok: 'Excluir', perigo: true })) {
     try { await api(`/api/tags/${del}/delete`, { method: 'POST' }); await loadTags(); renderTagsDialog(); } catch (err) { toast(err.message); }
   }
 });
@@ -332,7 +336,7 @@ document.addEventListener('click', async (e) => {
   try {
     if (act === 'accept') await api(`/api/conversations/${state.current}/accept`, { method: 'POST' });
     if (act === 'note') {
-      const note = prompt('Nota interna (o cliente não vê):');
+      const note = await perguntar('Nota interna', { texto: 'O cliente não vê.', multilinha: true });
       if (note) await api(`/api/conversations/${state.current}/notes`, { method: 'POST', body: { note } });
     }
     if (act === 'transfer') {
@@ -376,14 +380,16 @@ $('#chat').addEventListener('change', async (e) => {
 async function openCharges() {
   const list = $('#charges-list');
   list.innerHTML = '<li class="meta">Buscando no Connect ERP…</li>';
+  $('#charges-pick').hidden = true;
   $('#charges-dialog').showModal();
   try {
     const r = await api(`/api/conversations/${state.current}/charges`);
     list.innerHTML = r.charges.length ? r.charges.map((b) => `<li class="charge">
         <div><b>${esc(b.reference)}</b> · vence ${esc(b.due)} · <b>${esc(b.amount)}</b>
-        <div class="meta">${esc(b.condominium)}${b.unit ? ' · ' + esc(b.unit) : ''}${b.digitable_line ? '' : ' · sem linha digitável'}${b.pix_copy_paste ? ' · com Pix' : ''}</div></div>
+        <div class="meta">${esc(b.condominium)}${b.unit ? ' · ' + esc(b.unit) : ''}${b.digitable_line ? '' : ' · sem linha digitável'}${b.pix_copy_paste ? ' · com Pix' : ''}${b.pdf_available ? ' · com PDF' : ' · sem PDF do banco'}</div></div>
         <button type="button" class="primary" data-charge="${b.id}">Enviar ao cliente</button></li>`).join('')
       : `<li class="meta">${esc(r.reason || 'Nenhum boleto em aberto.')}</li>`;
+    $('#charges-pick').hidden = r.charges.length < 2;
   } catch (err) { list.innerHTML = `<li class="meta">${esc(err.message)}</li>`; }
 }
 $('#charges-list').addEventListener('click', async (e) => {
@@ -391,8 +397,9 @@ $('#charges-list').addEventListener('click', async (e) => {
   if (!btn) return;
   btn.disabled = true;
   try {
-    await api(`/api/conversations/${state.current}/charges`, { method: 'POST', body: { charge_id: +btn.dataset.charge } });
+    const r = await api(`/api/conversations/${state.current}/charges`, { method: 'POST', body: { charge_id: +btn.dataset.charge, pdf: $('#charges-pdf').checked } });
     $('#charges-dialog').close();
+    if (r.warning) toast(r.warning); // sucesso aparece na própria conversa (texto e PDF)
     await openConversation(state.current); loadList();
   } catch (err) { btn.disabled = false; toast(err.message); }
 });
@@ -587,7 +594,7 @@ $('#quick-close').addEventListener('click', () => $('#quick-dialog').close());
 $('#quick-list').addEventListener('click', async (e) => {
   const ed = e.target.dataset.qedit; const del = e.target.dataset.qdel;
   if (ed) quickEdit(state.quick.find((m) => m.id == ed));
-  if (del && confirm('Excluir esta mensagem rápida?')) {
+  if (del && await confirmar('Excluir esta mensagem rápida?', { ok: 'Excluir', perigo: true })) {
     try { await api(`/api/quick-messages/${del}/delete`, { method: 'POST' }); await loadQuick(); renderQuickList(); } catch (err) { toast(err.message); }
   }
 });
@@ -692,3 +699,38 @@ document.addEventListener('mousedown', (e) => {
   if ($('#emoji-pick') && !$('#emoji-pick').hidden && !e.target.closest('#emoji-pick')) emojiPick(false);
 });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('#emoji-pick') && !$('#emoji-pick').hidden) emojiPick(false); });
+
+// "Cadastrar no ERP" (ADR 0760 do ERP): o ERP cadastra em nome do atendente; o Talk só guarda a cópia
+async function regUnits() {
+  const sel = $('#reg-unit'); const id = +$('#reg-condo').value;
+  sel.innerHTML = '<option value="">Carregando…</option>';
+  if (!id) { sel.innerHTML = '<option value="">Escolha o condomínio</option>'; return; }
+  try {
+    const r = await api(`/api/erp/condominios/${id}/unidades`);
+    sel.innerHTML = '<option value="">Escolha a unidade</option>' + r.items.map((u) => `<option value="${u.id}">${esc(u.label)}</option>`).join('');
+  } catch (err) { sel.innerHTML = '<option value="">Sem unidades</option>'; toast(err.message); }
+}
+document.addEventListener('click', async (e) => {
+  if (!e.target.closest('#erp-register') || !state.panel) return;
+  const { contact } = state.panel;
+  $('#reg-form').reset();
+  $('#reg-name').value = contact.name || '';
+  $('#reg-phone').textContent = fmtPhone(contact.phone);
+  $('#reg-condo').innerHTML = '<option value="">Carregando…</option>';
+  $('#reg-dialog').showModal();
+  try {
+    const r = await api('/api/erp/condominios');
+    $('#reg-condo').innerHTML = '<option value="">Escolha o condomínio</option>' + r.items.map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join('');
+  } catch (err) { $('#reg-dialog').close(); toast(err.message); }
+});
+$('#reg-condo').addEventListener('change', regUnits);
+$('#reg-dialog').addEventListener('close', async () => {
+  if ($('#reg-dialog').returnValue !== 'ok') return;
+  try {
+    const r = await api(`/api/conversations/${state.current}/register`, { method: 'POST', body: {
+      condominium_id: +$('#reg-condo').value, unit_id: +$('#reg-unit').value || null, relationship: $('#reg-rel').value,
+      name: $('#reg-name').value, document: $('#reg-doc').value, email: $('#reg-email').value } });
+    toast(`${r.name} cadastrado no Connect ERP e ligado a esta conversa.`);
+    await openConversation(state.current); loadList();
+  } catch (err) { toast(err.message); }
+});

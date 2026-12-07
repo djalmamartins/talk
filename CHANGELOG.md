@@ -1,5 +1,96 @@
 # Changelog
 
+## [1.9.0] — 2026-12-07 — versão de produção (Raspberry Pi do escritório)
+Pedido do Djalma em 07/12/2026: "Qual a versão vamos mandar para produção, pode preparar." Esta é a versão que vai para o
+Pi. Junta, sobre a 1.7.1 da main, a 1.7.2 (PR #12), a 1.8.0 (PR #13, só o lado do servidor e da web conta para a
+produção; o app do celular segue sem loja) e a 1.8.1 (PR #14). Notas e roteiro de instalação: `docs/lancamento-1.9.0.md`.
+### Precisa do ERP
+- connect-erp 1.9.63 (ADRs 0757, 0759, 0760 e 0761), com a migration `20261201_1900_talk_staff_sessions`.
+- Token `ctk_` com os escopos `staff.login`, `tickets.write`, `people.read`, `residents.read`, `charges.read`,
+  `condominiums.read` e `people.write`.
+### Adicionado
+- **Versão do sistema à vista:** "Connect Talk 1.9.0" no rodapé do menu lateral (pedido do Djalma em 07/12) e no
+  `/health` (`version`), para conferir depois de atualizar.
+- `bin/erp-check.php` avisa (sem parar) quando faltam `charges.read`, `condominiums.read` ou `people.write`.
+### Mudado
+- **Nenhum pop-up do navegador** (pedido do Djalma em 07/12): avisos, erros, confirmações (excluir, desativar,
+  enviar) e perguntas (nome do contato, nota interna) abrem no modal do próprio Talk (`public/assets/dialog.js`), que
+  cresce com o texto e não rola de lado. Um `alert` esquecido em qualquer tela também cai no modal.
+- **Menu lateral de volta ao cinza claro** de antes (pedido do Djalma em 07/12): o menu escuro da 1.7.2 saiu; ficam o
+  alternador "Ambientes Connect", o símbolo da Connect com o menu recolhido e a versão no rodapé.
+### Corrigido (laboratório, PR #15)
+- **WhatsApp do laboratório não para mais quando o Docker reinicia.** O motor (`talk-whatsapp`) apontava
+  `talk.connect.lab` para o IP interno do `dev-apache`, que muda a cada reinício. Agora `tools/local/whatsapp-lab.sh`
+  aponta para `host-gateway` (o próprio Mac, endereço fixo) e confere antes se funciona; só volta ao IP, avisando, se não
+  funcionar. Rodar o script uma vez troca o container existente (as sessões continuam). `whatsapp-check.sh` mostra qual
+  dos dois está em uso. Produção (Raspberry Pi) não tinha o problema: lá o motor chama `http://app` pelo nome do serviço.
+
+## [1.8.1] — 2026-12-04 — 2ª via do boleto com PDF
+Pedido do Djalma em 04/12/2026: botão para, durante o atendimento, buscar no ERP a 2ª via do boleto e enviar (ADR 0009).
+### Adicionado
+- **Enviar 2ª via do boleto** sempre à vista no topo da conversa em atendimento (antes só aparecia com o contato ligado
+  ao ERP e se chamava "2ª via"). Sem cadastro no ERP, a janela explica o que falta.
+- **PDF do boleto no WhatsApp:** depois do texto (linha digitável e Pix), vai o PDF `boleto-AAAA-MM.pdf`, baixado na hora
+  do ERP (`GET /talk/charges/{id}/pdf`, ADR 0757 do ERP). Quando o banco não fornece o PDF (sandbox do lab), o ERP manda
+  a carta de cobrança com a ficha do boleto. O atendente pode desmarcar. ERP fora do ar: vai só o texto, com aviso.
+- **Link para baixar o boleto sem login** na mensagem (`download_url` do ERP, 7 dias), no lugar do link do app do
+  morador, que pedia para entrar.
+- Mais de um boleto em aberto: a janela avisa e o atendente escolhe qual enviar (até 3, do mais antigo).
+### Corrigido
+- **"Enviar ao cliente" dava erro** (`SecondCopy::send(): Argument #1 ($u) must be of type StaffMember, int given`): a rota
+  passava a conversa no lugar do atendente. O erro já existia na 1.7.1; teste novo garante a ordem.
+- **Janela da 2ª via com barra de rolagem de lado** e botão cortado: agora cresce até 600 px e, sem espaço, o botão desce
+  para baixo do boleto.
+### Depende de
+- connect-erp com a ADR 0757. Com o ERP antigo, a lista não traz `pdf_available` e vai só o texto, como antes.
+
+## [1.8.0] — 2026-12-01 — app no tablet, contatos, nova conversa e áudio gravado
+Pedidos do Djalma em 01/12/2026: "pode desenvolver" e "para tablet também". App 1.2.0.
+### Adicionado
+- **App no tablet (iPad e Android):** de 768 de largura para cima, lista à esquerda e conversa à direita; o tablet gira,
+  o celular fica em pé. Fila, Meus, Avisos e notificações abrem a conversa no painel; a linha aberta fica destacada.
+- **Contatos no app:** busca por nome, telefone, condomínio ou unidade, ficha com o que veio do ERP, conversas anteriores
+  e notas.
+- **Nova conversa** pelo app (`POST /api/conversations/start`): manda a primeira mensagem na hora, pelo número de QR
+  Code, assinada, e a conversa já fica com quem mandou. Só nos setores da pessoa; cliente com conversa aberta não ganha
+  outra (o app abre a que existe ou avisa com quem está). Reaproveita o agendamento, então fica registrada em
+  Agendamentos. Se o envio falha, o agendamento fica como falhou (o worker não tenta de novo).
+- **Gravar áudio no app:** microfone no campo vazio, gravação em M4A com tempo na tela, Enviar ou Descartar; vai ao
+  cliente como mensagem de voz. O app passa a pedir o microfone (só na primeira gravação).
+- **Ícone do app escolhido pelo Djalma** (01/12): o balão "talk" grafite sobre o floral cinza, o mesmo da web, no iPhone,
+  iPad e Android (ícone adaptativo e monocromático), na abertura do app, na notificação e na tela de entrar. O Talk web
+  mostra o ícone ao lado de "Connect Talk" na tela de entrar.
+- **Abertura animada do app** (pedido de 01/12): o logo da Connect (a tela nativa de abertura já é ele, do mesmo
+  tamanho), depois as letras t, a, l, k pulando uma a uma e o contorno do balão sendo desenhado; cerca de 3 s, um toque
+  pula, e com "Reduzir movimento" ligado só aparece e some. Igual no iPhone, no iPad e no Android. Quando o logo sai,
+  entra no fundo o floral do ícone.
+### Alterado
+- **Cores em grafite** (pedido de 01/12: "o floral no fundo igual do ícone... de grafite"): o verde da Connect deu lugar
+  ao grafite do ícone no app e no Talk web (botões, destaques, mensagem enviada, barra do navegador). O dourado e as
+  cores de setor e etiqueta continuam. A tela de entrar do app e a do Talk web têm o floral no fundo; no tablet, o
+  espaço sem conversa aberta mostra o ícone.
+
+## [1.7.2] — 2026-12-01 — troca de ambiente, cadastro no ERP, motivo do SAC e foto no lab
+Decisão do Djalma em 01/12/2026: o Talk depende do ERP; o ERP manda e o Talk guarda cópia (grava primeiro no ERP).
+### Adicionado
+- **Entrar direto na tela do Talk com o e-mail (ou CPF) e a senha do ERP:** o ERP confere a senha, o 2FA (o Talk pede
+  o código quando a pessoa usa autenticador), o limite de tentativas e a permissão do Talk (ADR 0761 do ERP). A senha
+  só é repassada ao ERP; nada fica gravado. O botão "Entrar pelo Connect ERP" continua.
+- **Cadastrar no ERP** no painel do contato não identificado: o atendente escolhe condomínio, unidade (vindos do ERP) e
+  vínculo, e o ERP cadastra a pessoa em nome dele, com as permissões e regras da tela Proprietários e inquilinos (ADR
+  0760 do ERP). Só depois o contato fica ligado. O token do Talk precisa dos escopos `people.write` e `condominiums.read`.
+- **Alternador de ambientes igual ao do ERP:** botão "Talk / Connect Talk" no topo do menu e, ao abrir, o painel
+  "Ambientes Connect" logo abaixo, com o ícone real de cada sistema (os mesmos do ERP), nome, descrição e "Atual" no Talk.
+- **Menu lateral escuro, igual ao do ERP**, e com o menu recolhido aparece o símbolo da Connect no topo.
+### Corrigido
+- **Troca de ambiente sem pedir o login do ERP de novo:** o alternador passa por `/ambiente/{chave}` do Talk, que pede ao
+  ERP o código de uso único (ADR 0759 do ERP, com a chave do login) e leva o navegador já logado ao ambiente. Sem a
+  chave (ERP antigo) ou com recusa, cai no link direto de antes.
+- **Abrir chamado mostra o motivo:** quando o ERP recusa (dados do morador, token, escopo) ou não é alcançado, o atendente vê a
+  razão em vez de só "o SAC do ERP não respondeu".
+- **Foto do ERP no lab:** o link da foto passa a usar o `ERP_WEB_URL` (o ERP o montava com o endereço de produção quando o
+  Talk o chamava por `host.docker.internal`).
+
 ## [1.7.1] — 2026-11-30 — login pelo ERP completo
 Pedidos do Djalma em 29 e 30/11/2026: desenvolvedor entra com acesso a tudo, alternador com todos os ambientes e foto do ERP.
 ### Adicionado
