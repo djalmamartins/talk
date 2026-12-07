@@ -72,6 +72,7 @@ $link = static function (string $key, string $href, string $label, string $svg, 
       <?php if (!empty($userPhoto)): ?><img class="avatar sm" src="<?= htmlspecialchars($userPhoto) ?>" alt="" style="object-fit:cover" referrerpolicy="no-referrer"><?php else: ?><span class="avatar sm" aria-hidden="true"><?= htmlspecialchars($initials) ?></span><?php endif ?>
       <div><strong><?= htmlspecialchars($userName) ?></strong><small><?= htmlspecialchars($roleLabel ?? 'Connect Talk') ?></small></div>
     </div>
+    <small class="sb-version" title="Versão do sistema">Connect Talk <?= htmlspecialchars(\ConnectTalk\Support\Version::NUMBER) ?></small>
   </div>
 </aside>
 <div class="sb-backdrop" data-sb-close></div>

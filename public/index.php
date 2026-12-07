@@ -33,7 +33,7 @@ if (rtrim((string) parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH), '/') === '/
     try {
         $hb = $app['db']->one("SELECT TIMESTAMPDIFF(SECOND, updated_at, NOW()) AS age FROM talk_settings WHERE name = 'worker_heartbeat'");
         $age = $hb ? (int) $hb['age'] : null;
-        echo json_encode(['ok' => true, 'db' => 'ok', 'worker' => ['ok' => $age !== null && $age <= 90, 'seconds_since' => $age]]);
+        echo json_encode(['ok' => true, 'version' => \ConnectTalk\Support\Version::NUMBER, 'db' => 'ok', 'worker' => ['ok' => $age !== null && $age <= 90, 'seconds_since' => $age]]);
     } catch (\Throwable) {
         http_response_code(503);
         echo json_encode(['ok' => false, 'db' => 'erro']);

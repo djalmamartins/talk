@@ -9,7 +9,15 @@ produção; o app do celular segue sem loja) e a 1.8.1 (PR #14). Notas e roteiro
 - Token `ctk_` com os escopos `staff.login`, `tickets.write`, `people.read`, `residents.read`, `charges.read`,
   `condominiums.read` e `people.write`.
 ### Adicionado
+- **Versão do sistema à vista:** "Connect Talk 1.9.0" no rodapé do menu lateral (pedido do Djalma em 07/12) e no
+  `/health` (`version`), para conferir depois de atualizar.
 - `bin/erp-check.php` avisa (sem parar) quando faltam `charges.read`, `condominiums.read` ou `people.write`.
+### Corrigido (laboratório, PR #15)
+- **WhatsApp do laboratório não para mais quando o Docker reinicia.** O motor (`talk-whatsapp`) apontava
+  `talk.connect.lab` para o IP interno do `dev-apache`, que muda a cada reinício. Agora `tools/local/whatsapp-lab.sh`
+  aponta para `host-gateway` (o próprio Mac, endereço fixo) e confere antes se funciona; só volta ao IP, avisando, se não
+  funcionar. Rodar o script uma vez troca o container existente (as sessões continuam). `whatsapp-check.sh` mostra qual
+  dos dois está em uso. Produção (Raspberry Pi) não tinha o problema: lá o motor chama `http://app` pelo nome do serviço.
 
 ## [1.8.1] — 2026-12-04 — 2ª via do boleto com PDF
 Pedido do Djalma em 04/12/2026: botão para, durante o atendimento, buscar no ERP a 2ª via do boleto e enviar (ADR 0009).
