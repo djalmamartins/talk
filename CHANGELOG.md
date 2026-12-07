@@ -20,6 +20,9 @@ tela, com o menu lateral aberto como hoje). Não entra na 1.9.0.
   direita: etiquetas sem rótulo, "do ERP" e "Abrir chamado" à direita do título, nota nova embaixo das notas.
   Menu: alternador com o símbolo Connect e "Ambientes Connect"; rodapé com nome, papel e Online.
 - A Fila de atendimento (página inicial) continua como estava, por decisão do Djalma.
+- **Mensagens rápidas e Etiquetas viraram telas** (`/mensagens-rapidas` e `/etiquetas`), no lugar das janelas por cima
+  de Atendimentos, que obrigavam a ir com o mouse até o Fechar (pedido do Djalma em 07/12). Mesmas APIs; os links
+  antigos `/atendimentos?abrir=mensagens|etiquetas` levam às telas novas. Etiquetas só para supervisor e gerentes.
 ### Pendente
 - Listar todos os chamados da pessoa no SAC: precisa de um filtro por pessoa na API do ERP.
 

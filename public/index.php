@@ -394,6 +394,26 @@ try {
         }
         $view('contacts', ['isLab' => $isLab, 'csrf' => $_SESSION['csrf'], 'userName' => $_SESSION['user_name'] ?? '']);
     }
+    // Mensagens rápidas e Etiquetas em tela própria (pedido do Djalma em 07/12/2026), no lugar das janelas
+    if ($path === '/mensagens-rapidas') {
+        if (!$sessionOk()) {
+            header('Location: /login');
+            exit;
+        }
+        $view('quick', ['isLab' => $isLab, 'csrf' => $_SESSION['csrf'], 'userName' => $_SESSION['user_name'] ?? '']);
+    }
+    if ($path === '/etiquetas') {
+        if (!$sessionOk()) {
+            header('Location: /login');
+            exit;
+        }
+        $tagger = $app['staff']->find((int) $_SESSION['user_id']);
+        if (!$tagger->supervisor && $tagger->managerSectors === []) {
+            header('Location: /atendimentos');
+            exit;
+        }
+        $view('tags', ['isLab' => $isLab, 'csrf' => $_SESSION['csrf'], 'userName' => $_SESSION['user_name'] ?? '']);
+    }
     if ($path === '/agendamentos') {
         if (!$sessionOk()) {
             header('Location: /login');

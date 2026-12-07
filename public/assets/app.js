@@ -277,7 +277,7 @@ document.addEventListener('click', async (e) => {
     if (!p.hidden) renderTagPicker();
     return;
   }
-  if (e.target.id === 'tags-manage') { openTagsDialog(); return; }
+  if (e.target.id === 'tags-manage') { location.href = '/etiquetas'; return; }
   const open = e.target.closest('[data-open]');
   if (open) { openConversation(open.dataset.open).catch((err) => toast(err.message)); return; }
   const del = e.target.dataset.delnote;
@@ -307,68 +307,6 @@ async function loadTags() {
   const sel = $('#tag-filter');
   if (sel) sel.innerHTML = '<option value="">Todas as etiquetas</option>' + state.tags.map((t) => `<option value="${t.id}" ${state.tagFilter == t.id ? 'selected' : ''}>${esc(t.name)}</option>`).join('');
 }
-const TAG_COLORS = ['#12804A', '#C9A227', '#2F6FDE', '#C2410C', '#B42318', '#7A3EC8', '#0E7490', '#5F6B66'];
-function renderTagsDialog() {
-  $('#tags-list').innerHTML = (state.tags || []).map((t) => `<li>${tagChip(t)} <small>${t.contacts} contato(s)</small>
-    <span><button type="button" data-tedit="${t.id}">Editar</button><button type="button" data-tdel="${t.id}">Excluir</button></span></li>`).join('')
-    || '<li class="empty">Nenhuma etiqueta ainda.</li>';
-}
-async function openTagsDialog() { await loadTags(); renderTagsDialog(); tagForm(null); $('#tags-dialog').showModal(); }
-function tagForm(t) {
-  $('#tag-id').value = t?.id || ''; $('#tag-name').value = t?.name || '';
-  const color = (t?.color || TAG_COLORS[0]).toUpperCase();
-  const custom = !TAG_COLORS.includes(color);
-  $('#tag-colors').innerHTML = TAG_COLORS.map((c) => `<label style="--c:${c}" title="${c}"><input type="radio" name="tag-color" value="${c}" ${c === color ? 'checked' : ''}><span></span></label>`).join('')
-    + `<label class="custom${custom ? ' on' : ''}" style="--c:${custom ? color : 'transparent'}" title="Escolher outra cor"><input type="color" id="tag-custom" value="${custom ? color.toLowerCase() : '#12804a'}" aria-label="Escolher outra cor"><i></i></label>`
-    + `<input class="tag-hex" id="tag-hex" value="${color}" maxlength="7" aria-label="Código da cor" title="Código da cor (ex.: #12804A)">`;
-  tagPreview();
-  $('#tag-save').textContent = t ? 'Salvar' : 'Criar etiqueta';
-}
-// cor da etiqueta: as sugeridas, o seletor livre ou o código (#RRGGBB)
-function tagColor() {
-  const custom = $('#tag-colors .custom');
-  return custom.classList.contains('on') ? $('#tag-custom').value.toUpperCase() : document.querySelector('input[name=tag-color]:checked')?.value;
-}
-function setCustomColor(hex) {
-  document.querySelectorAll('input[name=tag-color]').forEach((r) => { r.checked = r.value === hex; });
-  const preset = TAG_COLORS.includes(hex);
-  const custom = $('#tag-colors .custom');
-  custom.classList.toggle('on', !preset);
-  custom.style.setProperty('--c', preset ? 'transparent' : hex);
-  if (!preset) $('#tag-custom').value = hex.toLowerCase();
-  tagPreview();
-}
-function tagPreview() {
-  const c = tagColor() || TAG_COLORS[0];
-  if (document.activeElement !== $('#tag-hex')) $('#tag-hex').value = c;
-  let p = $('#tag-preview');
-  if (!p) { $('#tag-colors').insertAdjacentHTML('afterend', '<div class="tag-preview" id="tag-preview"></div>'); p = $('#tag-preview'); }
-  p.innerHTML = `Prévia: ${tagChip({ name: $('#tag-name').value.trim() || 'Etiqueta', color: c })}`;
-}
-$('#tag-colors').addEventListener('input', (e) => {
-  if (e.target.id === 'tag-custom') setCustomColor(e.target.value.toUpperCase());
-  if (e.target.id === 'tag-hex') { const v = e.target.value.trim().toUpperCase(); if (/^#[0-9A-F]{6}$/.test(v)) setCustomColor(v); }
-});
-$('#tag-colors').addEventListener('change', (e) => { if (e.target.name === 'tag-color') setCustomColor(e.target.value); });
-$('#tag-name').addEventListener('input', tagPreview);
-$('#nav-tags')?.addEventListener('click', (e) => { e.preventDefault(); openTagsDialog(); });
-$('#tags-close').addEventListener('click', () => $('#tags-dialog').close());
-$('#tags-dialog').addEventListener('close', () => { if (state.panel) renderContact(state.panel.contact, state.panel.conv); loadList(); });
-$('#tags-list').addEventListener('click', async (e) => {
-  const ed = e.target.dataset.tedit; const del = e.target.dataset.tdel;
-  if (ed) tagForm(state.tags.find((t) => t.id == ed));
-  if (del && await confirmar('Excluir esta etiqueta? Ela sai de todos os contatos.', { ok: 'Excluir', perigo: true })) {
-    try { await api(`/api/tags/${del}/delete`, { method: 'POST' }); await loadTags(); renderTagsDialog(); } catch (err) { toast(err.message); }
-  }
-});
-$('#tag-form').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const id = $('#tag-id').value;
-  try {
-    await api(id ? `/api/tags/${id}` : '/api/tags', { method: 'POST', body: { name: $('#tag-name').value, color: tagColor() } });
-    await loadTags(); renderTagsDialog(); tagForm(null);
-  } catch (err) { toast(err.message); }
-});
 $('#tag-filter')?.addEventListener('change', (e) => { state.tagFilter = e.target.value; loadList(); });
 
 // ------------------------------------------------------------ ações
@@ -620,46 +558,6 @@ document.addEventListener('mousedown', (e) => { const li = e.target.closest('#qu
 
 // cadastro (supervisor: gerais e de todos os setores; gerente: do seu setor)
 const canManageQuick = () => state.me.supervisor || (state.me.manager_sectors || []).length > 0;
-function renderQuickList() {
-  $('#quick-list').innerHTML = (state.quick || []).map((m) => `
-    <li><div><b>/${esc(m.shortcut)}</b> <small>${esc(m.sector_name || 'Todos os setores')}</small><p>${esc(m.body)}</p></div>
-    ${m.can_edit ? `<span><button type="button" data-qedit="${m.id}">Editar</button><button type="button" data-qdel="${m.id}">Excluir</button></span>` : ''}</li>`).join('')
-    || '<li class="empty">Nenhuma mensagem rápida ainda.</li>';
-  $('#quick-new').hidden = !canManageQuick();
-}
-function quickEdit(m) {
-  const opts = [];
-  if (state.me.supervisor) opts.push('<option value="">Todos os setores</option>');
-  state.sectors.filter((s) => state.me.supervisor || (state.me.manager_sectors || []).includes(Number(s.id)))
-    .forEach((s) => opts.push(`<option value="${s.id}">${esc(s.name)}</option>`));
-  $('#quick-sector').innerHTML = opts.join('');
-  $('#quick-id').value = m?.id || ''; $('#quick-shortcut').value = m?.shortcut || ''; $('#quick-body').value = m?.body || '';
-  $('#quick-sector').value = m?.sector_id ?? (state.me.supervisor ? '' : $('#quick-sector').value);
-  $('#quick-form').hidden = false; $('#quick-actions').hidden = true; $('#quick-shortcut').focus();
-}
-const quickFormClose = () => { $('#quick-form').hidden = true; $('#quick-actions').hidden = false; };
-$('#nav-quick')?.addEventListener('click', async (e) => {
-  e.preventDefault(); await loadQuick(); renderQuickList(); quickFormClose(); $('#quick-dialog').showModal();
-});
-$('#quick-new').addEventListener('click', () => quickEdit(null));
-$('#quick-cancel').addEventListener('click', quickFormClose);
-$('#quick-close').addEventListener('click', () => $('#quick-dialog').close());
-$('#quick-list').addEventListener('click', async (e) => {
-  const ed = e.target.dataset.qedit; const del = e.target.dataset.qdel;
-  if (ed) quickEdit(state.quick.find((m) => m.id == ed));
-  if (del && await confirmar('Excluir esta mensagem rápida?', { ok: 'Excluir', perigo: true })) {
-    try { await api(`/api/quick-messages/${del}/delete`, { method: 'POST' }); await loadQuick(); renderQuickList(); } catch (err) { toast(err.message); }
-  }
-});
-$('#quick-form').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const id = $('#quick-id').value;
-  try {
-    await api(id ? `/api/quick-messages/${id}` : '/api/quick-messages', { method: 'POST',
-      body: { shortcut: $('#quick-shortcut').value, body: $('#quick-body').value, sector_id: $('#quick-sector').value } });
-    await loadQuick(); renderQuickList(); quickFormClose();
-  } catch (err) { toast(err.message); }
-});
 $('#sector-filter').addEventListener('change', (e) => { state.sector = e.target.value; loadList(); });
 
 // ------------------------------------------------------------ tempo real (SSE)
@@ -721,8 +619,8 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) docu
   loadQuick().catch(() => {});
   if (qs.get('c')) openConversation(Number(qs.get('c'))).catch((err) => toast(err.message));
   const abrir = qs.get('abrir');
-  if (abrir === 'mensagens') $('#nav-quick')?.click();
-  if (abrir === 'etiquetas') $('#nav-tags')?.click();
+  if (abrir === 'mensagens') { location.replace('/mensagens-rapidas'); return; } // links antigos: agora são telas
+  if (abrir === 'etiquetas') { location.replace('/etiquetas'); return; }
   if (abrir === 'busca') $('#search').focus();
   if (qs.toString()) history.replaceState(null, '', '/atendimentos');
   connect();

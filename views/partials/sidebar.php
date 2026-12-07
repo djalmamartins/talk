@@ -49,8 +49,8 @@ $link = static function (string $key, string $href, string $label, string $svg, 
 <?= $link('queue', '/', 'Fila de atendimento', '<circle cx="9" cy="8" r="3"/><path d="M3 19c0-3 3-5 6-5s6 2 6 5M16 5a3 3 0 010 6M18 14c2 .5 3 2.4 3 5"/>', 'badge-queue') ?>
 <?= $link('inbox', '/atendimentos', 'Atendimentos', '<path d="M4 5h16v10H8l-4 4z"/>', 'badge-nav') ?>
 <?= $link('schedules', '/agendamentos', 'Agendamentos', '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M12 13v3l2 1"/>', 'badge-schedules') ?>
-<?= $link('quick', $onInbox ? '#' : '/atendimentos?abrir=mensagens', 'Mensagens rápidas', '<path d="M13 3L5 13h6l-1 8 8-10h-6z"/>', '', 'nav-quick') ?>
-<?= $link('tags', $onInbox ? '#' : '/atendimentos?abrir=etiquetas', 'Etiquetas', '<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.5"/>', '', 'nav-tags') ?>
+<?= $link('quick', '/mensagens-rapidas', 'Mensagens rápidas', '<path d="M13 3L5 13h6l-1 8 8-10h-6z"/>', '', 'nav-quick') ?>
+<?= $link('tags', '/etiquetas', 'Etiquetas', '<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.5"/>', '', 'nav-tags') ?>
   <span class="nav-heading">Acompanhamento</span>
 <?= $link('reports', '/painel', 'Painel', '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>') ?>
 <?= $link('contacts', '/contatos', 'Contatos', '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/>') ?>
