@@ -1,16 +1,17 @@
 // Fila de atendimento: quem espera, por setor, com o tempo de espera e o botão Atender (GET /api/queue).
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Alert, FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Talk } from '../../lib/api';
+import { useSelection } from '../../lib/selection';
 import { useDebounced, useRealtime } from '../../lib/realtime';
 import { colors } from '../../lib/theme';
 import { displayName, plain, waitLabel } from '../../lib/format';
 import { Chip, ConversationRow, Empty, LargeTitle, RoundButton } from '../../components/ui';
 
 export default function Fila() {
+  const { openConversation, selected } = useSelection();
   const insets = useSafeAreaInsets();
   const [data, setData] = useState(null);
   const [sector, setSector] = useState(null);
@@ -54,7 +55,7 @@ export default function Fila() {
   const take = async (item) => {
     try {
       await Talk.accept(item.id);
-      router.push(`/conversa/${item.id}`);
+      openConversation(item.id);
     } catch (e) {
       Alert.alert('Não deu para atender', e.message);
       load();
@@ -115,7 +116,8 @@ export default function Fila() {
               timeStyle={late ? { color: colors.late, fontWeight: '700' } : null}
               preview={plain(item.subject) || 'Sem mensagem'}
               footer={`${item.sector_name || 'Sem setor'} · ${item.who}`}
-              onPress={() => router.push(`/conversa/${item.id}`)}
+              onPress={() => openConversation(item.id)}
+              active={Number(selected) === Number(item.id)}
               right={
                 <Pressable
                   accessibilityRole="button"

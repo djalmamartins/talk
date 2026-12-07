@@ -173,4 +173,49 @@ final class ScheduleServiceTest extends DbTestCase
         $this->assertStringContainsString('desativado', $row['error']);
         $this->assertSame(0, (int) $this->db->one('SELECT COUNT(*) n FROM talk_conversations')['n']);
     }
+
+    public function test_nova_conversa_pelo_app_manda_agora_e_ja_fica_com_quem_mandou(): void
+    {
+        $ana = $this->agent($this->ana, 'Financeiro');
+        $r = $this->sched()->sendNow($ana, ['phone' => '31 97777-2222', 'name' => 'Rita', 'sector_id' => $this->sectors['Financeiro'], 'body' => 'Bom dia, Rita!']);
+        $this->assertFalse($r['existing']);
+        $conv = $this->conv($r['conversation_id']);
+        $this->assertSame('open', $conv['status']);
+        $this->assertSame($this->ana, (int) $conv['assigned_user_id']);
+        $this->assertSame("*Ana:*\nBom dia, Rita!", $this->lastOutbound($r['conversation_id']));
+        $this->assertSame('sent', $this->db->one('SELECT status FROM talk_schedules ORDER BY id DESC LIMIT 1')['status'], 'fica registrado em Agendamentos');
+        $this->assertStringStartsWith('Conversa iniciada pelo app por Ana', (string) $this->db->one(
+            "SELECT body FROM talk_messages WHERE conversation_id = ? AND type = 'note'", [$r['conversation_id']])['body']);
+        $this->assertSame(0, $this->sched()->runDue(), 'o worker não manda de novo');
+
+        // cliente com conversa aberta: não manda nada, devolve a conversa
+        $again = $this->sched()->sendNow($ana, ['phone' => '5531977772222', 'sector_id' => $this->sectors['Financeiro'], 'body' => 'outra']);
+        $this->assertSame(['conversation_id' => $r['conversation_id'], 'existing' => true], $again);
+        $this->assertSame(1, (int) $this->db->one('SELECT COUNT(*) n FROM talk_outbox')['n']);
+    }
+
+    public function test_nova_conversa_respeita_setor_e_atendimento_de_outra_pessoa(): void
+    {
+        $ana = $this->agent($this->ana, 'Financeiro');
+        try {
+            $this->sched()->sendNow($ana, ['phone' => '31977773333', 'sector_id' => $this->sectors['Manutenção'], 'body' => 'oi']);
+            $this->fail('mandou por setor que não é dela');
+        } catch (DomainError $e) {
+            $this->assertSame(403, $e->getCode());
+        }
+        $this->assertSame(0, (int) $this->db->one('SELECT COUNT(*) n FROM talk_outbox')['n']);
+
+        $bruno = $this->db->insert('talk_users', ['name' => 'Bruno', 'email' => 'bruno@x.com', 'password_hash' => 'x']);
+        $this->db->insert('talk_staff', ['user_id' => $bruno, 'sector_id' => $this->sectors['Manutenção'], 'role' => 'agent']);
+        $r = $this->sched()->sendNow($this->agent($bruno, 'Manutenção'), ['phone' => '31977774444', 'sector_id' => $this->sectors['Manutenção'], 'body' => 'oi']);
+        try {
+            $this->sched()->sendNow($ana, ['phone' => '31977774444', 'sector_id' => $this->sectors['Financeiro'], 'body' => 'oi']);
+            $this->fail('abriu conversa paralela');
+        } catch (DomainError $e) {
+            $this->assertSame(409, $e->getCode());
+            $this->assertStringContainsString('com Bruno', $e->getMessage());
+        }
+        $this->assertSame(1, (int) $this->db->one('SELECT COUNT(*) n FROM talk_conversations')['n']);
+        $this->assertSame($r['conversation_id'], (int) $this->db->one('SELECT id FROM talk_conversations')['id']);
+    }
 }

@@ -1,9 +1,10 @@
 // Cores do Connect Talk (as mesmas da web: public/assets/app.css), no padrão de lista de mensagens do iPhone.
+// Grafite do ícone "talk" desde 01/12/2026 (pedido do Djalma); o dourado da Connect continua como destaque.
 export const colors = {
-  primary: '#12804A',
-  primaryDark: '#0B5C34',
-  primarySoft: '#E2F3E9',
-  primaryLine: '#B9DFC9',
+  primary: '#3B403D',
+  primaryDark: '#262A28',
+  primarySoft: '#E6E8E7',
+  primaryLine: '#C9CDCB',
   gold: '#C9A227',
   ink: '#111512',
   text: '#1B241F',
@@ -11,9 +12,9 @@ export const colors = {
   line: '#E3E8E5',
   chipLine: '#D5DCD8',
   bg: '#FFFFFF',
-  chatBg: '#EEF1EF',
+  chatBg: '#ECEEED',
   bubbleIn: '#FFFFFF',
-  bubbleOut: '#E2F3E9',
+  bubbleOut: '#E1E4E2',
   note: '#FFF6D6',
   noteLine: '#D9C26A',
   late: '#B4471F',
@@ -22,7 +23,7 @@ export const colors = {
 
 // fundo e cor das iniciais (sempre a mesma cor para a mesma pessoa)
 const AVATARS = [
-  ['#E2F3E9', '#0B5C34'],
+  ['#E6E8E7', '#3B403D'],
   ['#FBECD3', '#7A4B00'],
   ['#DCEFEA', '#1D5C4F'],
   ['#E5E2F6', '#3F3580'],

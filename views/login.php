@@ -9,7 +9,7 @@
 <body class="login-page">
 <form class="login-card" method="post" action="/login">
   <img src="/assets/logo.svg" alt="Connect Condomínios" class="login-logo">
-  <h1>Talk</h1>
+  <h1 class="login-title"><img src="/assets/icons/talk.svg" alt="" class="login-mark" width="44" height="44">Connect Talk</h1>
   <?php if ($error): ?><p class="error"><?= htmlspecialchars($error) ?></p><?php endif ?>
   <?php if (!empty($erpLogin)): ?>
   <p class="hint">Use o mesmo e-mail (ou CPF) e senha do Connect ERP. Só entra quem tem a permissão de atendimento por WhatsApp.</p>

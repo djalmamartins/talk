@@ -5,6 +5,7 @@ import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Talk } from '../../lib/api';
+import { useSelection } from '../../lib/selection';
 import { useDebounced, useRealtime } from '../../lib/realtime';
 import { colors } from '../../lib/theme';
 import { Empty, LargeTitle } from '../../components/ui';
@@ -19,15 +20,16 @@ const ICON = {
 };
 
 /** O link do aviso na web vira uma tela do app. */
-function openHref(href) {
+function openHref(href, open) {
   const c = /[?&]c=(\d+)/.exec(href || '');
-  if (c) return router.push(`/conversa/${c[1]}`);
+  if (c) return open(c[1]);
   if ((href || '').startsWith('/fila')) return router.navigate('/');
   if ((href || '').includes('aba=mine')) return router.navigate('/meus');
   return null;
 }
 
 export default function Avisos() {
+  const { openConversation } = useSelection();
   const insets = useSafeAreaInsets();
   const [items, setItems] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -64,7 +66,7 @@ export default function Avisos() {
           error ? <Empty title="Sem conexão" text={error} /> : items ? <Empty title="Tudo em dia" text="Nenhum aviso agora." /> : null
         }
         renderItem={({ item }) => (
-          <Pressable onPress={() => openHref(item.href)} style={({ pressed }) => [styles.row, pressed && { backgroundColor: '#F4F6F5' }]}>
+          <Pressable onPress={() => openHref(item.href, openConversation)} style={({ pressed }) => [styles.row, pressed && { backgroundColor: '#F4F6F5' }]}>
             <View style={styles.icon}>
               <Ionicons name={ICON[item.kind] || 'notifications-outline'} size={22} color={colors.primaryDark} />
             </View>
