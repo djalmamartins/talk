@@ -114,9 +114,11 @@
 </dialog>
 <dialog id="charges-dialog">
   <form method="dialog">
-    <h3>2ª via do boleto</h3>
-    <p class="meta">Boletos em aberto deste morador no Connect ERP (só do proprietário ou responsável financeiro, com o telefone do cadastro). O escolhido vai para o cliente com a linha digitável e o Pix.</p>
+    <h3>Enviar 2ª via do boleto</h3>
+    <p class="meta">Boletos em aberto deste morador no Connect ERP (só do proprietário ou responsável financeiro, com o telefone do cadastro). O escolhido vai para o cliente com a linha digitável, o Pix e o PDF do boleto.</p>
+    <p class="meta" id="charges-pick" hidden><b>Há mais de um boleto em aberto:</b> escolha qual enviar.</p>
     <ul id="charges-list" class="charges-list"></ul>
+    <label class="check"><input type="checkbox" id="charges-pdf" checked> Mandar também o PDF do boleto (quando o banco fornece)</label>
     <menu><button value="cancel">Fechar</button></menu>
   </form>
 </dialog>

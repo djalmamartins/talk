@@ -170,9 +170,19 @@ Talk) quando o morador pede o boleto pelo WhatsApp. O Talk trata `404` como "nen
 ]}
 ```
 
-- `portal_url`: link para o portal/aplicativo do morador (exige login lá). **PENDENTE**: se
-  houver PDF do boleto, preferir um link assinado e com validade curta (ex.: 24 h) a expor o
-  PDF por id.
+- `portal_url`: link para o portal/aplicativo do morador (exige login lá).
+- `pdf_available` (ADR 0757 do ERP): `true` quando o banco do boleto fornece o PDF.
+
+### 6.1 PDF da 2ª via — `GET /api/v1/talk/charges/{id}/pdf?resident_id=77&phone=5531999998888`
+
+Mesmo escopo (`charges.read`) e mesmas regras do §6: o ERP só entrega o PDF de um boleto que a lista devolveria
+agora ao mesmo morador e telefone. O Talk não guarda link nem expõe o PDF por id: baixa na hora, confere que é um
+PDF e manda como documento na conversa (botão **Enviar 2ª via do boleto**, ADR 0009 do Talk).
+
+- `200 application/pdf`: o arquivo.
+- `404`: boleto, morador ou telefone não conferem (sem motivo). `409 pdf_unavailable`: banco sem PDF (sandbox).
+  O Talk trata os dois como "vai só o texto".
+- `502 bank_unavailable`: o banco não respondeu. O texto já foi; o atendente vê o aviso e pode tentar de novo.
 - Sem boleto em aberto: `200 {"data": []}`.
 
 ## 6b. Login pelo ERP — `POST /api/v1/talk/staff/login` e `GET /api/v1/talk/staff/{id}` (ADR 0006; ADR 0643 do ERP)

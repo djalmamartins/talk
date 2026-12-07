@@ -86,7 +86,8 @@ async function openConversation(id) {
   if (can_act && c.status === 'pending') actions.push('<button class="primary" data-act="accept">Aceitar</button>');
   if (can_act && c.status !== 'closed' && c.status !== 'bot') actions.push('<button data-act="transfer">Transferir</button>', '<button data-act="close">Encerrar</button>');
   if (can_act && c.status !== 'bot' && !c.helpdesk_ticket_id) actions.push('<button data-act="ticket" title="Abrir o chamado no SAC do Connect ERP">Abrir chamado</button>');
-  if (can_act && (c.status === 'open' || c.status === 'pending') && contact.erp_person_id) actions.push('<button data-act="charges" title="Boletos em aberto do morador no Connect ERP">2ª via</button>');
+  // 2ª via sempre à vista na conversa em atendimento; sem cadastro no ERP, a janela explica o que falta
+  if (can_act && (c.status === 'open' || c.status === 'pending')) actions.push('<button data-act="charges" title="Buscar no Connect ERP a 2ª via do boleto e enviar ao cliente">Enviar 2ª via do boleto</button>');
   if (can_act && c.status !== 'closed') actions.push('<button data-act="note">Nota interna</button>');
   if (can_act && c.status !== 'bot') actions.push('<button data-act="schedule" title="Marcar uma mensagem para outro dia e hora">Agendar</button>');
   $('#chat').innerHTML = `
@@ -378,14 +379,16 @@ $('#chat').addEventListener('change', async (e) => {
 async function openCharges() {
   const list = $('#charges-list');
   list.innerHTML = '<li class="meta">Buscando no Connect ERP…</li>';
+  $('#charges-pick').hidden = true;
   $('#charges-dialog').showModal();
   try {
     const r = await api(`/api/conversations/${state.current}/charges`);
     list.innerHTML = r.charges.length ? r.charges.map((b) => `<li class="charge">
         <div><b>${esc(b.reference)}</b> · vence ${esc(b.due)} · <b>${esc(b.amount)}</b>
-        <div class="meta">${esc(b.condominium)}${b.unit ? ' · ' + esc(b.unit) : ''}${b.digitable_line ? '' : ' · sem linha digitável'}${b.pix_copy_paste ? ' · com Pix' : ''}</div></div>
+        <div class="meta">${esc(b.condominium)}${b.unit ? ' · ' + esc(b.unit) : ''}${b.digitable_line ? '' : ' · sem linha digitável'}${b.pix_copy_paste ? ' · com Pix' : ''}${b.pdf_available ? ' · com PDF' : ' · sem PDF do banco'}</div></div>
         <button type="button" class="primary" data-charge="${b.id}">Enviar ao cliente</button></li>`).join('')
       : `<li class="meta">${esc(r.reason || 'Nenhum boleto em aberto.')}</li>`;
+    $('#charges-pick').hidden = r.charges.length < 2;
   } catch (err) { list.innerHTML = `<li class="meta">${esc(err.message)}</li>`; }
 }
 $('#charges-list').addEventListener('click', async (e) => {
@@ -393,8 +396,9 @@ $('#charges-list').addEventListener('click', async (e) => {
   if (!btn) return;
   btn.disabled = true;
   try {
-    await api(`/api/conversations/${state.current}/charges`, { method: 'POST', body: { charge_id: +btn.dataset.charge } });
+    const r = await api(`/api/conversations/${state.current}/charges`, { method: 'POST', body: { charge_id: +btn.dataset.charge, pdf: $('#charges-pdf').checked } });
     $('#charges-dialog').close();
+    if (r.warning) toast(r.warning); // sucesso aparece na própria conversa (texto e PDF)
     await openConversation(state.current); loadList();
   } catch (err) { btn.disabled = false; toast(err.message); }
 });
