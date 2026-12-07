@@ -1,5 +1,31 @@
 # Changelog
 
+## [Não lançado] — redesign "Conversa em foco" (visual C2)
+Pedido do Djalma em 07/12/2026: escolheu a direção C2 do quadro de redesign (fila, conversa e dados do ERP na mesma
+tela, com o menu lateral aberto como hoje). Não entra na 1.9.0.
+### Mudado
+- **Atendimentos em foco:** as três colunas encostadas, sem moldura nem título de página, para sobrar espaço na conversa.
+- **Aba Fila de volta na lista** (com o número de quem espera), ao lado de Meus, Equipe (em atendimento) e Encerrados.
+  `/?aba=pending` abre direto nela. A tela Fila de atendimento continua sendo a inicial.
+- **Cabeçalho da conversa** com as iniciais do cliente; "Aceitar" passou a "Assumir conversa".
+- **Barra da direita:** novo bloco **Boletos** (os em aberto, pela mesma consulta da 2ª via, guardada 1 minuto) com o
+  botão "2ª via", que abre a janela de envio; novo bloco **Chamados no SAC** com o chamado da conversa, a situação e
+  "acompanhar", ou o botão "Abrir chamado". O botão "Enviar 2ª via do boleto" do topo só aparece quando a barra da
+  direita está escondida (tablet e celular).
+- **Fiel ao desenho aprovado (2º passo, 07/12):** lista com título, selo "WhatsApp conectado" (canal padrão, novo campo
+  `whatsapp` em `/api/me`), abas em botões Esperando · Meus · Equipe · Encerrados com os números, e cada conversa com
+  condomínio · unidade · setor (ou "Não está no ERP") e, na fila, o tempo de espera (`wait_min`, vermelho a partir de
+  10 min). Cabeçalho da conversa com protocolo e "na fila há X min"; à vista só Transferir, Abrir chamado SAC e
+  Assumir conversa (ou Status e Encerrar, em atendimento); Nota interna e Agendar foram para o botão "⋯". Barra da
+  direita: etiquetas sem rótulo, "do ERP" e "Abrir chamado" à direita do título, nota nova embaixo das notas.
+  Menu: alternador com o símbolo Connect e "Ambientes Connect"; rodapé com nome, papel e Online.
+- A Fila de atendimento (página inicial) continua como estava, por decisão do Djalma.
+- **Mensagens rápidas e Etiquetas viraram telas** (`/mensagens-rapidas` e `/etiquetas`), no lugar das janelas por cima
+  de Atendimentos, que obrigavam a ir com o mouse até o Fechar (pedido do Djalma em 07/12). Mesmas APIs; os links
+  antigos `/atendimentos?abrir=mensagens|etiquetas` levam às telas novas. Etiquetas só para supervisor e gerentes.
+### Pendente
+- Listar todos os chamados da pessoa no SAC: precisa de um filtro por pessoa na API do ERP.
+
 ## [1.9.0] — 2026-12-07 — versão de produção (Raspberry Pi do escritório)
 Pedido do Djalma em 07/12/2026: "Qual a versão vamos mandar para produção, pode preparar." Esta é a versão que vai para o
 Pi. Junta, sobre a 1.7.1 da main, a 1.7.2 (PR #12), a 1.8.0 (PR #13, só o lado do servidor e da web conta para a

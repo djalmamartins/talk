@@ -1,3 +1,4 @@
+<?php $active ??= 'inbox'; $startTab ??= 'mine'; ?>
 <!doctype html>
 <html lang="pt-BR">
 <head>
@@ -7,20 +8,20 @@
 <link rel="stylesheet" href="/assets/app.css?v=<?= TALK_ASSET_V ?>">
 <?php require __DIR__ . '/partials/icons.php'; ?>
 </head>
-<body data-lab="<?= $isLab ? '1' : '0' ?>">
+<body data-lab="<?= $isLab ? '1' : '0' ?>" data-tab="<?= htmlspecialchars($startTab) ?>">
 <div class="shell">
-<?php $active = 'inbox'; require __DIR__ . '/partials/sidebar.php'; ?>
+<?php require __DIR__ . '/partials/sidebar.php'; ?>
 <div class="page">
 <?php require __DIR__ . '/partials/topbar.php'; ?>
-<header class="page-head">
-  <div><h1>Atendimentos</h1><p>Responda os clientes pelo WhatsApp.</p></div>
-</header>
-<main class="layout">
+<h1 class="sr-only"><?= $active === 'queue' ? 'Fila de atendimento' : 'Atendimentos' ?></h1>
+<main class="layout layout-focus">
   <aside class="list">
-    <nav class="tabs" id="tabs">
-      <button data-tab="mine" class="active">Meus</button>
-      <button data-tab="open">Em atendimento</button>
-      <button data-tab="closed">Encerrados</button>
+    <div class="list-head"><h2><?= $active === 'queue' ? 'Fila' : 'Atendimentos' ?></h2><span class="wa-state" id="wa-state" hidden></span></div>
+    <nav class="tabs seg" id="tabs" aria-label="Listas">
+      <button data-tab="pending"<?= $startTab === 'pending' ? ' class="active"' : '' ?> title="Na fila, esperando alguém atender">Esperando <b id="tab-pending-n"></b></button>
+      <button data-tab="mine"<?= $startTab === 'mine' ? ' class="active"' : '' ?>>Meus <b id="tab-mine-n"></b></button>
+      <button data-tab="open" title="Conversas em atendimento com a equipe">Equipe</button>
+      <button data-tab="closed" title="Atendimentos encerrados">Encerrados</button>
     </nav>
     <div class="filters">
       <div class="filter-row"><select id="sector-filter"><option value="">Todos os setores</option></select>
@@ -60,34 +61,6 @@
       <span>O novo atendente poderá ver todo o histórico da conversa.</span></label>
     <menu><button value="cancel" formnovalidate>Cancelar</button><button value="ok" class="primary">Transferir atendimento</button></menu>
   </form>
-</dialog>
-<dialog id="quick-dialog">
-  <div class="quick">
-    <header><h3>Mensagens rápidas</h3>
-      <p>No campo de resposta, digite <b>/</b> e o atalho para inserir. Campos trocados na hora:
-        <code>{primeiro_nome}</code> <code>{nome}</code> <code>{protocolo}</code> <code>{setor}</code> <code>{atendente}</code>.</p></header>
-    <ul id="quick-list" class="quick-list"></ul>
-    <form id="quick-form" class="quick-form" hidden>
-      <input type="hidden" id="quick-id">
-      <div class="quick-row"><label>Atalho<input id="quick-shortcut" required maxlength="40" placeholder="bomdia"></label>
-        <label>Setor<select id="quick-sector"></select></label></div>
-      <label>Mensagem<textarea id="quick-body" rows="4" required maxlength="2000" placeholder="Bom dia, {primeiro_nome}! Em que posso ajudar?"></textarea></label>
-      <menu><button type="button" id="quick-cancel">Cancelar</button><button class="primary">Salvar</button></menu>
-    </form>
-    <menu id="quick-actions"><button type="button" id="quick-new" class="primary">Nova mensagem</button><button type="button" id="quick-close">Fechar</button></menu>
-  </div>
-</dialog>
-<dialog id="tags-dialog">
-  <div class="quick">
-    <header><h3>Etiquetas</h3><p>Marque os contatos para achar e organizar depois (ex.: Síndico, Inadimplente, Obra). A etiqueta fica no contato e aparece em todas as conversas dele.</p></header>
-    <ul id="tags-list" class="quick-list tags-list"></ul>
-    <form id="tag-form" class="quick-form">
-      <input type="hidden" id="tag-id">
-      <div class="quick-row"><label>Nome<input id="tag-name" required maxlength="40" placeholder="Síndico"></label>
-        <div><span class="lbl">Cor</span><div id="tag-colors" class="tag-colors"></div></div></div>
-      <menu><button type="button" id="tags-close">Fechar</button><button class="primary" id="tag-save">Criar etiqueta</button></menu>
-    </form>
-  </div>
 </dialog>
 <dialog id="ticket-dialog">
   <form method="dialog" id="ticket-form">

@@ -10,7 +10,7 @@ const proto = (p) => String(p ?? '');
 const protoHtml = (c) => `<b>${esc(proto(c.protocol))}</b>${c.helpdesk_protocol && c.helpdesk_protocol !== c.protocol ? ` · chamado <b>${esc(proto(c.helpdesk_protocol))}</b> no SAC` : (c.helpdesk_ticket_id ? ' · chamado no SAC' : '')}`;
 const hhmm = (d) => (d ? new Date(d.replace(' ', 'T')).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '');
 
-const state = { tab: 'mine', sector: '', current: null, me: null, sectors: [], users: {}, search: '' };
+const state = { tab: document.body.dataset.tab || 'mine', sector: '', current: null, me: null, sectors: [], users: {}, search: '' };
 
 async function api(path, opts = {}) {
   const res = await fetch(path, {
@@ -42,16 +42,29 @@ async function loadList() {
   if (state.search) return runSearch();
   searchBar();
   const q = `&sector=${state.sector}&tag=${state.tagFilter || ''}`;
-  // "Meus" mostra em cima quem espera na fila dos seus setores (supervisor: de todos), para ninguém ficar sem ver
-  const [rows, waiting] = await Promise.all([api(`/api/conversations?tab=${state.tab}${q}`), state.tab === 'mine' ? api(`/api/conversations?tab=pending${q}`) : []]);
+  // a fila e os meus vêm sempre: dão os números das abas Esperando e Meus; em "Meus", quem espera aparece em cima
+  const [rows, pending, mine] = await Promise.all([['pending', 'mine'].includes(state.tab) ? null : api(`/api/conversations?tab=${state.tab}${q}`),
+    api(`/api/conversations?tab=pending${q}`), api(`/api/conversations?tab=mine${q}`)]);
+  $('#tab-pending-n').textContent = pending.length || '';
+  $('#tab-mine-n').textContent = mine.length || '';
+  const waiting = state.tab === 'mine' ? pending : [];
+  // linha 2: condomínio · unidade · setor (do cadastro do ERP); sem cadastro, avisa para cadastrar
+  const where = (c) => {
+    let d = {}; try { d = JSON.parse(c.erp_snapshot || 'null') || {}; } catch {}
+    const sec = c.sector_name || 'menu';
+    return c.erp_person_id ? [d.condominio, d.unidade, sec].filter(Boolean).map(esc).join(' · ') : `<span class="no-erp">Não está no ERP · ${esc(sec)}</span>`;
+  };
+  const wait = (c) => { const m = Number(c.wait_min) || 0; return `<span class="wait${m >= 10 ? ' late' : ''}" title="Esperando na fila">${m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`}</span>`; };
   const item = (c) => `
     <li data-id="${c.id}" class="${state.current == c.id ? 'active' : ''}${c.status === 'pending' ? ' queued' : ''}">
-      <span class="name">${esc(c.contact_name || c.phone)}</span>
-      ${c.unread > 0 && c.status !== 'closed' ? `<span class="unread">${c.unread}</span>` : `<span class="meta">${hhmm(c.last_message_at)}</span>`}
-      <span class="meta"><span class="tag">${esc(c.sector_name || 'menu')}</span> ${esc(proto(c.protocol))}</span><span></span>
+      <span class="name">${esc(c.contact_name || fmtPhone(c.phone))}</span>
+      ${c.status === 'pending' ? wait(c) : c.unread > 0 && c.status !== 'closed' ? `<span class="unread">${c.unread}</span>` : `<span class="meta">${hhmm(c.last_message_at)}</span>`}
+      <span class="meta where">${where(c)}</span>
       <span class="last">${c.status === 'open' && c.stage ? `<span class="stage st-${c.stage}">${c.stage === 'waiting_customer' ? 'Aguardando cliente' : 'Aguardando retorno'}</span> ` : ''}${esc(waPlain(c.last_body))}</span>
       ${c.tag_ids ? `<span class="chips">${tagChips(c.tag_ids.split(',').map(Number))}</span>` : ''}
     </li>`;
+  if (state.tab === 'mine') { $('#conversations').innerHTML = (waiting.length ? `<li class="group">Esperando alguém atender (${waiting.length})</li>${waiting.map(item).join('')}<li class="group">Meus atendimentos</li>` : '') + (mine.map(item).join('') || '<li class="meta">Nada por aqui.</li>'); return; }
+  if (state.tab === 'pending') { $('#conversations').innerHTML = pending.map(item).join('') || '<li class="meta">Ninguém esperando na fila.</li>'; return; }
   const queued = waiting.length ? `<li class="group">Na fila, esperando alguém atender (${waiting.length})</li>${waiting.map(item).join('')}<li class="group">Meus atendimentos</li>` : '';
   $('#conversations').innerHTML = queued + (rows.map(item).join('') || '<li class="meta">Nada por aqui.</li>');
 }
@@ -82,20 +95,31 @@ async function openConversation(id) {
   const { conversation: c, contact, messages, can_act } = await api(`/api/conversations/${id}`);
   state.canAct = can_act;
   state.conv = c;
+  // cabeçalho enxuto (visual C2): o principal à vista, o resto em "Mais"
   const actions = [];
-  if (can_act && c.status !== 'bot') actions.push(statusSelect(c));
-  if (can_act && c.status === 'pending') actions.push('<button class="primary" data-act="accept">Aceitar</button>');
-  if (can_act && c.status !== 'closed' && c.status !== 'bot') actions.push('<button data-act="transfer">Transferir</button>', '<button data-act="close">Encerrar</button>');
-  if (can_act && c.status !== 'bot' && !c.helpdesk_ticket_id) actions.push('<button data-act="ticket" title="Abrir o chamado no SAC do Connect ERP">Abrir chamado</button>');
-  // 2ª via sempre à vista na conversa em atendimento; sem cadastro no ERP, a janela explica o que falta
-  if (can_act && (c.status === 'open' || c.status === 'pending')) actions.push('<button data-act="charges" title="Buscar no Connect ERP a 2ª via do boleto e enviar ao cliente">Enviar 2ª via do boleto</button>');
-  if (can_act && c.status !== 'closed') actions.push('<button data-act="note">Nota interna</button>');
-  if (can_act && c.status !== 'bot') actions.push('<button data-act="schedule" title="Marcar uma mensagem para outro dia e hora">Agendar</button>');
+  const more = [];
+  const live = c.status === 'open' || c.status === 'pending';
+  if (can_act && c.status === 'open') actions.push(statusSelect(c));
+  if (can_act && c.status !== 'closed' && c.status !== 'bot') actions.push('<button data-act="transfer">Transferir</button>');
+  if (can_act && c.status !== 'bot' && !c.helpdesk_ticket_id) actions.push('<button data-act="ticket" title="Abrir o chamado no SAC do Connect ERP">Abrir chamado SAC</button>');
+  if (can_act && c.status === 'open') actions.push('<button data-act="close">Encerrar</button>');
+  if (can_act && c.status === 'pending') actions.push('<button class="primary" data-act="accept">Assumir conversa</button>');
+  if (can_act && c.status === 'closed') actions.push(statusSelect(c));
+  // 2ª via fica na barra da direita; quando ela some (tablet e celular), o botão aparece aqui
+  if (can_act && live) more.push('<button class="only-narrow" data-act="charges">Enviar 2ª via do boleto</button>');
+  if (can_act && c.status !== 'closed') more.push('<button data-act="note">Nota interna</button>');
+  if (can_act && c.status !== 'bot') more.push('<button data-act="schedule">Agendar mensagem</button>');
+  if (can_act && c.status === 'pending') more.push('<button data-act="close">Encerrar</button>');
+  if (more.length) actions.push(`<details class="more-acts"><summary aria-label="Mais ações" title="Mais ações">⋯</summary><div class="more-menu">${more.join('')}</div></details>`);
+  const waitMin = c.status === 'pending' && c.queued_at ? Math.max(0, Math.round((Date.now() - new Date(c.queued_at.replace(' ', 'T'))) / 60000)) : null;
+  const sub = c.status === 'pending'
+    ? `${esc(proto(c.protocol))} · ${esc(sectorName(c.sector_id))} · na fila${waitMin !== null ? ` há ${waitMin < 60 ? `${waitMin} min` : `${Math.floor(waitMin / 60)} h ${waitMin % 60} min`}` : ''}`
+    : `${esc(proto(c.protocol))} · ${esc(sectorName(c.sector_id))} · ${statusText(c)}${c.assigned_user_id ? ' · ' + esc(state.users[c.assigned_user_id] || '#' + c.assigned_user_id) : ''}`;
   $('#chat').innerHTML = `
     <div class="chat-head">
-      <div><div class="who">${esc(contact.name || contact.phone)}</div>
-      <div class="meta">${esc(contact.phone)} · Protocolo ${protoHtml(c)} · ${esc(sectorName(c.sector_id))} · ${statusText(c)}
-      ${c.assigned_user_id ? ' · ' + esc(state.users[c.assigned_user_id] || '#' + c.assigned_user_id) : ''}</div></div>
+      <span class="avatar sm" aria-hidden="true">${esc(initials(contact.name || ''))}</span>
+      <div class="who-box"><div class="who">${esc(contact.name || contact.phone)}</div>
+      <div class="meta">${sub}</div></div>
       <div class="actions">${actions.join('')}</div>
     </div>
     <div class="msgs" id="msgs">${messages.map(renderMsg).join('')}</div>
@@ -180,15 +204,42 @@ async function renderContact(contact, c) {
       ${contact.erp_person_id ? `<span class="badge-ok">${esc(relLabel[d.vinculo] || 'Cadastro no ERP')}</span>` : '<span class="badge-off">Não identificado no ERP</span>'}
       ${!contact.erp_person_id && state.canAct ? '<button type="button" class="link" id="erp-register" title="A pessoa se identificou: cadastre no Connect ERP">Cadastrar no ERP</button>' : ''}</div></div>
     <section><h4>Informações</h4><dl>${info.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}
-      <dt>Protocolo</dt><dd>${protoHtml(c)}${c.helpdesk_ticket_id && c.helpdesk_url ? ` <a href="${esc(c.helpdesk_url)}" target="_blank" rel="noopener">acompanhar</a>` : ''}</dd>
-      ${panel?.sac ? `<dt>No SAC</dt><dd><span class="st st-sac">${esc(panel.sac.label || panel.sac.status)}</span>${panel.sac.last_reply_at ? ` <small class="meta">última resposta ${esc(hhmm(panel.sac.last_reply_at))}</small>` : ''}</dd>` : ''}</dl>
-      <div class="cp-tags"><span class="dt">Etiquetas</span><div>${tags}<button type="button" class="chip-add" id="tag-edit" title="Etiquetas do contato">+</button></div></div>
+      <dt>Protocolo</dt><dd><b>${esc(proto(c.protocol))}</b></dd></dl>
+      <div class="cp-tags-inline">${tags}<button type="button" class="chip-add" id="tag-edit" title="Etiquetas do contato" aria-label="Etiquetas do contato">+</button></div>
       <div id="tag-picker" class="tag-picker" hidden></div></section>
+    <section><h4 class="cp-h">Boletos <small class="meta">do ERP</small></h4><div id="cp-charges">${contact.erp_person_id
+      ? '<p class="meta">Buscando no Connect ERP…</p>' : '<p class="meta">Cadastre a pessoa no ERP para ver os boletos.</p>'}</div></section>
+    <section><h4 class="cp-h">Chamados no SAC${state.canAct && c.status !== 'bot' && !c.helpdesk_ticket_id ? '<button type="button" class="link" data-act="ticket">Abrir chamado</button>' : ''}</h4>${sacHtml(c, panel)}</section>
     <section><h4>Protocolos desta pessoa</h4><div id="cp-hist-box">${histHtml(panel)}</div></section>
     <section><h4>Notas do contato</h4>
-      <form id="cnote-form" class="cnote-form"><textarea id="cnote" rows="2" maxlength="1000" placeholder="Ex.: prefere contato depois das 18h"></textarea><button>Salvar</button></form>
-      <ul class="cp-notes">${notes}</ul></section>`;
+      <ul class="cp-notes">${notes}</ul>
+      <form id="cnote-form" class="cnote-form"><label class="sr-only" for="cnote">Nova nota</label><input id="cnote" maxlength="1000" placeholder="Escrever nota…" title="Ex.: prefere contato depois das 18h"><button>Salvar</button></form></section>`;
   if (state.pickerOpen === c.id) { $('#tag-picker').hidden = false; renderTagPicker(); }
+  if (contact.erp_person_id) loadPanelCharges(c);
+}
+// chamado do SAC ligado a esta conversa (a lista de todos os chamados da pessoa depende de um filtro novo na API do ERP)
+function sacHtml(c, panel) {
+  if (!c.helpdesk_ticket_id) {
+    return '<p class="meta">Nenhum chamado ligado a esta conversa.</p>';
+  }
+  const st = panel?.sac;
+  return `<div class="cp-card-line"><div><div class="cp-line-top"><b>${esc(proto(c.helpdesk_protocol || c.protocol))}</b>${st ? `<span class="st st-sac">${esc(st.label || st.status)}</span>` : ''}</div>
+    <small class="meta">${st?.last_reply_at ? `última resposta ${esc(hhmm(st.last_reply_at))} · ` : ''}${c.helpdesk_url ? `<a href="${esc(c.helpdesk_url)}" target="_blank" rel="noopener">acompanhar</a>` : ''}</small></div></div>`;
+}
+// boletos em aberto da pessoa (mesma consulta da 2ª via); o botão abre a janela de envio, que confirma antes de mandar
+async function loadPanelCharges(c) {
+  const box = () => (state.current == c.id ? $('#cp-charges') : null);
+  try {
+    // a conversa se redesenha a cada mensagem: guarda a resposta do ERP por 1 minuto para não consultar de novo
+    const hit = state.chargesCache?.[c.id];
+    const r = hit && Date.now() - hit.at < 60000 ? hit.r : await api(`/api/conversations/${c.id}/charges`);
+    (state.chargesCache ??= {})[c.id] = hit && hit.r === r ? hit : { at: Date.now(), r };
+    if (!box()) return;
+    const send = state.canAct && (c.status === 'open' || c.status === 'pending');
+    box().innerHTML = r.charges.length ? r.charges.map((b) => `<div class="cp-card-line cp-charge"><div><b>${esc(b.reference)} · ${esc(b.amount)}</b>
+        <small class="meta">Em aberto · vence ${esc(b.due)}</small></div>${send ? '<button type="button" class="primary sm" data-act="charges">2ª via</button>' : ''}</div>`).join('')
+      : `<p class="meta">${esc(r.reason || 'Nenhum boleto em aberto.')}</p>`;
+  } catch (err) { if (box()) box().innerHTML = `<p class="meta">${esc(err.message)}</p>`; }
 }
 // protocolos da pessoa, do mais novo para o mais antigo, 5 por página (o atual aparece marcado)
 function histHtml(h) {
@@ -226,7 +277,7 @@ document.addEventListener('click', async (e) => {
     if (!p.hidden) renderTagPicker();
     return;
   }
-  if (e.target.id === 'tags-manage') { openTagsDialog(); return; }
+  if (e.target.id === 'tags-manage') { location.href = '/etiquetas'; return; }
   const open = e.target.closest('[data-open]');
   if (open) { openConversation(open.dataset.open).catch((err) => toast(err.message)); return; }
   const del = e.target.dataset.delnote;
@@ -256,68 +307,6 @@ async function loadTags() {
   const sel = $('#tag-filter');
   if (sel) sel.innerHTML = '<option value="">Todas as etiquetas</option>' + state.tags.map((t) => `<option value="${t.id}" ${state.tagFilter == t.id ? 'selected' : ''}>${esc(t.name)}</option>`).join('');
 }
-const TAG_COLORS = ['#12804A', '#C9A227', '#2F6FDE', '#C2410C', '#B42318', '#7A3EC8', '#0E7490', '#5F6B66'];
-function renderTagsDialog() {
-  $('#tags-list').innerHTML = (state.tags || []).map((t) => `<li>${tagChip(t)} <small>${t.contacts} contato(s)</small>
-    <span><button type="button" data-tedit="${t.id}">Editar</button><button type="button" data-tdel="${t.id}">Excluir</button></span></li>`).join('')
-    || '<li class="empty">Nenhuma etiqueta ainda.</li>';
-}
-async function openTagsDialog() { await loadTags(); renderTagsDialog(); tagForm(null); $('#tags-dialog').showModal(); }
-function tagForm(t) {
-  $('#tag-id').value = t?.id || ''; $('#tag-name').value = t?.name || '';
-  const color = (t?.color || TAG_COLORS[0]).toUpperCase();
-  const custom = !TAG_COLORS.includes(color);
-  $('#tag-colors').innerHTML = TAG_COLORS.map((c) => `<label style="--c:${c}" title="${c}"><input type="radio" name="tag-color" value="${c}" ${c === color ? 'checked' : ''}><span></span></label>`).join('')
-    + `<label class="custom${custom ? ' on' : ''}" style="--c:${custom ? color : 'transparent'}" title="Escolher outra cor"><input type="color" id="tag-custom" value="${custom ? color.toLowerCase() : '#12804a'}" aria-label="Escolher outra cor"><i></i></label>`
-    + `<input class="tag-hex" id="tag-hex" value="${color}" maxlength="7" aria-label="Código da cor" title="Código da cor (ex.: #12804A)">`;
-  tagPreview();
-  $('#tag-save').textContent = t ? 'Salvar' : 'Criar etiqueta';
-}
-// cor da etiqueta: as sugeridas, o seletor livre ou o código (#RRGGBB)
-function tagColor() {
-  const custom = $('#tag-colors .custom');
-  return custom.classList.contains('on') ? $('#tag-custom').value.toUpperCase() : document.querySelector('input[name=tag-color]:checked')?.value;
-}
-function setCustomColor(hex) {
-  document.querySelectorAll('input[name=tag-color]').forEach((r) => { r.checked = r.value === hex; });
-  const preset = TAG_COLORS.includes(hex);
-  const custom = $('#tag-colors .custom');
-  custom.classList.toggle('on', !preset);
-  custom.style.setProperty('--c', preset ? 'transparent' : hex);
-  if (!preset) $('#tag-custom').value = hex.toLowerCase();
-  tagPreview();
-}
-function tagPreview() {
-  const c = tagColor() || TAG_COLORS[0];
-  if (document.activeElement !== $('#tag-hex')) $('#tag-hex').value = c;
-  let p = $('#tag-preview');
-  if (!p) { $('#tag-colors').insertAdjacentHTML('afterend', '<div class="tag-preview" id="tag-preview"></div>'); p = $('#tag-preview'); }
-  p.innerHTML = `Prévia: ${tagChip({ name: $('#tag-name').value.trim() || 'Etiqueta', color: c })}`;
-}
-$('#tag-colors').addEventListener('input', (e) => {
-  if (e.target.id === 'tag-custom') setCustomColor(e.target.value.toUpperCase());
-  if (e.target.id === 'tag-hex') { const v = e.target.value.trim().toUpperCase(); if (/^#[0-9A-F]{6}$/.test(v)) setCustomColor(v); }
-});
-$('#tag-colors').addEventListener('change', (e) => { if (e.target.name === 'tag-color') setCustomColor(e.target.value); });
-$('#tag-name').addEventListener('input', tagPreview);
-$('#nav-tags')?.addEventListener('click', (e) => { e.preventDefault(); openTagsDialog(); });
-$('#tags-close').addEventListener('click', () => $('#tags-dialog').close());
-$('#tags-dialog').addEventListener('close', () => { if (state.panel) renderContact(state.panel.contact, state.panel.conv); loadList(); });
-$('#tags-list').addEventListener('click', async (e) => {
-  const ed = e.target.dataset.tedit; const del = e.target.dataset.tdel;
-  if (ed) tagForm(state.tags.find((t) => t.id == ed));
-  if (del && await confirmar('Excluir esta etiqueta? Ela sai de todos os contatos.', { ok: 'Excluir', perigo: true })) {
-    try { await api(`/api/tags/${del}/delete`, { method: 'POST' }); await loadTags(); renderTagsDialog(); } catch (err) { toast(err.message); }
-  }
-});
-$('#tag-form').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const id = $('#tag-id').value;
-  try {
-    await api(id ? `/api/tags/${id}` : '/api/tags', { method: 'POST', body: { name: $('#tag-name').value, color: tagColor() } });
-    await loadTags(); renderTagsDialog(); tagForm(null);
-  } catch (err) { toast(err.message); }
-});
 $('#tag-filter')?.addEventListener('change', (e) => { state.tagFilter = e.target.value; loadList(); });
 
 // ------------------------------------------------------------ ações
@@ -331,6 +320,7 @@ document.addEventListener('click', async (e) => {
     return loadList();
   }
   const act = e.target.closest('[data-act]')?.dataset.act;
+  if (act) e.target.closest('details.more-acts')?.removeAttribute('open');
   if (act === 'schedule') { location.href = `/agendamentos?c=${state.current}&voltar=1`; return; }
   if (!act || !state.current) return;
   try {
@@ -399,6 +389,7 @@ $('#charges-list').addEventListener('click', async (e) => {
   try {
     const r = await api(`/api/conversations/${state.current}/charges`, { method: 'POST', body: { charge_id: +btn.dataset.charge, pdf: $('#charges-pdf').checked } });
     $('#charges-dialog').close();
+    if (state.chargesCache) delete state.chargesCache[state.current];
     if (r.warning) toast(r.warning); // sucesso aparece na própria conversa (texto e PDF)
     await openConversation(state.current); loadList();
   } catch (err) { btn.disabled = false; toast(err.message); }
@@ -567,46 +558,6 @@ document.addEventListener('mousedown', (e) => { const li = e.target.closest('#qu
 
 // cadastro (supervisor: gerais e de todos os setores; gerente: do seu setor)
 const canManageQuick = () => state.me.supervisor || (state.me.manager_sectors || []).length > 0;
-function renderQuickList() {
-  $('#quick-list').innerHTML = (state.quick || []).map((m) => `
-    <li><div><b>/${esc(m.shortcut)}</b> <small>${esc(m.sector_name || 'Todos os setores')}</small><p>${esc(m.body)}</p></div>
-    ${m.can_edit ? `<span><button type="button" data-qedit="${m.id}">Editar</button><button type="button" data-qdel="${m.id}">Excluir</button></span>` : ''}</li>`).join('')
-    || '<li class="empty">Nenhuma mensagem rápida ainda.</li>';
-  $('#quick-new').hidden = !canManageQuick();
-}
-function quickEdit(m) {
-  const opts = [];
-  if (state.me.supervisor) opts.push('<option value="">Todos os setores</option>');
-  state.sectors.filter((s) => state.me.supervisor || (state.me.manager_sectors || []).includes(Number(s.id)))
-    .forEach((s) => opts.push(`<option value="${s.id}">${esc(s.name)}</option>`));
-  $('#quick-sector').innerHTML = opts.join('');
-  $('#quick-id').value = m?.id || ''; $('#quick-shortcut').value = m?.shortcut || ''; $('#quick-body').value = m?.body || '';
-  $('#quick-sector').value = m?.sector_id ?? (state.me.supervisor ? '' : $('#quick-sector').value);
-  $('#quick-form').hidden = false; $('#quick-actions').hidden = true; $('#quick-shortcut').focus();
-}
-const quickFormClose = () => { $('#quick-form').hidden = true; $('#quick-actions').hidden = false; };
-$('#nav-quick')?.addEventListener('click', async (e) => {
-  e.preventDefault(); await loadQuick(); renderQuickList(); quickFormClose(); $('#quick-dialog').showModal();
-});
-$('#quick-new').addEventListener('click', () => quickEdit(null));
-$('#quick-cancel').addEventListener('click', quickFormClose);
-$('#quick-close').addEventListener('click', () => $('#quick-dialog').close());
-$('#quick-list').addEventListener('click', async (e) => {
-  const ed = e.target.dataset.qedit; const del = e.target.dataset.qdel;
-  if (ed) quickEdit(state.quick.find((m) => m.id == ed));
-  if (del && await confirmar('Excluir esta mensagem rápida?', { ok: 'Excluir', perigo: true })) {
-    try { await api(`/api/quick-messages/${del}/delete`, { method: 'POST' }); await loadQuick(); renderQuickList(); } catch (err) { toast(err.message); }
-  }
-});
-$('#quick-form').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const id = $('#quick-id').value;
-  try {
-    await api(id ? `/api/quick-messages/${id}` : '/api/quick-messages', { method: 'POST',
-      body: { shortcut: $('#quick-shortcut').value, body: $('#quick-body').value, sector_id: $('#quick-sector').value } });
-    await loadQuick(); renderQuickList(); quickFormClose();
-  } catch (err) { toast(err.message); }
-});
 $('#sector-filter').addEventListener('change', (e) => { state.sector = e.target.value; loadList(); });
 
 // ------------------------------------------------------------ tempo real (SSE)
@@ -645,14 +596,21 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) docu
 (async function init() {
   const me = await api('/api/me');
   Object.assign(state, { me: me.user, sectors: me.sectors, users: me.users, staff: me.staff || [] });
+  // selo do WhatsApp no alto da lista (canal padrão): verde conectado, vermelho caído; sem canal, some
+  const wa = $('#wa-state');
+  if (wa && me.whatsapp) {
+    const ok = me.whatsapp === 'connected';
+    wa.hidden = false; wa.classList.toggle('off', !ok);
+    wa.textContent = ok ? 'WhatsApp conectado' : 'WhatsApp desconectado';
+    if (!ok && me.user.supervisor) wa.innerHTML = '<a href="/conexoes">WhatsApp desconectado</a>';
+  }
   $('#sector-filter').innerHTML += me.sectors.map((s) => `<option value="${s.id}">${esc(s.name)}</option>`).join('');
   await loadTags().catch(() => {});
   if (!(me.user.supervisor || (me.user.manager_sectors || []).length)) $('#nav-tags')?.remove();
   // links vindos de fora: /?c=ID abre a conversa (Fila, chamado do ERP); /?abrir=... abre um diálogo;
   // /?q=... vem da busca do topo em outra tela; /?aba=mine vem das notificações
   const qs = new URLSearchParams(location.search);
-  if (qs.get('aba') === 'pending') { location.replace('/'); return; } // a aba Fila saiu: a fila fica em Fila de atendimento
-  if (['mine', 'open', 'closed'].includes(qs.get('aba'))) {
+  if (['pending', 'mine', 'open', 'closed'].includes(qs.get('aba'))) {
     state.tab = qs.get('aba');
     document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('active', b.dataset.tab === state.tab));
   }
@@ -661,8 +619,8 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) docu
   loadQuick().catch(() => {});
   if (qs.get('c')) openConversation(Number(qs.get('c'))).catch((err) => toast(err.message));
   const abrir = qs.get('abrir');
-  if (abrir === 'mensagens') $('#nav-quick')?.click();
-  if (abrir === 'etiquetas') $('#nav-tags')?.click();
+  if (abrir === 'mensagens') { location.replace('/mensagens-rapidas'); return; } // links antigos: agora são telas
+  if (abrir === 'etiquetas') { location.replace('/etiquetas'); return; }
   if (abrir === 'busca') $('#search').focus();
   if (qs.toString()) history.replaceState(null, '', '/atendimentos');
   connect();

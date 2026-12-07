@@ -394,6 +394,26 @@ try {
         }
         $view('contacts', ['isLab' => $isLab, 'csrf' => $_SESSION['csrf'], 'userName' => $_SESSION['user_name'] ?? '']);
     }
+    // Mensagens rápidas e Etiquetas em tela própria (pedido do Djalma em 07/12/2026), no lugar das janelas
+    if ($path === '/mensagens-rapidas') {
+        if (!$sessionOk()) {
+            header('Location: /login');
+            exit;
+        }
+        $view('quick', ['isLab' => $isLab, 'csrf' => $_SESSION['csrf'], 'userName' => $_SESSION['user_name'] ?? '']);
+    }
+    if ($path === '/etiquetas') {
+        if (!$sessionOk()) {
+            header('Location: /login');
+            exit;
+        }
+        $tagger = $app['staff']->find((int) $_SESSION['user_id']);
+        if (!$tagger->supervisor && $tagger->managerSectors === []) {
+            header('Location: /atendimentos');
+            exit;
+        }
+        $view('tags', ['isLab' => $isLab, 'csrf' => $_SESSION['csrf'], 'userName' => $_SESSION['user_name'] ?? '']);
+    }
     if ($path === '/agendamentos') {
         if (!$sessionOk()) {
             header('Location: /login');
@@ -554,6 +574,8 @@ try {
                     'agent_sectors' => $me->agentSectors, 'manager_sectors' => $me->managerSectors],
                 'sectors' => $app['db']->all('SELECT id, name, menu_key, color FROM talk_sectors WHERE active = 1 ORDER BY menu_key'),
                 'users' => $names,
+                // selo "WhatsApp conectado" da tela de atendimento (canal padrão ativo; null sem canal)
+                'whatsapp' => $app['db']->one("SELECT connection_state FROM talk_channels WHERE status <> 'disabled' ORDER BY is_default DESC, id LIMIT 1")['connection_state'] ?? null,
                 // para "Trocar atendente": quem atende em cada setor
                 'staff' => $app['db']->all(
                     "SELECT s.user_id, u.name, s.sector_id, s.role FROM talk_staff s JOIN talk_users u ON u.id = s.user_id

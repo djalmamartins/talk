@@ -63,3 +63,14 @@ if (env && envPanel) {
   addEventListener('resize', () => { if (env.open) place(); });
   document.querySelector('.sb-nav')?.addEventListener('scroll', () => { env.open = false; }, { passive: true });
 }
+
+// rodapé do menu: repete o estado da conexão do topo (Online / reconectando) ao lado do papel da pessoa
+{
+  const live = document.getElementById('live');
+  const sb = document.getElementById('sb-live');
+  if (live && sb) {
+    const sync = () => { sb.textContent = live.textContent.replace('●', '').trim(); sb.classList.toggle('on', live.classList.contains('on')); };
+    new MutationObserver(sync).observe(live, { childList: true, characterData: true, subtree: true, attributes: true });
+    sync();
+  }
+}
