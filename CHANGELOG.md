@@ -11,7 +11,7 @@ Decisão do Djalma em 01/12/2026: o Talk depende do ERP; o ERP manda e o Talk gu
   0760 do ERP). Só depois o contato fica ligado. O token do Talk precisa dos escopos `people.write` e `condominiums.read`.
 - **Alternador de ambientes igual ao do ERP:** botão "Talk / Connect Talk" no topo do menu e, ao abrir, o painel
   "Ambientes Connect" logo abaixo, com o ícone real de cada sistema (os mesmos do ERP), nome, descrição e "Atual" no Talk.
-- **Menu recolhido mostra o símbolo da Connect** no topo, como no ERP.
+- **Menu lateral escuro, igual ao do ERP**, e com o menu recolhido aparece o símbolo da Connect no topo.
 ### Corrigido
 - **Troca de ambiente sem pedir o login do ERP de novo:** o alternador passa por `/ambiente/{chave}` do Talk, que pede ao
   ERP o código de uso único (ADR 0759 do ERP, com a chave do login) e leva o navegador já logado ao ambiente. Sem a
