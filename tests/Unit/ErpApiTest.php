@@ -124,6 +124,7 @@ final class ErpApiTest extends TestCase
         $this->assertSame(501, $list[0]['id']);
         $this->assertNull($list[0]['digitable_line'], 'linha vazia vira null');
         $this->assertSame('0002PIX', $list[0]['pix_copy_paste']);
+        $this->assertNull($list[0]['download_url'], 'ERP sem o link: fica o do app');
 
         $this->http->responses[] = ['status' => 404, 'body' => json_encode(['error' => ['code' => 'not_found']])];
         $this->assertSame([], (new \ConnectTalk\Erp\HttpChargeDirectory($this->api))->openCharges(77, '31999998888'), '404 do ERP = sem boleto, sem motivo');

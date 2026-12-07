@@ -171,7 +171,9 @@ Talk) quando o morador pede o boleto pelo WhatsApp. O Talk trata `404` como "nen
 ```
 
 - `portal_url`: link para o portal/aplicativo do morador (exige login lá).
-- `pdf_available` (ADR 0757 do ERP): `true` quando o banco do boleto fornece o PDF.
+- `pdf_available` (ADR 0757 do ERP): `true` quando há PDF (do banco ou a carta de cobrança do ERP).
+- `download_url` (ADR 0757 do ERP): link do PDF que abre sem login, assinado e válido por 7 dias. O Talk põe esse
+  link na mensagem no lugar do `portal_url`, que pede login no app do morador.
 
 ### 6.1 PDF da 2ª via — `GET /api/v1/talk/charges/{id}/pdf?resident_id=77&phone=5531999998888`
 

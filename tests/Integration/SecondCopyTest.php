@@ -105,6 +105,16 @@ final class SecondCopyTest extends DbTestCase
         $this->assertSame([], $this->erp->pdfAsked);
     }
 
+    public function test_link_que_abre_sem_login_no_lugar_do_app(): void
+    {
+        $id = $this->routed('preciso da segunda via do boleto');
+        $this->erp->list[0]['download_url'] = 'https://erp.connect.lab/boleto/501.77.3.1796000000.abc';
+        $this->copy()->send($this->agent(10, 'Financeiro'), $id, 501, 'Ana', false);
+        $out = $this->lastOutbound($id);
+        $this->assertStringContainsString("*Baixar o boleto em PDF:*\nhttps://erp.connect.lab/boleto/501.77.3.1796000000.abc", $out);
+        $this->assertStringNotContainsString('aplicativo do morador', $out, 'o link do app pede login');
+    }
+
     public function test_pdf_que_falha_nao_desfaz_o_texto(): void
     {
         $id = $this->routed('preciso da segunda via do boleto');
