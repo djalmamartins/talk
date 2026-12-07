@@ -9,6 +9,11 @@ Pedido do Djalma em 04/12/2026: botão para, durante o atendimento, buscar no ER
   do ERP (`GET /talk/charges/{id}/pdf`, ADR 0757 do ERP). O atendente pode desmarcar. Banco sem PDF ou fora do ar: vai
   só o texto e aparece um aviso.
 - Mais de um boleto em aberto: a janela avisa e o atendente escolhe qual enviar (até 3, do mais antigo).
+### Corrigido
+- **"Enviar ao cliente" dava erro** (`SecondCopy::send(): Argument #1 ($u) must be of type StaffMember, int given`): a rota
+  passava a conversa no lugar do atendente. O erro já existia na 1.7.1; teste novo garante a ordem.
+- **Janela da 2ª via com barra de rolagem de lado** e botão cortado: agora cresce até 600 px e, sem espaço, o botão desce
+  para baixo do boleto.
 ### Depende de
 - connect-erp com a ADR 0757. Com o ERP antigo, a lista não traz `pdf_available` e vai só o texto, como antes.
 

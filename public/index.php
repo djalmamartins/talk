@@ -815,7 +815,7 @@ try {
                     $json($svc->close($id, $me, $b['resolution'] ?? null));
                 case 'charges': // 2ª via do boleto (GET lista; POST envia o escolhido ao cliente)
                     if ($method === 'POST') {
-                        $json($app['second_copy']->send($id, $me, (int) ($b['charge_id'] ?? 0),
+                        $json($app['second_copy']->send($me, $id, (int) ($b['charge_id'] ?? 0),
                             ($b['sign'] ?? true) ? explode(' (', (string) ($_SESSION['user_name'] ?? ''))[0] : null,
                             !isset($b['pdf']) || (bool) $b['pdf']));
                     }

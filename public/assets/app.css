@@ -513,8 +513,14 @@ a.env-item:hover{background:#f1f5f2}.env-item[aria-current]{background:#e3f1e8}
 [hidden]{display:none!important}
 
 /* 2ª via do boleto */
-.charges-list { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 8px; min-width: min(460px, 80vw); }
-.charges-list .charge { display: flex; gap: 12px; align-items: center; justify-content: space-between; padding: 10px 12px; border: 1px solid var(--line, #dfe5e2); border-radius: 8px; }
+/* a janela cresce com o conteúdo até 600 px e nunca rola de lado: o botão desce para baixo do boleto quando falta espaço */
+dialog:has(.charges-list) { width: min(600px, 94vw); max-height: 90vh; overflow-x: hidden; overflow-y: auto; }
+.charges-list { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 8px; min-width: 0; }
+.charges-list .charge { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; justify-content: space-between; padding: 10px 12px; border: 1px solid var(--line, #dfe5e2); border-radius: 8px; }
+.charges-list .charge > div { flex: 1 1 220px; min-width: 0; overflow-wrap: anywhere; }
+.charges-list .charge > button { flex: 0 0 auto; white-space: nowrap; margin-left: auto; }
+#charges-dialog .check { display: flex; gap: 8px; align-items: center; margin: 4px 0 0; color: var(--text); font-size: 14px; }
+#charges-dialog .check input { width: auto; accent-color: var(--primary); }
 /* Fila: na fila × em atendimento, quem é e com quem está (0.27.0) */
 .q-tools{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .q-view{display:inline-flex;border:1px solid var(--line);border-radius:18px;overflow:hidden}
