@@ -98,7 +98,10 @@ final class SecondCopy
         if ($c['pix_copy_paste'] !== null) {
             array_push($lines, '', '*Pix copia e cola:*', $c['pix_copy_paste']);
         }
-        if ($c['portal_url'] !== '') {
+        if (($c['download_url'] ?? null) !== null) {
+            // link do ERP que abre o PDF sem login (7 dias); o do app do morador pedia login (ADR 0757 do ERP)
+            array_push($lines, '', '*Baixar o boleto em PDF:*', $c['download_url']);
+        } elseif ($c['portal_url'] !== '') {
             array_push($lines, '', 'Também está no aplicativo do morador: ' . $c['portal_url']);
         }
         return implode("\n", $lines);
