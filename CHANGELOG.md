@@ -1,5 +1,20 @@
 # Changelog
 
+## [Não lançado] — boletos do mês agendados no ERP
+Pedido do Djalma em 07/12/2026: o envio em massa conversa com o ERP, que agenda o envio dos boletos do mês; o Talk manda
+cada boleto em PDF num padrão, o mais rápido que a Meta deixa, sem arriscar o número (ADR 0010). Não entra na 1.9.0.
+### Precisa do ERP
+- connect-erp 1.9.63 (ADR 0800), escopo `billing.dispatch` no token, modelo `boleto_mensal` aprovado na Meta
+  (`docs/boletos-whatsapp.md`) e `BOLETOS_ERP=on`.
+### Adicionado
+- **Boletos do ERP:** o worker pega os envios agendados no ERP na hora marcada, cria o envio em massa (selo "Boletos do
+  ERP"), manda o modelo com o PDF no cabeçalho e o botão "Ver boleto", e devolve ao ERP o que foi enviado, entregue,
+  lido ou falhou.
+- **Limite e qualidade do número:** todo envio em massa respeita o limite de pessoas por 24 h que a Meta dá ao número
+  (95%, continua sozinho quando a janela anda) e pausa, com o motivo na tela, quando a qualidade fica baixa ou a Meta
+  acusa spam. Ritmo da Meta (130429) tenta de novo em 2 minutos em vez de virar falha.
+- "Buscar modelos" guarda o tipo do cabeçalho e o botão de link do modelo.
+
 ## [1.9.0] — 2026-12-07 — versão de produção (Raspberry Pi do escritório)
 Pedido do Djalma em 07/12/2026: "Qual a versão vamos mandar para produção, pode preparar." Esta é a versão que vai para o
 Pi. Junta, sobre a 1.7.1 da main, a 1.7.2 (PR #12), a 1.8.0 (PR #13, só o lado do servidor e da web conta para a

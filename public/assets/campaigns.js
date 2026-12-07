@@ -36,10 +36,11 @@ function card(c) {
   }[c.status] || '';
   const stat = (n, label, key) => `<li${key ? ` data-filter="${key}"` : ''}><b>${n}</b>${label}</li>`;
   return `<article class="card cp-card st-${c.status}" data-id="${c.id}">
-    <header><div><b>${esc(c.name)}</b><span class="cp-st st-${c.status}">${statusLabel[c.status]}</span></div>
+    <header><div><b>${esc(c.name)}</b><span class="cp-st st-${c.status}">${statusLabel[c.status]}</span>${c.kind === 'boletos' ? '<span class="cp-st st-scheduled" title="Agendado no Connect ERP (Cobrança › Envio pelo WhatsApp)">Boletos do ERP</span>' : ''}</div>
       <small class="meta">Modelo <code>${esc(c.template_name)}</code> · ${esc(c.channel_name)} · respostas para
-        <span class="chip" style="--c:${esc(sec?.color || '#12804A')}">${esc(c.sector_name)}</span> · por ${esc((c.created_by_name || '').split(' (')[0])}
+        <span class="chip" style="--c:${esc(sec?.color || '#12804A')}">${esc(c.sector_name)}</span> · por ${esc(c.kind === 'boletos' ? 'Connect ERP' : (c.created_by_name || '').split(' (')[0])}
         ${c.status === 'scheduled' ? ` · começa ${dt(c.send_at)}` : c.started_at ? ` · início ${dt(c.started_at)}` : ''}${c.finished_at ? ` · fim ${dt(c.finished_at)}` : ''}</small></header>
+    ${c.pause_reason ? `<p class="meta cp-warn" role="status">${esc(c.pause_reason)}</p>` : ''}
     ${c.status === 'draft' ? `<p class="meta">Rascunho: a lista é montada ao iniciar.</p>` : `
     <div class="cp-bar" title="${pct}%"><i style="width:${pct}%"></i></div>
     <ul class="cp-stats">${stat(c.total - c.skipped, 'pessoas', '')}${stat(c.queued, 'na fila', 'queued')}${stat(c.sent, 'enviadas', 'sent')}${stat(c.delivered, 'entregues', 'delivered')}${stat(c.seen, 'lidas', 'read')}${stat(c.replied, 'responderam', 'replied')}${stat(c.failed, 'falhas', 'failed')}${stat(c.skipped, 'fora', 'skipped')}</ul>`}

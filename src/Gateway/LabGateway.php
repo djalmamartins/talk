@@ -55,7 +55,7 @@ final class LabGateway implements WhatsAppGateway
         // laboratório: o simulador mostra "digitando…" lendo a talk_outbox
     }
 
-    public function sendTemplate(string $toPhone, string $template, string $language, array $params, string $fallbackText): SendResult
+    public function sendTemplate(string $toPhone, string $template, string $language, array $params, string $fallbackText, array $extra = []): SendResult
     {
         return $this->sendText($toPhone, $fallbackText);
     }

@@ -170,7 +170,12 @@ return [
     'erp_web_url' => rtrim((string) $env('ERP_WEB_URL', ''), '/'),
     'login' => new \ConnectTalk\Service\LoginGuard($db),
     'schedules' => new \ConnectTalk\Service\ScheduleService($db, $policy, $conversations),
-    'campaigns' => new \ConnectTalk\Service\CampaignService($db, $gateways, $env('APP_ENV') === 'lab'),
+    // envio em massa no limite que a Meta dá ao número (ADR 0010); BULK_DAILY_LIMIT quando a Meta não responde
+    'campaigns' => new \ConnectTalk\Service\CampaignService($db, $gateways, $env('APP_ENV') === 'lab',
+        new \ConnectTalk\Service\BulkLimits($db, $gateways, max(1, (int) $env('BULK_DAILY_LIMIT', '250'))), $erp ?? null),
+    // boletos do mês agendados no ERP (ADR 0010): BOLETOS_ERP=on, token com o escopo billing.dispatch
+    'boletos_erp' => new \ConnectTalk\Service\BoletosDoErp($db, $erp ?? null, strtolower((string) $env('BOLETOS_ERP', 'off')) === 'on',
+        (string) $env('BOLETOS_MODELO', 'boleto_mensal'), (string) $env('BOLETOS_SETOR', 'Financeiro'), (int) $env('BOLETOS_POR_MINUTO', '40')),
     'channels' => new \ConnectTalk\Service\ChannelService($db, $crypto, $gateways, (string) $env('APP_URL', ''), $env('APP_ENV') === 'lab',
         (string) $env('EVOLUTION_WEBHOOK_URL', '')),
     'notifications' => new \ConnectTalk\Service\Notifications($db, $policy, $hours),

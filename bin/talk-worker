@@ -41,6 +41,8 @@ $lastTriage = 0;
 $lastSac = 0;
 $sacEvery = max(5, (int) $app['env']('SAC_SYNC_SECONDS', '15')); // respostas do SAC e mensagens para o chamado
 $lastPush = 0;
+$lastBoletos = 0;
+$boletosEvery = max(30, (int) $app['env']('BOLETOS_SYNC_SECONDS', '60')); // boletos do mês agendados no ERP (ADR 0010)
 $lastBeat = 0;
 $errors = 0;
 $stop = false;
@@ -68,6 +70,10 @@ while (!$stop) {
         if ($app['sac_sync']->enabled() && time() - $lastSac >= $sacEvery) {
             $lastSac = time();
             $app['sac_sync']->run();
+        }
+        if ($app['boletos_erp']->enabled() && time() - $lastBoletos >= $boletosEvery) {
+            $lastBoletos = time();
+            $app['boletos_erp']->run();
         }
         $sent = $worker->runOnce() + $worker->fetchMedia() + $app['campaigns']->runDue(); // envio em massa no ritmo de cada campanha
         $errors = 0;

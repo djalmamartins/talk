@@ -19,8 +19,10 @@ interface WhatsAppGateway
      * Envio por modelo aprovado (obrigatório na API oficial fora da janela de 24h,
      * ex.: boletos em massa). Canais QR Code enviam o texto renderizado.
      * @param list<string> $params
+     * @param array{document?: array{bytes:string, filename:string}, url_suffix?: string} $extra cabeçalho com PDF e
+     *        parte final do botão de link do modelo (boletos do mês, ADR 0010); canais sem modelo ignoram
      */
-    public function sendTemplate(string $toPhone, string $template, string $language, array $params, string $fallbackText): SendResult;
+    public function sendTemplate(string $toPhone, string $template, string $language, array $params, string $fallbackText, array $extra = []): SendResult;
 
     /**
      * Mostra "digitando…" para o cliente por alguns segundos (sem enviar mensagem).
