@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.9.0] — 2026-12-07 — versão de produção (Raspberry Pi do escritório)
+Pedido do Djalma em 07/12/2026: "Qual a versão vamos mandar para produção, pode preparar." Esta é a versão que vai para o
+Pi. Junta, sobre a 1.7.1 da main, a 1.7.2 (PR #12), a 1.8.0 (PR #13, só o lado do servidor e da web conta para a
+produção; o app do celular segue sem loja) e a 1.8.1 (PR #14). Notas e roteiro de instalação: `docs/lancamento-1.9.0.md`.
+### Precisa do ERP
+- connect-erp 1.9.61 (ADRs 0757, 0759, 0760 e 0761), com a migration `20261201_1900_talk_staff_sessions`.
+- Token `ctk_` com os escopos `staff.login`, `tickets.write`, `people.read`, `residents.read`, `charges.read`,
+  `condominiums.read` e `people.write`.
+### Adicionado
+- `bin/erp-check.php` avisa (sem parar) quando faltam `charges.read`, `condominiums.read` ou `people.write`.
+
 ## [1.8.1] — 2026-12-04 — 2ª via do boleto com PDF
 Pedido do Djalma em 04/12/2026: botão para, durante o atendimento, buscar no ERP a 2ª via do boleto e enviar (ADR 0009).
 ### Adicionado
