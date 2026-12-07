@@ -42,6 +42,8 @@ final class HttpChargeDirectory implements ChargeDirectory
                 'pix_copy_paste' => isset($c['pix_copy_paste']) && $c['pix_copy_paste'] !== '' ? (string) $c['pix_copy_paste'] : null,
                 'portal_url' => (string) ($c['portal_url'] ?? ''),
                 'pdf_available' => !empty($c['pdf_available']),
+                'download_url' => isset($c['download_url']) && is_string($c['download_url']) && preg_match('#^https?://#', $c['download_url'])
+                    ? $c['download_url'] : null,
             ];
         }
         return $out;
