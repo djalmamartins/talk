@@ -554,6 +554,8 @@ try {
                     'agent_sectors' => $me->agentSectors, 'manager_sectors' => $me->managerSectors],
                 'sectors' => $app['db']->all('SELECT id, name, menu_key, color FROM talk_sectors WHERE active = 1 ORDER BY menu_key'),
                 'users' => $names,
+                // selo "WhatsApp conectado" da tela de atendimento (canal padrão ativo; null sem canal)
+                'whatsapp' => $app['db']->one("SELECT connection_state FROM talk_channels WHERE status <> 'disabled' ORDER BY is_default DESC, id LIMIT 1")['connection_state'] ?? null,
                 // para "Trocar atendente": quem atende em cada setor
                 'staff' => $app['db']->all(
                     "SELECT s.user_id, u.name, s.sector_id, s.role FROM talk_staff s JOIN talk_users u ON u.id = s.user_id

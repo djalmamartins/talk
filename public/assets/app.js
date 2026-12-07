@@ -10,7 +10,7 @@ const proto = (p) => String(p ?? '');
 const protoHtml = (c) => `<b>${esc(proto(c.protocol))}</b>${c.helpdesk_protocol && c.helpdesk_protocol !== c.protocol ? ` · chamado <b>${esc(proto(c.helpdesk_protocol))}</b> no SAC` : (c.helpdesk_ticket_id ? ' · chamado no SAC' : '')}`;
 const hhmm = (d) => (d ? new Date(d.replace(' ', 'T')).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '');
 
-const state = { tab: 'mine', sector: '', current: null, me: null, sectors: [], users: {}, search: '' };
+const state = { tab: document.body.dataset.tab || 'mine', sector: '', current: null, me: null, sectors: [], users: {}, search: '' };
 
 async function api(path, opts = {}) {
   const res = await fetch(path, {
@@ -42,19 +42,28 @@ async function loadList() {
   if (state.search) return runSearch();
   searchBar();
   const q = `&sector=${state.sector}&tag=${state.tagFilter || ''}`;
-  // "Meus" mostra em cima quem espera na fila dos seus setores (supervisor: de todos), para ninguém ficar sem ver
-  // a fila sempre vem junto: dá o número da aba Fila e, em "Meus", aparece em cima para ninguém ficar sem ver
-  const [rows, pending] = await Promise.all([state.tab === 'pending' ? null : api(`/api/conversations?tab=${state.tab}${q}`), api(`/api/conversations?tab=pending${q}`)]);
-  const n = $('#tab-pending-n'); if (n) n.textContent = pending.length || '';
+  // a fila e os meus vêm sempre: dão os números das abas Esperando e Meus; em "Meus", quem espera aparece em cima
+  const [rows, pending, mine] = await Promise.all([['pending', 'mine'].includes(state.tab) ? null : api(`/api/conversations?tab=${state.tab}${q}`),
+    api(`/api/conversations?tab=pending${q}`), api(`/api/conversations?tab=mine${q}`)]);
+  $('#tab-pending-n').textContent = pending.length || '';
+  $('#tab-mine-n').textContent = mine.length || '';
   const waiting = state.tab === 'mine' ? pending : [];
+  // linha 2: condomínio · unidade · setor (do cadastro do ERP); sem cadastro, avisa para cadastrar
+  const where = (c) => {
+    let d = {}; try { d = JSON.parse(c.erp_snapshot || 'null') || {}; } catch {}
+    const sec = c.sector_name || 'menu';
+    return c.erp_person_id ? [d.condominio, d.unidade, sec].filter(Boolean).map(esc).join(' · ') : `<span class="no-erp">Não está no ERP · ${esc(sec)}</span>`;
+  };
+  const wait = (c) => { const m = Number(c.wait_min) || 0; return `<span class="wait${m >= 10 ? ' late' : ''}" title="Esperando na fila">${m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`}</span>`; };
   const item = (c) => `
     <li data-id="${c.id}" class="${state.current == c.id ? 'active' : ''}${c.status === 'pending' ? ' queued' : ''}">
-      <span class="name">${esc(c.contact_name || c.phone)}</span>
-      ${c.unread > 0 && c.status !== 'closed' ? `<span class="unread">${c.unread}</span>` : `<span class="meta">${hhmm(c.last_message_at)}</span>`}
-      <span class="meta"><span class="tag">${esc(c.sector_name || 'menu')}</span> ${esc(proto(c.protocol))}</span><span></span>
+      <span class="name">${esc(c.contact_name || fmtPhone(c.phone))}</span>
+      ${c.status === 'pending' ? wait(c) : c.unread > 0 && c.status !== 'closed' ? `<span class="unread">${c.unread}</span>` : `<span class="meta">${hhmm(c.last_message_at)}</span>`}
+      <span class="meta where">${where(c)}</span>
       <span class="last">${c.status === 'open' && c.stage ? `<span class="stage st-${c.stage}">${c.stage === 'waiting_customer' ? 'Aguardando cliente' : 'Aguardando retorno'}</span> ` : ''}${esc(waPlain(c.last_body))}</span>
       ${c.tag_ids ? `<span class="chips">${tagChips(c.tag_ids.split(',').map(Number))}</span>` : ''}
     </li>`;
+  if (state.tab === 'mine') { $('#conversations').innerHTML = (waiting.length ? `<li class="group">Esperando alguém atender (${waiting.length})</li>${waiting.map(item).join('')}<li class="group">Meus atendimentos</li>` : '') + (mine.map(item).join('') || '<li class="meta">Nada por aqui.</li>'); return; }
   if (state.tab === 'pending') { $('#conversations').innerHTML = pending.map(item).join('') || '<li class="meta">Ninguém esperando na fila.</li>'; return; }
   const queued = waiting.length ? `<li class="group">Na fila, esperando alguém atender (${waiting.length})</li>${waiting.map(item).join('')}<li class="group">Meus atendimentos</li>` : '';
   $('#conversations').innerHTML = queued + (rows.map(item).join('') || '<li class="meta">Nada por aqui.</li>');
@@ -86,21 +95,31 @@ async function openConversation(id) {
   const { conversation: c, contact, messages, can_act } = await api(`/api/conversations/${id}`);
   state.canAct = can_act;
   state.conv = c;
+  // cabeçalho enxuto (visual C2): o principal à vista, o resto em "Mais"
   const actions = [];
-  if (can_act && c.status !== 'bot') actions.push(statusSelect(c));
+  const more = [];
+  const live = c.status === 'open' || c.status === 'pending';
+  if (can_act && c.status === 'open') actions.push(statusSelect(c));
+  if (can_act && c.status !== 'closed' && c.status !== 'bot') actions.push('<button data-act="transfer">Transferir</button>');
+  if (can_act && c.status !== 'bot' && !c.helpdesk_ticket_id) actions.push('<button data-act="ticket" title="Abrir o chamado no SAC do Connect ERP">Abrir chamado SAC</button>');
+  if (can_act && c.status === 'open') actions.push('<button data-act="close">Encerrar</button>');
   if (can_act && c.status === 'pending') actions.push('<button class="primary" data-act="accept">Assumir conversa</button>');
-  if (can_act && c.status !== 'closed' && c.status !== 'bot') actions.push('<button data-act="transfer">Transferir</button>', '<button data-act="close">Encerrar</button>');
-  if (can_act && c.status !== 'bot' && !c.helpdesk_ticket_id) actions.push('<button data-act="ticket" title="Abrir o chamado no SAC do Connect ERP">Abrir chamado</button>');
-  // 2ª via sempre à vista na conversa em atendimento; sem cadastro no ERP, a janela explica o que falta
-  if (can_act && (c.status === 'open' || c.status === 'pending')) actions.push('<button class="only-narrow" data-act="charges" title="Buscar no Connect ERP a 2ª via do boleto e enviar ao cliente">Enviar 2ª via do boleto</button>');
-  if (can_act && c.status !== 'closed') actions.push('<button data-act="note">Nota interna</button>');
-  if (can_act && c.status !== 'bot') actions.push('<button data-act="schedule" title="Marcar uma mensagem para outro dia e hora">Agendar</button>');
+  if (can_act && c.status === 'closed') actions.push(statusSelect(c));
+  // 2ª via fica na barra da direita; quando ela some (tablet e celular), o botão aparece aqui
+  if (can_act && live) more.push('<button class="only-narrow" data-act="charges">Enviar 2ª via do boleto</button>');
+  if (can_act && c.status !== 'closed') more.push('<button data-act="note">Nota interna</button>');
+  if (can_act && c.status !== 'bot') more.push('<button data-act="schedule">Agendar mensagem</button>');
+  if (can_act && c.status === 'pending') more.push('<button data-act="close">Encerrar</button>');
+  if (more.length) actions.push(`<details class="more-acts"><summary aria-label="Mais ações" title="Mais ações">⋯</summary><div class="more-menu">${more.join('')}</div></details>`);
+  const waitMin = c.status === 'pending' && c.queued_at ? Math.max(0, Math.round((Date.now() - new Date(c.queued_at.replace(' ', 'T'))) / 60000)) : null;
+  const sub = c.status === 'pending'
+    ? `${esc(proto(c.protocol))} · ${esc(sectorName(c.sector_id))} · na fila${waitMin !== null ? ` há ${waitMin < 60 ? `${waitMin} min` : `${Math.floor(waitMin / 60)} h ${waitMin % 60} min`}` : ''}`
+    : `${esc(proto(c.protocol))} · ${esc(sectorName(c.sector_id))} · ${statusText(c)}${c.assigned_user_id ? ' · ' + esc(state.users[c.assigned_user_id] || '#' + c.assigned_user_id) : ''}`;
   $('#chat').innerHTML = `
     <div class="chat-head">
       <span class="avatar sm" aria-hidden="true">${esc(initials(contact.name || ''))}</span>
       <div class="who-box"><div class="who">${esc(contact.name || contact.phone)}</div>
-      <div class="meta">${esc(contact.phone)} · Protocolo ${protoHtml(c)} · ${esc(sectorName(c.sector_id))} · ${statusText(c)}
-      ${c.assigned_user_id ? ' · ' + esc(state.users[c.assigned_user_id] || '#' + c.assigned_user_id) : ''}</div></div>
+      <div class="meta">${sub}</div></div>
       <div class="actions">${actions.join('')}</div>
     </div>
     <div class="msgs" id="msgs">${messages.map(renderMsg).join('')}</div>
@@ -185,23 +204,23 @@ async function renderContact(contact, c) {
       ${contact.erp_person_id ? `<span class="badge-ok">${esc(relLabel[d.vinculo] || 'Cadastro no ERP')}</span>` : '<span class="badge-off">Não identificado no ERP</span>'}
       ${!contact.erp_person_id && state.canAct ? '<button type="button" class="link" id="erp-register" title="A pessoa se identificou: cadastre no Connect ERP">Cadastrar no ERP</button>' : ''}</div></div>
     <section><h4>Informações</h4><dl>${info.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}
-      <dt>Protocolo</dt><dd>${esc(proto(c.protocol))}</dd></dl>
-      <div class="cp-tags"><span class="dt">Etiquetas</span><div>${tags}<button type="button" class="chip-add" id="tag-edit" title="Etiquetas do contato">+</button></div></div>
+      <dt>Protocolo</dt><dd><b>${esc(proto(c.protocol))}</b></dd></dl>
+      <div class="cp-tags-inline">${tags}<button type="button" class="chip-add" id="tag-edit" title="Etiquetas do contato" aria-label="Etiquetas do contato">+</button></div>
       <div id="tag-picker" class="tag-picker" hidden></div></section>
-    <section><h4>Boletos <small class="meta">do Connect ERP</small></h4><div id="cp-charges">${contact.erp_person_id
+    <section><h4 class="cp-h">Boletos <small class="meta">do ERP</small></h4><div id="cp-charges">${contact.erp_person_id
       ? '<p class="meta">Buscando no Connect ERP…</p>' : '<p class="meta">Cadastre a pessoa no ERP para ver os boletos.</p>'}</div></section>
-    <section><h4>Chamados no SAC</h4>${sacHtml(c, panel)}</section>
+    <section><h4 class="cp-h">Chamados no SAC${state.canAct && c.status !== 'bot' && !c.helpdesk_ticket_id ? '<button type="button" class="link" data-act="ticket">Abrir chamado</button>' : ''}</h4>${sacHtml(c, panel)}</section>
     <section><h4>Protocolos desta pessoa</h4><div id="cp-hist-box">${histHtml(panel)}</div></section>
     <section><h4>Notas do contato</h4>
-      <form id="cnote-form" class="cnote-form"><textarea id="cnote" rows="2" maxlength="1000" placeholder="Ex.: prefere contato depois das 18h"></textarea><button>Salvar</button></form>
-      <ul class="cp-notes">${notes}</ul></section>`;
+      <ul class="cp-notes">${notes}</ul>
+      <form id="cnote-form" class="cnote-form"><label class="sr-only" for="cnote">Nova nota</label><input id="cnote" maxlength="1000" placeholder="Escrever nota…" title="Ex.: prefere contato depois das 18h"><button>Salvar</button></form></section>`;
   if (state.pickerOpen === c.id) { $('#tag-picker').hidden = false; renderTagPicker(); }
   if (contact.erp_person_id) loadPanelCharges(c);
 }
 // chamado do SAC ligado a esta conversa (a lista de todos os chamados da pessoa depende de um filtro novo na API do ERP)
 function sacHtml(c, panel) {
   if (!c.helpdesk_ticket_id) {
-    return `<p class="meta">Nenhum chamado ligado a esta conversa.</p>${state.canAct && c.status !== 'bot' ? '<button type="button" class="ghost sm" data-act="ticket">Abrir chamado</button>' : ''}`;
+    return '<p class="meta">Nenhum chamado ligado a esta conversa.</p>';
   }
   const st = panel?.sac;
   return `<div class="cp-card-line"><div><div class="cp-line-top"><b>${esc(proto(c.helpdesk_protocol || c.protocol))}</b>${st ? `<span class="st st-sac">${esc(st.label || st.status)}</span>` : ''}</div>
@@ -363,6 +382,7 @@ document.addEventListener('click', async (e) => {
     return loadList();
   }
   const act = e.target.closest('[data-act]')?.dataset.act;
+  if (act) e.target.closest('details.more-acts')?.removeAttribute('open');
   if (act === 'schedule') { location.href = `/agendamentos?c=${state.current}&voltar=1`; return; }
   if (!act || !state.current) return;
   try {
@@ -678,6 +698,14 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) docu
 (async function init() {
   const me = await api('/api/me');
   Object.assign(state, { me: me.user, sectors: me.sectors, users: me.users, staff: me.staff || [] });
+  // selo do WhatsApp no alto da lista (canal padrão): verde conectado, vermelho caído; sem canal, some
+  const wa = $('#wa-state');
+  if (wa && me.whatsapp) {
+    const ok = me.whatsapp === 'connected';
+    wa.hidden = false; wa.classList.toggle('off', !ok);
+    wa.textContent = ok ? 'WhatsApp conectado' : 'WhatsApp desconectado';
+    if (!ok && me.user.supervisor) wa.innerHTML = '<a href="/conexoes">WhatsApp desconectado</a>';
+  }
   $('#sector-filter').innerHTML += me.sectors.map((s) => `<option value="${s.id}">${esc(s.name)}</option>`).join('');
   await loadTags().catch(() => {});
   if (!(me.user.supervisor || (me.user.manager_sectors || []).length)) $('#nav-tags')?.remove();

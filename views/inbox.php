@@ -1,3 +1,4 @@
+<?php $active ??= 'inbox'; $startTab ??= 'mine'; ?>
 <!doctype html>
 <html lang="pt-BR">
 <head>
@@ -7,19 +8,20 @@
 <link rel="stylesheet" href="/assets/app.css?v=<?= TALK_ASSET_V ?>">
 <?php require __DIR__ . '/partials/icons.php'; ?>
 </head>
-<body data-lab="<?= $isLab ? '1' : '0' ?>">
+<body data-lab="<?= $isLab ? '1' : '0' ?>" data-tab="<?= htmlspecialchars($startTab) ?>">
 <div class="shell">
-<?php $active = 'inbox'; require __DIR__ . '/partials/sidebar.php'; ?>
+<?php require __DIR__ . '/partials/sidebar.php'; ?>
 <div class="page">
 <?php require __DIR__ . '/partials/topbar.php'; ?>
-<h1 class="sr-only">Atendimentos</h1>
+<h1 class="sr-only"><?= $active === 'queue' ? 'Fila de atendimento' : 'Atendimentos' ?></h1>
 <main class="layout layout-focus">
   <aside class="list">
-    <nav class="tabs" id="tabs">
-      <button data-tab="pending">Fila <b id="tab-pending-n"></b></button>
-      <button data-tab="mine" class="active">Meus</button>
+    <div class="list-head"><h2><?= $active === 'queue' ? 'Fila' : 'Atendimentos' ?></h2><span class="wa-state" id="wa-state" hidden></span></div>
+    <nav class="tabs seg" id="tabs" aria-label="Listas">
+      <button data-tab="pending"<?= $startTab === 'pending' ? ' class="active"' : '' ?> title="Na fila, esperando alguém atender">Esperando <b id="tab-pending-n"></b></button>
+      <button data-tab="mine"<?= $startTab === 'mine' ? ' class="active"' : '' ?>>Meus <b id="tab-mine-n"></b></button>
       <button data-tab="open" title="Conversas em atendimento com a equipe">Equipe</button>
-      <button data-tab="closed">Encerrados</button>
+      <button data-tab="closed" title="Atendimentos encerrados">Encerrados</button>
     </nav>
     <div class="filters">
       <div class="filter-row"><select id="sector-filter"><option value="">Todos os setores</option></select>

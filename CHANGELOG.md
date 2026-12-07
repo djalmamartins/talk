@@ -12,6 +12,14 @@ tela, com o menu lateral aberto como hoje). Não entra na 1.9.0.
   botão "2ª via", que abre a janela de envio; novo bloco **Chamados no SAC** com o chamado da conversa, a situação e
   "acompanhar", ou o botão "Abrir chamado". O botão "Enviar 2ª via do boleto" do topo só aparece quando a barra da
   direita está escondida (tablet e celular).
+- **Fiel ao desenho aprovado (2º passo, 07/12):** lista com título, selo "WhatsApp conectado" (canal padrão, novo campo
+  `whatsapp` em `/api/me`), abas em botões Esperando · Meus · Equipe · Encerrados com os números, e cada conversa com
+  condomínio · unidade · setor (ou "Não está no ERP") e, na fila, o tempo de espera (`wait_min`, vermelho a partir de
+  10 min). Cabeçalho da conversa com protocolo e "na fila há X min"; à vista só Transferir, Abrir chamado SAC e
+  Assumir conversa (ou Status e Encerrar, em atendimento); Nota interna e Agendar foram para o botão "⋯". Barra da
+  direita: etiquetas sem rótulo, "do ERP" e "Abrir chamado" à direita do título, nota nova embaixo das notas.
+  Menu: alternador com o símbolo Connect e "Ambientes Connect"; rodapé com nome, papel e Online.
+- A Fila de atendimento (página inicial) continua como estava, por decisão do Djalma.
 ### Pendente
 - Listar todos os chamados da pessoa no SAC: precisa de um filtro por pessoa na API do ERP.
 

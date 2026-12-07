@@ -32,7 +32,7 @@ $link = static function (string $key, string $href, string $label, string $svg, 
       'talk' => 'talk.png', 'email' => 'email.png', 'support' => 'support.svg', 'site' => 'site.svg'];
   ?>
   <details class="envswitch">
-    <summary title="Trocar de ambiente"><span class="env-context"><small>Talk</small><strong>Connect Talk</strong></span><svg class="env-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6.5 9.5 5.5 5.5 5.5-5.5"/></svg></summary>
+    <summary title="Trocar de ambiente"><img class="env-mark" src="/assets/marca_connect.svg" alt="" width="26" height="26"><span class="env-context"><small>Ambientes Connect</small><strong>Connect Talk</strong></span><svg class="env-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 10 4-4 4 4M8 14l4 4 4-4"/></svg></summary>
     <nav class="envswitch-panel" aria-label="Ambientes Connect">
       <small class="env-title">Ambientes Connect</small>
 <?php foreach ($systems ?? [] as $sys): $tag = $sys['href'] === null ? 'span' : 'a'; ?>
@@ -70,7 +70,7 @@ $link = static function (string $key, string $href, string $label, string $svg, 
   <div class="sidebar-foot">
     <div class="sb-profile" title="<?= htmlspecialchars($userName) ?>">
       <?php if (!empty($userPhoto)): ?><img class="avatar sm" src="<?= htmlspecialchars($userPhoto) ?>" alt="" style="object-fit:cover" referrerpolicy="no-referrer"><?php else: ?><span class="avatar sm" aria-hidden="true"><?= htmlspecialchars($initials) ?></span><?php endif ?>
-      <div><strong><?= htmlspecialchars($userName) ?></strong><small><?= htmlspecialchars($roleLabel ?? 'Connect Talk') ?></small></div>
+      <div><strong><?= htmlspecialchars(trim(preg_replace('/\s*\(.*\)\s*/', ' ', $userName))) ?></strong><small><?= htmlspecialchars($roleLabel ?? 'Connect Talk') ?> · <span class="sb-live" id="sb-live">conectando</span></small></div>
     </div>
     <small class="sb-version" title="Versão do sistema">Connect Talk <?= htmlspecialchars(\ConnectTalk\Support\Version::NUMBER) ?></small>
   </div>
