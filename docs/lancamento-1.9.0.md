@@ -16,7 +16,7 @@ Djalma, seguindo o roteiro abaixo, depois de mesclar os dois PRs.
 
 Fica de fora: o PR #4 (arquitetura, roteador) e a Jack (volta numa versão seguinte, ADR 0006).
 
-## Precisa do ERP 1.9.62
+## Precisa do ERP 1.9.63
 
 O PR do connect-erp junta o #879 (ADRs 0759, 0760 e 0761) e o #890 (ADR 0757) sobre a main de 07/12. Sem ele, o Talk
 funciona, mas a troca de ambiente cai no link direto, o login com senha e o Cadastrar no ERP respondem erro e a 2ª via
@@ -32,7 +32,7 @@ vai sem o PDF. **Publique o ERP antes do Talk.**
 
 ### No ERP de produção
 - [ ] Backup do banco do ERP.
-- [ ] Publicar o ERP 1.9.62 e rodar `composer db:migrate` (aplica `20261201_1900_talk_staff_sessions` e o registro das versões).
+- [ ] Publicar o ERP 1.9.63 e rodar `composer db:migrate` (aplica `20261201_1900_talk_staff_sessions` e o registro das versões).
 - [ ] No `.env` do ERP: `TALK_URL=https://talk.connectcondominios.com.br` (domínio confirmado pelo Djalma em 07/12).
 - [ ] Usuário "Connect Talk (integração)" com acesso aos condomínios atendidos e permissão de atender chamados.
 - [ ] Em **Configurações › Integrações**, criar o token `ctk_` desse usuário com os escopos: `condominiums.read`,
@@ -63,7 +63,7 @@ vai sem o PDF. **Publique o ERP antes do Talk.**
 
 - Talk: `cd ~/talk && git checkout <commit anterior> && bash deploy/instalar-pi.sh`. As migrations do Talk 1.9.0 são as
   mesmas da main (até a 032); não há migration nova para desfazer.
-- ERP: com backup feito, `composer db:rollback -- --confirm-production` desfaz o último lote de migrations (se o 1.9.62
+- ERP: com backup feito, `composer db:rollback -- --confirm-production` desfaz o último lote de migrations (se o 1.9.63
   subiu num lote só: o registro das versões e as sessões do Talk, `talk_staff_sessions`). Os cadastros feitos pelo Talk
   são pessoas normais do ERP e ficam.
 
