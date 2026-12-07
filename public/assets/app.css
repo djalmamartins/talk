@@ -685,3 +685,11 @@ a.env-item:focus-visible{box-shadow:inset 0 0 0 2px var(--primary)}
 /* 1.9.0: versão do sistema no rodapé do menu (some com o menu recolhido) */
 .sb-version{display:block;padding:4px 8px 0;font-size:11px;color:var(--muted)}
 .shell.is-collapsed .sb-version{display:none}
+/* 1.9.0: modal único do Talk no lugar de alert/confirm/prompt (dialog.js); cresce com o texto, nunca rola de lado */
+dialog.tk-modal{width:min(440px,92vw);max-height:86vh;overflow-x:hidden;overflow-y:auto;padding:22px;box-shadow:0 18px 48px rgba(15,23,42,.18)}
+dialog.tk-modal::backdrop{background:rgba(17,21,18,.38)}
+.tk-modal h3{margin:0 0 8px;font-size:16px}
+.tk-modal-text{margin:0;white-space:pre-line;overflow-wrap:anywhere;line-height:1.45;color:var(--text)}
+.tk-modal.is-error h3{color:#B42318}
+.tk-modal-field{display:block;margin-top:12px}.tk-modal-field input,.tk-modal-field textarea{width:100%;box-sizing:border-box}
+.tk-modal menu{flex-wrap:wrap}

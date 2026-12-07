@@ -1,3 +1,4 @@
+import { aviso, confirmar, perguntar } from './dialog.js';
 // Connect Talk — caixa de entrada (JS puro, sem build)
 const csrf = document.querySelector('meta[name=csrf]').content;
 const isLab = document.body.dataset.lab === '1';
@@ -22,7 +23,7 @@ async function api(path, opts = {}) {
   if (!res.ok) { const e = new Error(data.error || 'Erro'); e.status = res.status; throw e; }
   return data;
 }
-const toast = (msg) => alert(msg);
+const toast = (msg) => aviso(msg);
 const statusLabel = { bot: 'no menu', pending: 'na fila', open: 'em atendimento', closed: 'encerrado' };
 const stageLabel = { waiting_customer: 'aguardando cliente', waiting_internal: 'aguardando retorno interno' };
 const statusText = (c) => (c.status === 'open' && stageLabel[c.stage]) || statusLabel[c.status];
@@ -229,7 +230,7 @@ document.addEventListener('click', async (e) => {
   const open = e.target.closest('[data-open]');
   if (open) { openConversation(open.dataset.open).catch((err) => toast(err.message)); return; }
   const del = e.target.dataset.delnote;
-  if (del && confirm('Apagar esta nota?')) {
+  if (del && await confirmar('Apagar esta nota?', { ok: 'Apagar', perigo: true })) {
     try { await api(`/api/conversations/${state.current}/contact-notes/${del}/delete`, { method: 'POST' }); renderContact(state.panel.contact, state.panel.conv); } catch (err) { toast(err.message); }
   }
 });
@@ -305,7 +306,7 @@ $('#tags-dialog').addEventListener('close', () => { if (state.panel) renderConta
 $('#tags-list').addEventListener('click', async (e) => {
   const ed = e.target.dataset.tedit; const del = e.target.dataset.tdel;
   if (ed) tagForm(state.tags.find((t) => t.id == ed));
-  if (del && confirm('Excluir esta etiqueta? Ela sai de todos os contatos.')) {
+  if (del && await confirmar('Excluir esta etiqueta? Ela sai de todos os contatos.', { ok: 'Excluir', perigo: true })) {
     try { await api(`/api/tags/${del}/delete`, { method: 'POST' }); await loadTags(); renderTagsDialog(); } catch (err) { toast(err.message); }
   }
 });
@@ -335,7 +336,7 @@ document.addEventListener('click', async (e) => {
   try {
     if (act === 'accept') await api(`/api/conversations/${state.current}/accept`, { method: 'POST' });
     if (act === 'note') {
-      const note = prompt('Nota interna (o cliente não vê):');
+      const note = await perguntar('Nota interna', { texto: 'O cliente não vê.', multilinha: true });
       if (note) await api(`/api/conversations/${state.current}/notes`, { method: 'POST', body: { note } });
     }
     if (act === 'transfer') {
@@ -593,7 +594,7 @@ $('#quick-close').addEventListener('click', () => $('#quick-dialog').close());
 $('#quick-list').addEventListener('click', async (e) => {
   const ed = e.target.dataset.qedit; const del = e.target.dataset.qdel;
   if (ed) quickEdit(state.quick.find((m) => m.id == ed));
-  if (del && confirm('Excluir esta mensagem rápida?')) {
+  if (del && await confirmar('Excluir esta mensagem rápida?', { ok: 'Excluir', perigo: true })) {
     try { await api(`/api/quick-messages/${del}/delete`, { method: 'POST' }); await loadQuick(); renderQuickList(); } catch (err) { toast(err.message); }
   }
 });

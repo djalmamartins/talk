@@ -1,3 +1,4 @@
+import { confirmar } from './dialog.js';
 // Connect Talk — Conexão WhatsApp (JS puro, sem build). Só o supervisor chega aqui.
 const csrf = document.querySelector('meta[name=csrf]').content;
 const $ = (s, el = document) => el.querySelector(s);
@@ -174,9 +175,9 @@ $('#ch-rows').addEventListener('click', async (ev) => {
   try {
     if (act === 'edit') return openForm(c);
     if (act === 'connect') return connect(id);
-    if (act === 'delete' && !confirm(`Excluir a conexão “${c.name}”?`)) return;
-    if (act === 'logout' && !confirm(`Desconectar o celular de “${c.name}”? Será preciso ler o QR Code de novo.`)) return;
-    if (act === 'toggle' && c.status !== 'disabled' && !confirm(`Desativar “${c.name}”? Mensagens novas neste número deixam de entrar no Talk.`)) return;
+    if (act === 'delete' && !(await confirmar(`Excluir a conexão “${c.name}”?`, { ok: 'Excluir', perigo: true }))) return;
+    if (act === 'logout' && !(await confirmar(`Desconectar o celular de “${c.name}”? Será preciso ler o QR Code de novo.`, { ok: 'Desconectar', perigo: true }))) return;
+    if (act === 'toggle' && c.status !== 'disabled' && !(await confirmar(`Desativar “${c.name}”? Mensagens novas neste número deixam de entrar no Talk.`, { ok: 'Desativar', perigo: true }))) return;
     await api(`/api/channels/${id}/${act}`, { method: 'POST' });
     await load();
   } catch (e) { alertRow(id, e.message); }

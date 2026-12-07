@@ -1,3 +1,4 @@
+import './dialog.js'; // modal do Talk no lugar do alert do navegador em todas as telas
 // Connect Talk — menu lateral igual ao do Connect ERP: recolher no computador (fica guardado neste navegador),
 // já recolhido no tablet (901 a 1100 px) e gaveta no celular (até 900 px), com fundo escuro e Esc para fechar.
 const shell = document.querySelector('.shell');

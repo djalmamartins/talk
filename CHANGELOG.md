@@ -13,6 +13,9 @@ produção; o app do celular segue sem loja) e a 1.8.1 (PR #14). Notas e roteiro
   `/health` (`version`), para conferir depois de atualizar.
 - `bin/erp-check.php` avisa (sem parar) quando faltam `charges.read`, `condominiums.read` ou `people.write`.
 ### Mudado
+- **Nenhum pop-up do navegador** (pedido do Djalma em 07/12): avisos, erros, confirmações (excluir, desativar,
+  enviar) e perguntas (nome do contato, nota interna) abrem no modal do próprio Talk (`public/assets/dialog.js`), que
+  cresce com o texto e não rola de lado. Um `alert` esquecido em qualquer tela também cai no modal.
 - **Menu lateral de volta ao cinza claro** de antes (pedido do Djalma em 07/12): o menu escuro da 1.7.2 saiu; ficam o
   alternador "Ambientes Connect", o símbolo da Connect com o menu recolhido e a versão no rodapé.
 ### Corrigido (laboratório, PR #15)

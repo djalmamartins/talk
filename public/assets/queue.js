@@ -1,3 +1,4 @@
+import { aviso } from './dialog.js';
 // Connect Talk — Fila de atendimento (JS puro, sem build)
 const csrf = document.querySelector('meta[name=csrf]').content;
 const $ = (s, el = document) => el.querySelector(s);
@@ -144,7 +145,7 @@ document.addEventListener('click', async (e) => {
   const acc = e.target.dataset.accept;
   if (acc) {
     try { await api(`/api/conversations/${acc}/accept`, { method: 'POST' }); location.href = `/?c=${acc}`; }
-    catch (err) { alert(err.message); load(); }
+    catch (err) { aviso(err.message, { erro: true }); load(); }
     return;
   }
   const menu = $('#q-menu');
@@ -158,7 +159,7 @@ document.addEventListener('click', async (e) => {
   if (e.target.dataset.prio && state.menuFor) {
     menu.hidden = true;
     try { await api(`/api/conversations/${state.menuFor}/priority`, { method: 'POST', body: { priority: e.target.dataset.prio } }); load(); }
-    catch (err) { alert(err.message); }
+    catch (err) { aviso(err.message, { erro: true }); }
     return;
   }
   if (e.target.hasAttribute('data-open') && state.menuFor) { location.href = `/?c=${state.menuFor}`; return; }
