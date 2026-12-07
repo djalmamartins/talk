@@ -121,6 +121,14 @@ final class SecondCopyTest extends DbTestCase
         $this->assertStringContainsString('não liberou o PDF', $this->copy()->send($ana, $id, 501, 'Ana')['warning']);
     }
 
+    /** A rota POST /api/conversations/{id}/charges trocava a ordem (int no lugar do atendente): TypeError no lab em 07/12. */
+    public function test_rota_passa_o_atendente_e_depois_a_conversa(): void
+    {
+        $index = (string) file_get_contents(dirname(__DIR__, 2) . '/public/index.php');
+        $this->assertStringContainsString("second_copy']->send(\$me, \$id,", $index);
+        $this->assertStringContainsString("second_copy']->list(\$me, \$id)", $index);
+    }
+
     public function test_nome_do_arquivo(): void
     {
         $this->assertSame('boleto-2026-11.pdf', SecondCopy::fileName(['id' => 9, 'competence' => '2026-11']));
