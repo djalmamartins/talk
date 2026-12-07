@@ -12,6 +12,9 @@ produção; o app do celular segue sem loja) e a 1.8.1 (PR #14). Notas e roteiro
 - **Versão do sistema à vista:** "Connect Talk 1.9.0" no rodapé do menu lateral (pedido do Djalma em 07/12) e no
   `/health` (`version`), para conferir depois de atualizar.
 - `bin/erp-check.php` avisa (sem parar) quando faltam `charges.read`, `condominiums.read` ou `people.write`.
+### Mudado
+- **Menu lateral de volta ao cinza claro** de antes (pedido do Djalma em 07/12): o menu escuro da 1.7.2 saiu; ficam o
+  alternador "Ambientes Connect", o símbolo da Connect com o menu recolhido e a versão no rodapé.
 ### Corrigido (laboratório, PR #15)
 - **WhatsApp do laboratório não para mais quando o Docker reinicia.** O motor (`talk-whatsapp`) apontava
   `talk.connect.lab` para o IP interno do `dev-apache`, que muda a cada reinício. Agora `tools/local/whatsapp-lab.sh`

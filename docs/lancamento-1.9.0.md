@@ -9,7 +9,7 @@ Djalma, seguindo o roteiro abaixo, depois de mesclar os dois PRs.
 | Parte | Origem | O que muda para o atendente |
 |---|---|---|
 | 1.7.1 (já na main) | PRs #10 e #11 | Login pelo ERP, SAC nos dois sentidos, supervisor e foto vindos do ERP |
-| 1.7.2 | PR #12 | Entrar na tela do Talk com o e-mail e a senha do ERP (com 2FA); alternador "Ambientes Connect" igual ao do ERP, sem pedir login de novo; menu lateral escuro; **Cadastrar no ERP** o contato que se identificou; abrir chamado mostra o motivo quando o ERP recusa |
+| 1.7.2 | PR #12 | Entrar na tela do Talk com o e-mail e a senha do ERP (com 2FA); alternador "Ambientes Connect" igual ao do ERP, sem pedir login de novo; **Cadastrar no ERP** o contato que se identificou; abrir chamado mostra o motivo quando o ERP recusa |
 | 1.8.0 | PR #13 | Servidor e web: tela de entrar com o ícone "talk" grafite, nova conversa iniciada pelo atendente (`POST /api/conversations/start`). O app do celular (1.2.0) vem junto no repositório, mas **não faz parte do lançamento**: falta teste em aparelho real e as contas das lojas |
 | 1.8.1 | PR #14 | **Enviar 2ª via do boleto** sempre à vista, com o PDF do boleto no WhatsApp; corrige o erro do "Enviar ao cliente" (`SecondCopy::send()` recebia a conversa no lugar do atendente) e a barra de rolagem da janela |
 | 1.9.0 | este PR | `erp-check` avisa os escopos que faltam; estas notas |
