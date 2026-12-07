@@ -6,8 +6,8 @@ Pedido do Djalma em 04/12/2026: botão para, durante o atendimento, buscar no ER
 - **Enviar 2ª via do boleto** sempre à vista no topo da conversa em atendimento (antes só aparecia com o contato ligado
   ao ERP e se chamava "2ª via"). Sem cadastro no ERP, a janela explica o que falta.
 - **PDF do boleto no WhatsApp:** depois do texto (linha digitável e Pix), vai o PDF `boleto-AAAA-MM.pdf`, baixado na hora
-  do ERP (`GET /talk/charges/{id}/pdf`, ADR 0757 do ERP). O atendente pode desmarcar. Banco sem PDF ou fora do ar: vai
-  só o texto e aparece um aviso.
+  do ERP (`GET /talk/charges/{id}/pdf`, ADR 0757 do ERP). Quando o banco não fornece o PDF (sandbox do lab), o ERP manda
+  a carta de cobrança com a ficha do boleto. O atendente pode desmarcar. ERP fora do ar: vai só o texto, com aviso.
 - Mais de um boleto em aberto: a janela avisa e o atendente escolhe qual enviar (até 3, do mais antigo).
 ### Corrigido
 - **"Enviar ao cliente" dava erro** (`SecondCopy::send(): Argument #1 ($u) must be of type StaffMember, int given`): a rota
