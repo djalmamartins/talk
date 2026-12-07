@@ -12,14 +12,13 @@
 <?php $active = 'inbox'; require __DIR__ . '/partials/sidebar.php'; ?>
 <div class="page">
 <?php require __DIR__ . '/partials/topbar.php'; ?>
-<header class="page-head">
-  <div><h1>Atendimentos</h1><p>Responda os clientes pelo WhatsApp.</p></div>
-</header>
-<main class="layout">
+<h1 class="sr-only">Atendimentos</h1>
+<main class="layout layout-focus">
   <aside class="list">
     <nav class="tabs" id="tabs">
+      <button data-tab="pending">Fila <b id="tab-pending-n"></b></button>
       <button data-tab="mine" class="active">Meus</button>
-      <button data-tab="open">Em atendimento</button>
+      <button data-tab="open" title="Conversas em atendimento com a equipe">Equipe</button>
       <button data-tab="closed">Encerrados</button>
     </nav>
     <div class="filters">

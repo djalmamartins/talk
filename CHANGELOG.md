@@ -1,5 +1,20 @@
 # Changelog
 
+## [Não lançado] — redesign "Conversa em foco" (visual C2)
+Pedido do Djalma em 07/12/2026: escolheu a direção C2 do quadro de redesign (fila, conversa e dados do ERP na mesma
+tela, com o menu lateral aberto como hoje). Não entra na 1.9.0.
+### Mudado
+- **Atendimentos em foco:** as três colunas encostadas, sem moldura nem título de página, para sobrar espaço na conversa.
+- **Aba Fila de volta na lista** (com o número de quem espera), ao lado de Meus, Equipe (em atendimento) e Encerrados.
+  `/?aba=pending` abre direto nela. A tela Fila de atendimento continua sendo a inicial.
+- **Cabeçalho da conversa** com as iniciais do cliente; "Aceitar" passou a "Assumir conversa".
+- **Barra da direita:** novo bloco **Boletos** (os em aberto, pela mesma consulta da 2ª via, guardada 1 minuto) com o
+  botão "2ª via", que abre a janela de envio; novo bloco **Chamados no SAC** com o chamado da conversa, a situação e
+  "acompanhar", ou o botão "Abrir chamado". O botão "Enviar 2ª via do boleto" do topo só aparece quando a barra da
+  direita está escondida (tablet e celular).
+### Pendente
+- Listar todos os chamados da pessoa no SAC: precisa de um filtro por pessoa na API do ERP.
+
 ## [1.9.0] — 2026-12-07 — versão de produção (Raspberry Pi do escritório)
 Pedido do Djalma em 07/12/2026: "Qual a versão vamos mandar para produção, pode preparar." Esta é a versão que vai para o
 Pi. Junta, sobre a 1.7.1 da main, a 1.7.2 (PR #12), a 1.8.0 (PR #13, só o lado do servidor e da web conta para a

@@ -693,3 +693,26 @@ dialog.tk-modal::backdrop{background:rgba(17,21,18,.38)}
 .tk-modal.is-error h3{color:#B42318}
 .tk-modal-field{display:block;margin-top:12px}.tk-modal-field input,.tk-modal-field textarea{width:100%;box-sizing:border-box}
 .tk-modal menu{flex-wrap:wrap}
+
+
+/* visual C2 (07/12/2026): atendimento em foco — fila, conversa e dados do ERP lado a lado, sem moldura entre colunas */
+.layout.layout-focus{grid-template-columns:320px minmax(0,1fr) 310px;gap:0;padding:0;border-top:1px solid var(--line)}
+.layout.layout-focus>*{border:0;border-radius:0}
+.layout-focus .list{border-right:1px solid var(--line)}.layout-focus .side{border-left:1px solid var(--line)}
+.layout-focus .tabs button{padding:12px 2px;font-size:13px}
+.layout-focus .tabs b{background:var(--accent);color:var(--ink)}
+.layout-focus .chat-head{padding:12px 18px}
+.chat-head>.avatar.sm{background:var(--ink);color:var(--accent)}
+#contact-panel h4 small{font-weight:400;margin-left:4px}
+.cp-card-line{display:flex;align-items:center;gap:10px;border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:13px;margin-bottom:6px}
+.cp-card-line>div{flex:1;min-width:0;display:grid;gap:2px}
+.cp-card-line .cp-line-top{display:flex;gap:8px;align-items:center}.cp-card-line .cp-line-top .st{margin-left:auto}
+.cp-charge{border-color:#F0D9A0;background:#FFFBEF}
+.cp-card-line .st-sac{font-size:11px;padding:1px 8px;border-radius:999px;background:#fdf3d6;color:#7a5d00}
+button.primary.sm{padding:5px 12px;font-size:13px;font-weight:600}
+.only-narrow{display:none}
+@media (max-width:900px){.only-narrow{display:inline-block}}
+@media (max-width:1200px) and (min-width:901px){.layout.layout-focus{grid-template-columns:280px minmax(0,1fr)}.layout-focus .side{display:none}.only-narrow{display:inline-block}}
+@media (max-width:900px){.layout.layout-focus{grid-template-columns:1fr}}
+.layout-focus .chat-head{align-items:flex-start}.layout-focus .chat-head .who-box{flex:1 1 260px;min-width:0}
+.layout-focus .chat-head .meta{font-size:12px;color:var(--muted)}
