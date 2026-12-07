@@ -1,5 +1,14 @@
 # Changelog
 
+## [Não lançado] — laboratório
+Pedido do Djalma em 07/12/2026: "tem como criar uma proteção para não parar e trocar o IP?"
+### Corrigido
+- **WhatsApp do laboratório não para mais quando o Docker reinicia.** O motor (`talk-whatsapp`) apontava
+  `talk.connect.lab` para o IP interno do `dev-apache`, que muda a cada reinício. Agora `tools/local/whatsapp-lab.sh`
+  aponta para `host-gateway` (o próprio Mac, endereço fixo) e confere antes se funciona; só volta ao IP, avisando, se não
+  funcionar. Rodar o script uma vez troca o container existente (as sessões continuam). `whatsapp-check.sh` mostra qual
+  dos dois está em uso. Produção (Raspberry Pi) não tinha o problema: lá o motor chama `http://app` pelo nome do serviço.
+
 ## [1.7.1] — 2026-11-30 — login pelo ERP completo
 Pedidos do Djalma em 29 e 30/11/2026: desenvolvedor entra com acesso a tudo, alternador com todos os ambientes e foto do ERP.
 ### Adicionado

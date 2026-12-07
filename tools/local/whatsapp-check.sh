@@ -33,8 +33,14 @@ if running talk-whatsapp; then
   net=$(docker inspect -f '{{range $k, $v := .NetworkSettings.Networks}}{{$k}} {{end}}' dev-apache | awk '{print $1}')
   apache_ip=$(docker inspect -f "{{(index .NetworkSettings.Networks \"$net\").IPAddress}}" dev-apache)
   mapped=$(docker inspect -f '{{range .HostConfig.ExtraHosts}}{{.}} {{end}}' talk-whatsapp | tr ' ' '\n' | grep "^$host:" | cut -d: -f2)
-  [[ "$mapped" == "$apache_ip" ]] && ok "$host aponta para o dev-apache ($apache_ip)" \
-    || bad "$host aponta para '$mapped', mas o dev-apache está em $apache_ip (rode tools/local/whatsapp-lab.sh)"
+  if [[ "$mapped" == "host-gateway" ]]; then
+    ok "$host aponta para o host-gateway (não depende do IP do dev-apache)"
+  elif [[ "$mapped" == "$apache_ip" ]]; then
+    ok "$host aponta para o dev-apache ($apache_ip), mas esse IP muda quando o Docker reinicia"
+    echo "        Proteção: rode tools/local/whatsapp-lab.sh uma vez para trocar pelo host-gateway."
+  else
+    bad "$host aponta para '$mapped', mas o dev-apache está em $apache_ip (rode tools/local/whatsapp-lab.sh)"
+  fi
   st=$(docker exec talk-whatsapp node -e "fetch('https://$host/login').then(r=>console.log(r.status)).catch(e=>console.log('erro: '+(e.cause?.code||e.message)))" 2>&1 | tail -1)
   [[ "$st" == "200" ]] && ok "https://$host responde ao motor (HTTP 200)" || bad "o motor não chega em https://$host ($st)"
 

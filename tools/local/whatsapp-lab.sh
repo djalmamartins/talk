@@ -4,6 +4,11 @@
 #   talk-whatsapp-db  banco das sessões (Postgres)
 #   talk-whatsapp     motor do WhatsApp (Evolution API, que usa o Baileys, como o Atendechat)
 # e completa o .env do Talk com o endereço e a chave. Não apaga nem sobrescreve nada que já exista.
+#
+# Proteção contra troca de IP: o motor avisa o Talk em https://talk.connect.lab. Antes esse nome apontava para o IP
+# interno do dev-apache (ex.: 172.18.0.6), que muda quando o Docker reinicia, e as mensagens paravam de chegar.
+# Agora aponta para "host-gateway" (o próprio Mac), que não muda: a chamada entra pela porta 443 publicada do
+# dev-apache, como o navegador. Só se o Mac não aceitar isso o script volta ao IP (e avisa).
 # Uso: tools/local/whatsapp-lab.sh   (YES=1 pula as confirmações)
 set -euo pipefail
 
@@ -57,6 +62,15 @@ fi
 for _ in $(seq 1 30); do docker exec talk-whatsapp-db pg_isready -U evolution >/dev/null 2>&1 && break; sleep 1; done
 
 echo "3/4 Motor do WhatsApp (talk-whatsapp)"
+# para onde aponta talk.connect.lab dentro do motor: host-gateway (fixo) se o Mac alcançar o dev-apache por ele
+target=host-gateway
+if ! docker run --rm --network "$net" --add-host "$host:host-gateway" -e NODE_TLS_REJECT_UNAUTHORIZED=0 \
+     --entrypoint node "$image" -e "fetch('https://$host/login').then(r=>process.exit(r.status<500?0:1)).catch(()=>process.exit(1))" \
+     >/dev/null 2>&1; then
+  target=$apache_ip
+  echo "Aviso: pelo host-gateway o motor não chega em https://$host; vou usar o IP $apache_ip, que muda quando o Docker"
+  echo "       reinicia (aí rode este script de novo). Mande esta saída para o Claude."
+fi
 # o motor avisa o Talk por https://talk.connect.lab; o certificado do laboratório é do mkcert
 ca_args=(-e NODE_TLS_REJECT_UNAUTHORIZED=0)
 if command -v mkcert >/dev/null && [[ -f "$(mkcert -CAROOT)/rootCA.pem" ]]; then
@@ -66,8 +80,13 @@ recreate=0
 if exists talk-whatsapp; then
   running talk-whatsapp || docker start talk-whatsapp >/dev/null
   old_ip=$(docker inspect -f '{{range .HostConfig.ExtraHosts}}{{.}} {{end}}' talk-whatsapp | tr ' ' '\n' | grep "^$host:" | cut -d: -f2 || true)
-  if [[ "$old_ip" != "$apache_ip" ]]; then
-    echo "O dev-apache mudou de endereço ($old_ip → $apache_ip); as mensagens recebidas não chegariam ao Talk."
+  if [[ "$old_ip" != "$target" ]]; then
+    if [[ "$target" == "host-gateway" ]]; then
+      echo "O motor aponta $host para o IP ${old_ip:-?}, que muda quando o Docker reinicia."
+      echo "Vou trocar pelo host-gateway, que não muda (proteção permanente)."
+    else
+      echo "O dev-apache mudou de endereço ($old_ip → $apache_ip); as mensagens recebidas não chegariam ao Talk."
+    fi
     confirm "Recriar só o container talk-whatsapp? (as sessões ficam no banco e continuam conectadas)"
     docker rm -f talk-whatsapp >/dev/null
     recreate=1
@@ -79,7 +98,7 @@ if ! exists talk-whatsapp; then
   exists talk-whatsapp-db || die "talk-whatsapp-db sumiu."
   [[ "$recreate" == "1" ]] || confirm "Criar o container talk-whatsapp ($image)?"
   docker run -d --name talk-whatsapp --restart unless-stopped --network "$net" \
-    --add-host "$host:$apache_ip" "${ca_args[@]}" \
+    --add-host "$host:$target" "${ca_args[@]}" \
     -e SERVER_URL=http://talk-whatsapp:8080 -e AUTHENTICATION_API_KEY="$key" \
     -e DATABASE_PROVIDER=postgresql \
     -e DATABASE_CONNECTION_URI="postgresql://evolution:$key@talk-whatsapp-db:5432/evolution?schema=public" \
