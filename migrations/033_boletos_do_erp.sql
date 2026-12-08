@@ -1,4 +1,4 @@
--- Boletos do mês agendados no Connect ERP e enviados pelo número da API oficial (ADR 0010 do Talk, ADR 0800 do ERP).
+-- Boletos do mês agendados no Connect ERP e enviados pelo número da API oficial (ADR 0010 do Talk, ADR 0805 do ERP).
 -- Modelo: cabeçalho (DOCUMENT = PDF) e botão de link com parte variável, lidos da Meta no "Buscar modelos".
 ALTER TABLE talk_templates ADD COLUMN header_format VARCHAR(20) NULL AFTER body;
 ALTER TABLE talk_templates ADD COLUMN url_button TINYINT(1) NOT NULL DEFAULT 0 AFTER header_format;

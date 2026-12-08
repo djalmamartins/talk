@@ -188,7 +188,7 @@ PDF e manda como documento na conversa (botão **Enviar 2ª via do boleto**, ADR
 - `502 bank_unavailable`: o banco não respondeu. O texto já foi; o atendente vê o aviso e pode tentar de novo.
 - Sem boleto em aberto: `200 {"data": []}`.
 
-## 6c. Boletos do mês — `POST /api/v1/talk/billing-dispatches/claim`, `.../{id}/results` e `.../{id}/items/{item}/pdf` (ADR 0800 do ERP, ADR 0010 do Talk)
+## 6c. Boletos do mês — `POST /api/v1/talk/billing-dispatches/claim`, `.../{id}/results` e `.../{id}/items/{item}/pdf` (ADR 0805 do ERP, ADR 0010 do Talk)
 
 Escopo `billing.dispatch`. O ERP agenda por condomínio e mês; na hora marcada o claim devolve os envios "enviando" com
 os boletos na fila (`items[]`: `id`, `name`, `first_name`, `phone` 55DDD…, `condominium`, `unit`, `competence`, `due_on`,

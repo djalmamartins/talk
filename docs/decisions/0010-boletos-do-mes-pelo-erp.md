@@ -7,7 +7,7 @@
   para poder conseguir enviar da forma mais rápida possível, sem que ele bloqueie." Proposta aprovada no cartão
   ("Aprovar e começar").
 - Relacionadas: ADR 0003 e 0005 (ERP só pela API), ADR 0009 (2ª via com PDF), decisão de 14/11/2026 (WhatsApp híbrido:
-  QR Code no atendimento, API oficial no envio em massa); ERP: ADR 0800 (agendamento e opt-in), 0757 (link /boleto/{token}).
+  QR Code no atendimento, API oficial no envio em massa); ERP: ADR 0805 (agendamento e opt-in), 0757 (link /boleto/{token}).
 
 ## Contexto
 

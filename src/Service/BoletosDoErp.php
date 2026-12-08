@@ -9,7 +9,7 @@ use ConnectTalk\Support\Db;
 use ConnectTalk\Support\Phone;
 
 /**
- * Boletos do mês agendados no Connect ERP (ADR 0010 do Talk, ADR 0800 do ERP). O ERP decide quem recebe e quando; o
+ * Boletos do mês agendados no Connect ERP (ADR 0010 do Talk, ADR 0805 do ERP). O ERP decide quem recebe e quando; o
  * Talk só envia pelo número da API oficial e conta o resultado.
  *
  * - run() (worker, a cada BOLETOS_SYNC_SECONDS): pede ao ERP os envios que chegaram na hora (POST

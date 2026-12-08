@@ -4,7 +4,7 @@
 Pedido do Djalma em 07/12/2026: o envio em massa conversa com o ERP, que agenda o envio dos boletos do mês; o Talk manda
 cada boleto em PDF num padrão, o mais rápido que a Meta deixa, sem arriscar o número (ADR 0010). Não entra na 1.9.0.
 ### Precisa do ERP
-- connect-erp 1.9.63 (ADR 0800), escopo `billing.dispatch` no token, modelo `boleto_mensal` aprovado na Meta
+- connect-erp 1.10.1 (ADR 0805), escopo `billing.dispatch` no token, modelo `boleto_mensal` aprovado na Meta
   (`docs/boletos-whatsapp.md`) e `BOLETOS_ERP=on`.
 ### Adicionado
 - **Boletos do ERP:** o worker pega os envios agendados no ERP na hora marcada, cria o envio em massa (selo "Boletos do
