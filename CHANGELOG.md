@@ -1,8 +1,8 @@
 # Changelog
 
-## [Não lançado] — boletos do mês agendados no ERP
+## [1.10.0] — 2026-12-08 — boletos do mês agendados no ERP
 Pedido do Djalma em 07/12/2026: o envio em massa conversa com o ERP, que agenda o envio dos boletos do mês; o Talk manda
-cada boleto em PDF num padrão, o mais rápido que a Meta deixa, sem arriscar o número (ADR 0010). Não entra na 1.9.0.
+cada boleto em PDF num padrão, o mais rápido que a Meta deixa, sem arriscar o número (ADR 0010). Junto com a ERP 1.10.1 (pedido do Djalma em 08/12: "isso pode ser feito pelo talk").
 ### Precisa do ERP
 - connect-erp 1.10.0 (ADR 0805), escopo `billing.dispatch` no token, modelo `boleto_mensal` aprovado na Meta
   (`docs/boletos-whatsapp.md`) e `BOLETOS_ERP=on`.
