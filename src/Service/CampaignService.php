@@ -23,7 +23,12 @@ final class CampaignService
     public const MAX_RECIPIENTS = 5000;
     private const SOURCES = ['first_name', 'name', 'phone'];
 
-    public function __construct(private Db $db, private GatewayFactory $gateways, private bool $lab = false)
+    /** Códigos da Meta: ritmo (tenta de novo depois), qualidade/spam/conta restrita (pausa o envio). */
+    private const META_RETRY = [130429, 131056, 4, 80007];
+    private const META_PAUSE = [131048, 131031, 368];
+
+    public function __construct(private Db $db, private GatewayFactory $gateways, private bool $lab = false,
+        private ?BulkLimits $limits = null, private ?\ConnectTalk\Erp\ErpApi $erp = null)
     {
     }
 
@@ -33,7 +38,7 @@ final class CampaignService
     {
         $this->assertCanUse($u);
         return array_map(fn ($t) => array_merge($t, ['id' => (int) $t['id'], 'channel_id' => (int) $t['channel_id'], 'variables' => (int) $t['variables'], 'used' => (int) $t['used']]), $this->db->all(
-            'SELECT t.id, t.channel_id, ch.name AS channel_name, t.name, t.language, t.category, t.body, t.variables, t.status, t.synced_at,
+            'SELECT t.id, t.channel_id, ch.name AS channel_name, t.name, t.language, t.category, t.body, t.header_format, t.url_button, t.variables, t.status, t.synced_at,
                     (SELECT COUNT(*) FROM talk_campaigns c WHERE c.template_id = t.id) AS used
                FROM talk_templates t JOIN talk_channels ch ON ch.id = t.channel_id ORDER BY t.status = \'APPROVED\' DESC, t.name'
         ));
@@ -60,13 +65,16 @@ final class CampaignService
         if ($this->db->one('SELECT id FROM talk_templates WHERE channel_id = ? AND name = ? AND language = ? AND id <> ?', [$channel, $name, $lang, $id ?? 0])) {
             throw new DomainError('Este modelo já está cadastrado.');
         }
+        // cabeçalho e botão de link (boletos do mês, ADR 0010): normalmente vêm do "Buscar modelos"; aqui só para cadastro à mão
+        $header = strtoupper(trim((string) ($in['header_format'] ?? '')));
+        $header = in_array($header, ['TEXT', 'DOCUMENT', 'IMAGE', 'VIDEO'], true) ? $header : null;
         $row = ['channel_id' => $channel, 'name' => $name, 'language' => $lang, 'category' => ($in['category'] ?? null) ?: null,
-            'body' => $body, 'variables' => $this->countVars($body)];
+            'body' => $body, 'header_format' => $header, 'url_button' => !empty($in['url_button']) ? 1 : 0, 'variables' => $this->countVars($body)];
         if ($id === null) {
             $id = $this->db->insert('talk_templates', $row);
         } else {
-            $this->db->run('UPDATE talk_templates SET channel_id = ?, name = ?, language = ?, category = ?, body = ?, variables = ? WHERE id = ?',
-                [$channel, $name, $lang, $row['category'], $body, $row['variables'], $id]);
+            $this->db->run('UPDATE talk_templates SET channel_id = ?, name = ?, language = ?, category = ?, body = ?, header_format = ?, url_button = ?, variables = ? WHERE id = ?',
+                [$channel, $name, $lang, $row['category'], $body, $header, $row['url_button'], $row['variables'], $id]);
         }
         return $this->template($id);
     }
@@ -98,9 +106,11 @@ final class CampaignService
         $n = 0;
         foreach ($list as $t) {
             $this->db->run(
-                'INSERT INTO talk_templates (channel_id, name, language, category, body, variables, status, synced_at) VALUES (?, ?, ?, ?, ?, ?, ?, NOW())
-                 ON DUPLICATE KEY UPDATE category = VALUES(category), body = VALUES(body), variables = VALUES(variables), status = VALUES(status), synced_at = NOW()',
-                [$channelId, $t['name'], $t['language'], $t['category'], $t['body'], $this->countVars($t['body']), $t['status']]
+                'INSERT INTO talk_templates (channel_id, name, language, category, body, header_format, url_button, variables, status, synced_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())
+                 ON DUPLICATE KEY UPDATE category = VALUES(category), body = VALUES(body), header_format = VALUES(header_format), url_button = VALUES(url_button),
+                    variables = VALUES(variables), status = VALUES(status), synced_at = NOW()',
+                [$channelId, $t['name'], $t['language'], $t['category'], $t['body'], $t['header_format'] ?? null, !empty($t['url_button']) ? 1 : 0,
+                    $this->countVars($t['body']), $t['status']]
             );
             $n++;
         }
@@ -114,7 +124,7 @@ final class CampaignService
         $this->assertCanUse($u);
         $where = $u->supervisor ? '1=1' : ($u->managerSectors ? 'c.sector_id IN (' . implode(',', array_map('intval', $u->managerSectors)) . ')' : '1=0');
         $rows = $this->db->all(
-            "SELECT c.id, c.name, c.status, c.send_at, c.created_at, c.started_at, c.finished_at, c.per_minute, c.sector_id, s.name AS sector_name,
+            "SELECT c.id, c.name, c.kind, c.pause_reason, c.erp_dispatch_id, c.status, c.send_at, c.created_at, c.started_at, c.finished_at, c.per_minute, c.sector_id, s.name AS sector_name,
                     c.channel_id, ch.name AS channel_name, c.template_id, t.name AS template_name, t.body AS template_body, c.var_map, c.audience,
                     u.name AS created_by_name,
                     COUNT(r.id) AS total,
@@ -128,11 +138,12 @@ final class CampaignService
                LEFT JOIN talk_users u ON u.id = c.created_by
                LEFT JOIN talk_campaign_recipients r ON r.campaign_id = c.id
               WHERE $where
-              GROUP BY c.id, c.name, c.status, c.send_at, c.created_at, c.started_at, c.finished_at, c.per_minute, c.sector_id, s.name,
+              GROUP BY c.id, c.name, c.kind, c.pause_reason, c.erp_dispatch_id, c.status, c.send_at, c.created_at, c.started_at, c.finished_at, c.per_minute, c.sector_id, s.name,
                        c.channel_id, ch.name, c.template_id, t.name, t.body, c.var_map, c.audience, u.name
               ORDER BY FIELD(c.status, 'running', 'scheduled', 'paused', 'draft', 'done', 'canceled'), c.id DESC"
         );
         return array_map(function ($r) {
+            $r['erp_dispatch_id'] = $r['erp_dispatch_id'] !== null ? (int) $r['erp_dispatch_id'] : null;
             foreach (['id', 'per_minute', 'sector_id', 'channel_id', 'template_id', 'total', 'queued', 'sent', 'delivered', 'seen', 'failed', 'skipped', 'replied'] as $k) {
                 $r[$k] = (int) $r[$k];
             }
@@ -230,7 +241,9 @@ final class CampaignService
 
     public function resume(StaffMember $u, int $id): array
     {
-        return $this->transition($u, $id, ['paused'], 'running');
+        $c = $this->transition($u, $id, ['paused'], 'running');
+        $this->db->run('UPDATE talk_campaigns SET pause_reason = NULL WHERE id = ?', [$id]);
+        return array_merge($c, ['pause_reason' => null]);
     }
 
     /** Cancelar: quem ainda não recebeu não recebe mais. */
@@ -258,14 +271,20 @@ final class CampaignService
 
     // ------------------------------------------------------------------ worker
 
-    /** Envia a próxima leva de cada envio em andamento, respeitando o ritmo por minuto. */
+    /**
+     * Envia a próxima leva de cada envio em andamento, respeitando o ritmo por minuto e o limite do número na Meta
+     * (BulkLimits): qualidade baixa pausa os envios do número; limite do dia atingido espera a janela de 24 h andar.
+     * Boletos do ERP (kind = boletos) levam o PDF no cabeçalho e o link no botão (ADR 0010).
+     */
     public function runDue(int $maxPerCall = 30): int
     {
         $this->db->run("UPDATE talk_campaigns SET status = 'running', started_at = NOW() WHERE status = 'scheduled' AND send_at <= NOW()");
         $sent = 0;
-        foreach ($this->db->all("SELECT c.id, c.per_minute, c.channel_id, c.last_batch_at, t.name AS template, t.language, t.body,
+        $allow = [];
+        foreach ($this->db->all("SELECT c.id, c.kind, c.erp_dispatch_id, c.per_minute, c.channel_id, c.last_batch_at, t.name AS template, t.language, t.body,
+                                         t.header_format, t.url_button,
                                          TIMESTAMPDIFF(SECOND, COALESCE(c.last_batch_at, c.started_at, NOW() - INTERVAL 60 SECOND), NOW()) AS since
-                                    FROM talk_campaigns c JOIN talk_templates t ON t.id = c.template_id WHERE c.status = 'running'") as $c) {
+                                    FROM talk_campaigns c JOIN talk_templates t ON t.id = c.template_id WHERE c.status = 'running' ORDER BY c.id") as $c) {
             // primeira leva sai já (1/12 do ritmo, mínimo 1); depois, proporcional ao tempo desde a última
             $budget = $c['last_batch_at'] === null
                 ? min($maxPerCall, max(1, (int) ceil((int) $c['per_minute'] / 12)))
@@ -273,8 +292,23 @@ final class CampaignService
             if ($budget < 1) {
                 continue;
             }
-            $gw = $this->gateways->forChannel((int) $c['channel_id']);
-            $batch = $this->db->all("SELECT r.id, r.phone, r.params FROM talk_campaign_recipients r WHERE r.campaign_id = ? AND r.status = 'queued' ORDER BY r.id LIMIT $budget", [$c['id']]);
+            $channel = (int) $c['channel_id'];
+            if ($this->limits !== null) {
+                $allow[$channel] ??= $this->limits->allowance($channel);
+                if ($allow[$channel]['quality'] === 'RED') {
+                    $this->pauseChannel($channel, 'A Meta marcou a qualidade do número como baixa. Confira as respostas e denúncias antes de retomar.');
+                    continue;
+                }
+                if ($allow[$channel]['remaining'] !== null) {
+                    $budget = min($budget, $allow[$channel]['remaining']);
+                    if ($budget < 1) {
+                        continue; // limite de 24 h da Meta: espera a janela andar (o envio continua sozinho)
+                    }
+                }
+            }
+            $gw = $this->gateways->forChannel($channel);
+            $batch = $this->db->all("SELECT r.id, r.phone, r.params, r.erp_item_id, r.extra FROM talk_campaign_recipients r
+                WHERE r.campaign_id = ? AND r.status = 'queued' AND (r.retry_at IS NULL OR r.retry_at <= NOW()) ORDER BY r.id LIMIT $budget", [$c['id']]);
             foreach ($batch as $r) {
                 $contact = $this->db->one('SELECT blocked_at, opt_out_at FROM talk_contacts WHERE phone = ?', [$r['phone']]);
                 if ($contact && ($contact['blocked_at'] !== null || $contact['opt_out_at'] !== null)) {
@@ -284,9 +318,27 @@ final class CampaignService
                 }
                 $params = json_decode((string) $r['params'], true) ?: [];
                 try {
-                    $res = $gw->sendTemplate($r['phone'], $c['template'], $c['language'], $params, CampaignReplies::render($c['body'], $params));
-                    $this->db->run("UPDATE talk_campaign_recipients SET status = 'sent', provider_message_id = ?, sent_at = NOW() WHERE id = ?", [$res->providerMessageId, $r['id']]);
+                    $extra = $c['kind'] === 'boletos' ? $this->boletoExtra($c, $r) : [];
+                    if ($extra === null) {
+                        continue; // já marcado (pago, fora da lista ou ERP fora do ar: tenta depois)
+                    }
+                    $res = $gw->sendTemplate($r['phone'], $c['template'], $c['language'], $params, CampaignReplies::render($c['body'], $params), $extra);
+                    $this->db->run("UPDATE talk_campaign_recipients SET status = 'sent', provider_message_id = ?, sent_at = NOW(), retry_at = NULL WHERE id = ?", [$res->providerMessageId, $r['id']]);
                     $sent++;
+                    if (isset($allow[$channel]['remaining'])) {
+                        $allow[$channel]['remaining']--;
+                    }
+                } catch (\ConnectTalk\Gateway\GatewayException $e) {
+                    $code = $e->getCode();
+                    if (in_array($code, self::META_RETRY, true)) {
+                        $this->db->run('UPDATE talk_campaign_recipients SET retry_at = NOW() + INTERVAL 2 MINUTE WHERE id = ?', [$r['id']]);
+                        break; // a Meta pediu calma: o resto da leva espera
+                    }
+                    if (in_array($code, self::META_PAUSE, true)) {
+                        $this->pauseChannel($channel, 'A Meta limitou o número (código ' . $code . '): ' . mb_substr($e->getMessage(), 0, 100));
+                        break;
+                    }
+                    $this->db->run("UPDATE talk_campaign_recipients SET status = 'failed', error = ?, sent_at = NOW() WHERE id = ?", [mb_substr($e->getMessage(), 0, 255), $r['id']]);
                 } catch (\Throwable $e) {
                     $this->db->run("UPDATE talk_campaign_recipients SET status = 'failed', error = ?, sent_at = NOW() WHERE id = ?", [mb_substr($e->getMessage(), 0, 255), $r['id']]);
                 }
@@ -297,6 +349,50 @@ final class CampaignService
             }
         }
         return $sent;
+    }
+
+    /**
+     * PDF e link de um boleto do ERP. null = não envia agora: boleto pago ou fora da lista (marca "não enviado"), ERP sem
+     * PDF (marca falha) ou ERP fora do ar (tenta de novo em 5 minutos).
+     * @return array{document?: array{bytes:string, filename:string}, url_suffix?: string}|null
+     */
+    private function boletoExtra(array $c, array $r): ?array
+    {
+        $x = json_decode((string) $r['extra'], true) ?: [];
+        $extra = [];
+        if (!empty($c['url_button']) && !empty($x['link_token'])) {
+            $extra['url_suffix'] = (string) $x['link_token'];
+        }
+        if (strtoupper((string) $c['header_format']) !== 'DOCUMENT') {
+            return $extra;
+        }
+        if ($this->erp === null) {
+            $this->db->run("UPDATE talk_campaign_recipients SET status = 'failed', error = ?, sent_at = NOW() WHERE id = ?", ['ERP não configurado (ERP_API_URL)', $r['id']]);
+            return null;
+        }
+        try {
+            $file = $this->erp->download('/talk/billing-dispatches/' . (int) $c['erp_dispatch_id'] . '/items/' . (int) $r['erp_item_id'] . '/pdf');
+        } catch (\Throwable $e) {
+            $this->db->run('UPDATE talk_campaign_recipients SET retry_at = NOW() + INTERVAL 5 MINUTE WHERE id = ?', [$r['id']]);
+            error_log('[talk] PDF do boleto indisponível agora: ' . $e->getMessage());
+            return null;
+        }
+        if ($file['status'] === 404) {
+            $this->db->run("UPDATE talk_campaign_recipients SET status = 'skipped', skip_reason = ? WHERE id = ?", ['boleto pago ou fora da lista', $r['id']]);
+            return null;
+        }
+        if ($file['status'] !== 200 || !str_starts_with((string) $file['body'], '%PDF')) {
+            $this->db->run("UPDATE talk_campaign_recipients SET status = 'failed', error = ?, sent_at = NOW() WHERE id = ?", ['O ERP não gerou o PDF deste boleto', $r['id']]);
+            return null;
+        }
+        $extra['document'] = ['bytes' => (string) $file['body'], 'filename' => (string) ($x['filename'] ?? 'boleto.pdf')];
+        return $extra;
+    }
+
+    /** Pausa os envios em massa do número com o motivo (uma vez; quem retoma é a equipe). */
+    private function pauseChannel(int $channelId, string $reason): void
+    {
+        $this->db->run("UPDATE talk_campaigns SET status = 'paused', pause_reason = ? WHERE channel_id = ? AND status IN ('running','scheduled')", [mb_substr($reason, 0, 160), $channelId]);
     }
 
     // ------------------------------------------------------------------ apoio

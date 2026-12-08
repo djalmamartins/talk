@@ -118,13 +118,23 @@ final class CloudApiGateway implements WhatsAppGateway
         $out = [];
         foreach ($data['data'] ?? [] as $t) {
             $body = '';
+            $header = null;
+            $urlButton = false;
             foreach ($t['components'] ?? [] as $c) {
-                if (($c['type'] ?? '') === 'BODY') {
+                $type = strtoupper((string) ($c['type'] ?? ''));
+                if ($type === 'BODY') {
                     $body = (string) ($c['text'] ?? '');
+                } elseif ($type === 'HEADER') {
+                    $header = strtoupper((string) ($c['format'] ?? 'TEXT'));
+                } elseif ($type === 'BUTTONS') {
+                    foreach ($c['buttons'] ?? [] as $b) {
+                        // botão de link com parte variável (…/boleto/{{1}}): o Talk completa com o token do ERP
+                        $urlButton = $urlButton || (strtoupper((string) ($b['type'] ?? '')) === 'URL' && str_contains((string) ($b['url'] ?? ''), '{{1}}'));
+                    }
                 }
             }
             $out[] = ['name' => (string) $t['name'], 'language' => (string) ($t['language'] ?? 'pt_BR'), 'category' => $t['category'] ?? null,
-                'status' => (string) ($t['status'] ?? 'APPROVED'), 'body' => $body];
+                'status' => (string) ($t['status'] ?? 'APPROVED'), 'body' => $body, 'header_format' => $header, 'url_button' => $urlButton];
         }
         return $out;
     }
@@ -139,12 +149,21 @@ final class CloudApiGateway implements WhatsAppGateway
         return 'https://graph.facebook.com/' . ($this->config['api_version'] ?? 'v21.0') . '/' . $path;
     }
 
-    public function sendTemplate(string $toPhone, string $template, string $language, array $params, string $fallbackText): SendResult
+    public function sendTemplate(string $toPhone, string $template, string $language, array $params, string $fallbackText, array $extra = []): SendResult
     {
-        $components = $params === [] ? [] : [[
-            'type' => 'body',
-            'parameters' => array_map(fn ($p) => ['type' => 'text', 'text' => (string) $p], $params),
-        ]];
+        $components = [];
+        if (isset($extra['document'])) {
+            // cabeçalho DOCUMENT do modelo: sobe o PDF e manda pelo id (boletos do mês, ADR 0010)
+            $components[] = ['type' => 'header', 'parameters' => [['type' => 'document',
+                'document' => ['id' => $this->uploadBytes((string) $extra['document']['bytes'], 'application/pdf', (string) $extra['document']['filename']),
+                    'filename' => (string) $extra['document']['filename']]]]];
+        }
+        if ($params !== []) {
+            $components[] = ['type' => 'body', 'parameters' => array_map(fn ($p) => ['type' => 'text', 'text' => (string) $p], $params)];
+        }
+        if (isset($extra['url_suffix']) && $extra['url_suffix'] !== '') {
+            $components[] = ['type' => 'button', 'sub_type' => 'url', 'index' => '0', 'parameters' => [['type' => 'text', 'text' => (string) $extra['url_suffix']]]];
+        }
         return $this->send([
             'messaging_product' => 'whatsapp',
             'to' => $toPhone,
@@ -153,13 +172,60 @@ final class CloudApiGateway implements WhatsAppGateway
         ]);
     }
 
+    /**
+     * Limite e qualidade do número na Meta (envio em massa, ADR 0010): quality GREEN|YELLOW|RED|UNKNOWN e o limite de
+     * pessoas por 24 h (null = sem limite). A Meta pode mudar os nomes: o que não for reconhecido volta null.
+     * @return array{quality:string, limit:?int, tier:?string}
+     */
+    public function limits(): array
+    {
+        $r = $this->http->request('GET', $this->graph(rawurlencode((string) $this->config['phone_number_id']) . '?fields=quality_rating,messaging_limit_tier'),
+            null, ['Authorization' => 'Bearer ' . $this->config['access_token']]);
+        $data = json_decode($r['body'], true) ?: [];
+        if ($r['status'] >= 300) {
+            throw new GatewayException('Cloud API: ' . ($data['error']['message'] ?? "HTTP {$r['status']}"), (int) ($data['error']['code'] ?? 0));
+        }
+        $tier = isset($data['messaging_limit_tier']) ? (string) $data['messaging_limit_tier'] : null;
+        return ['quality' => strtoupper((string) ($data['quality_rating'] ?? 'UNKNOWN')), 'limit' => self::tierLimit($tier), 'tier' => $tier];
+    }
+
+    /** TIER_250 → 250, TIER_1K → 1000, TIER_UNLIMITED → null (regra pura). Desconhecido = 250 (o mais baixo usual). */
+    public static function tierLimit(?string $tier): ?int
+    {
+        if ($tier === null || !preg_match('/^TIER_(\d+)(K?)$|^TIER_(UNLIMITED)$/i', $tier, $m)) {
+            return 250;
+        }
+        if (!empty($m[3])) {
+            return null;
+        }
+        return (int) $m[1] * (strtoupper($m[2]) === 'K' ? 1000 : 1);
+    }
+
+    private function uploadBytes(string $bytes, string $mime, string $fileName): string
+    {
+        $tmp = tempnam(sys_get_temp_dir(), 'talk-doc-');
+        try {
+            file_put_contents($tmp, $bytes);
+            $up = $this->http->postFile($this->graph("{$this->config['phone_number_id']}/media"), ['messaging_product' => 'whatsapp', 'type' => $mime], 'file', $tmp, $mime, $fileName,
+                ['Authorization' => 'Bearer ' . $this->config['access_token']]);
+        } finally {
+            @unlink($tmp);
+        }
+        $mediaId = (json_decode($up['body'], true) ?: [])['id'] ?? null;
+        if ($up['status'] >= 300 || !$mediaId) {
+            throw new GatewayException("Cloud API: upload do PDF falhou (HTTP {$up['status']})");
+        }
+        return (string) $mediaId;
+    }
+
     private function send(array $payload): SendResult
     {
         $r = $this->http->postJson($this->base, $payload, ['Authorization' => 'Bearer ' . $this->config['access_token']]);
         $data = json_decode($r['body'], true) ?: [];
         if ($r['status'] >= 300 || empty($data['messages'][0]['id'])) {
             $err = $data['error']['message'] ?? "HTTP {$r['status']}";
-            throw new GatewayException("Cloud API: $err");
+            // código da Meta (ex.: 130429 ritmo, 131048 spam, 131026 sem WhatsApp) para o envio em massa decidir
+            throw new GatewayException("Cloud API: $err", (int) ($data['error']['code'] ?? 0));
         }
         return new SendResult($data['messages'][0]['id']);
     }

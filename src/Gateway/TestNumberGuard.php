@@ -36,10 +36,10 @@ final class TestNumberGuard implements WhatsAppGateway
         return $this->inner->sendText($toPhone, $text);
     }
 
-    public function sendTemplate(string $toPhone, string $template, string $language, array $params, string $fallbackText): SendResult
+    public function sendTemplate(string $toPhone, string $template, string $language, array $params, string $fallbackText, array $extra = []): SendResult
     {
         $this->check($toPhone);
-        return $this->inner->sendTemplate($toPhone, $template, $language, $params, $fallbackText);
+        return $this->inner->sendTemplate($toPhone, $template, $language, $params, $fallbackText, $extra);
     }
 
     public function sendTyping(string $toPhone, int $seconds, ?string $replyToProviderId = null): void

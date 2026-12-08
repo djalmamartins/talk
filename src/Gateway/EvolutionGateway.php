@@ -157,7 +157,7 @@ final class EvolutionGateway implements WhatsAppGateway
         $this->http->postJson($url, ['number' => $toPhone, 'presence' => 'composing', 'delay' => $seconds * 1000], ['apikey' => (string) $this->config['api_key']]);
     }
 
-    public function sendTemplate(string $toPhone, string $template, string $language, array $params, string $fallbackText): SendResult
+    public function sendTemplate(string $toPhone, string $template, string $language, array $params, string $fallbackText, array $extra = []): SendResult
     {
         // QR Code não tem modelos: envia o texto já montado
         return $this->sendText($toPhone, $fallbackText);
