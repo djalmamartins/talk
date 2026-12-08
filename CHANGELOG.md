@@ -20,7 +20,7 @@ Pedido do Djalma em 07/12/2026: "Qual a versão vamos mandar para produção, po
 Pi. Junta, sobre a 1.7.1 da main, a 1.7.2 (PR #12), a 1.8.0 (PR #13, só o lado do servidor e da web conta para a
 produção; o app do celular segue sem loja) e a 1.8.1 (PR #14). Notas e roteiro de instalação: `docs/lancamento-1.9.0.md`.
 ### Precisa do ERP
-- connect-erp 1.9.62 (ADRs 0757, 0759, 0760 e 0761), com a migration `20261201_1900_talk_staff_sessions`.
+- connect-erp 1.9.63 (ADRs 0757, 0759, 0760 e 0761), com a migration `20261201_1900_talk_staff_sessions`.
 - Token `ctk_` com os escopos `staff.login`, `tickets.write`, `people.read`, `residents.read`, `charges.read`,
   `condominiums.read` e `people.write`.
 ### Adicionado
