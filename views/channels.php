@@ -34,6 +34,7 @@
       <li><b>QR Code:</b> o celular precisa ficar ligado e com internet. Se o WhatsApp desconectar, o número aparece como <i>Desconectado</i> aqui e basta ler o QR Code de novo.</li>
       <li><b>API oficial:</b> não tem QR Code. Cadastre o número no Meta for Developers, cole o token e configure lá o webhook com o endereço e o token de verificação mostrados no número.</li>
       <li><b>Setor do número:</b> quando o número tem setor, quem escreve nele vai direto para a fila desse setor. Sem setor, a Jack lê a mensagem e escolhe.</li>
+      <li><b>Envia os boletos:</b> é o número da API oficial por onde saem os boletos do mês agendados no ERP. Para trocar, use ⋯ › <i>Enviar os boletos por este número</i>. QR Code não envia boletos em massa.</li>
       <li><b>Padrão:</b> é o número usado quando o Talk começa uma conversa (por exemplo, um aviso enviado a partir do ERP).</li>
     </ul>
   </section>

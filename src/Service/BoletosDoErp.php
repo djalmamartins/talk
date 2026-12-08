@@ -57,6 +57,20 @@ final class BoletosDoErp
         return ['imported' => $imported, 'reported' => $this->report()];
     }
 
+    /**
+     * Número que envia os boletos: o escolhido na tela Conexão WhatsApp (talk_settings.boletos_channel), se ainda for
+     * da API oficial, ativo e de envio em massa; senão, o primeiro número oficial de envio em massa (como antes).
+     * @return array{id:int|string}|null
+     */
+    public static function channel(Db $db): ?array
+    {
+        $chosen = $db->one("SELECT value FROM talk_settings WHERE name = 'boletos_channel'");
+        $id = $chosen ? (int) json_decode((string) $chosen['value'], true) : 0;
+        $usable = "kind = 'official' AND status = 'active' AND purpose IN ('bulk','both')";
+        return ($id > 0 ? $db->one("SELECT id FROM talk_channels WHERE id = ? AND $usable", [$id]) : null)
+            ?? $db->one("SELECT id FROM talk_channels WHERE $usable ORDER BY purpose = 'bulk' DESC, id LIMIT 1");
+    }
+
     /** Valores das variáveis do modelo (regra pura). @return list<string> */
     public static function params(array $item): array
     {
@@ -87,7 +101,7 @@ final class BoletosDoErp
         if ($dispatchId <= 0 || $this->db->one('SELECT id FROM talk_campaigns WHERE erp_dispatch_id = ?', [$dispatchId])) {
             return false;
         }
-        $channel = $this->db->one("SELECT id FROM talk_channels WHERE kind = 'official' AND status = 'active' AND purpose IN ('bulk','both') ORDER BY purpose = 'bulk' DESC, id LIMIT 1");
+        $channel = self::channel($this->db);
         $tpl = $channel ? $this->db->one("SELECT id, variables FROM talk_templates WHERE channel_id = ? AND name = ? AND status = 'APPROVED' ORDER BY language = 'pt_BR' DESC LIMIT 1",
             [$channel['id'], $this->templateName]) : null;
         $sector = $this->db->one('SELECT id FROM talk_sectors WHERE name = ? AND active = 1', [$this->sectorName])

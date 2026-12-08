@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.10.1] — 2026-12-08 — escolher o número dos boletos
+Pedido do Djalma em 08/12/2026: "uma configuração onde eu escolhesse qual número envia os boletos".
+### Adicionado
+- **Conexão WhatsApp › ⋯ › Enviar os boletos por este número** (só supervisor, só número ativo da API oficial de envio
+  em massa). O número escolhido ganha o selo "Envia os boletos" (`talk_settings.boletos_channel`, sem migração). Sem
+  escolha ou com o escolhido desativado, vale o primeiro número oficial de envio em massa, como na 1.10.0.
+
 ## [1.10.0] — 2026-12-08 — boletos do mês agendados no ERP
 Pedido do Djalma em 07/12/2026: o envio em massa conversa com o ERP, que agenda o envio dos boletos do mês; o Talk manda
 cada boleto em PDF num padrão, o mais rápido que a Meta deixa, sem arriscar o número (ADR 0010). Junto com a ERP 1.10.1 (pedido do Djalma em 08/12: "isso pode ser feito pelo talk").

@@ -45,11 +45,12 @@ final class ChannelService
                FROM talk_channels ch LEFT JOIN talk_sectors s ON s.id = ch.sector_id
               ORDER BY ch.status = 'disabled', ch.is_default DESC, ch.id"
         );
+        $boletos = (int) (BoletosDoErp::channel($this->db)['id'] ?? 0);
         $staff = $this->db->all(
             "SELECT s.sector_id, u.id, u.name FROM talk_staff s JOIN talk_users u ON u.id = s.user_id
               WHERE u.active = 1 AND u.is_bot = 0 AND s.sector_id IS NOT NULL ORDER BY u.name"
         );
-        return array_map(function (array $r) use ($staff) {
+        return array_map(function (array $r) use ($staff, $boletos) {
             $sector = $r['sector_id'] !== null ? (int) $r['sector_id'] : null;
             $people = [];
             foreach ($staff as $s) {
@@ -60,6 +61,7 @@ final class ChannelService
             return [
                 'id' => (int) $r['id'], 'name' => $r['name'], 'kind' => $r['kind'], 'purpose' => $r['purpose'], 'phone' => $r['phone'],
                 'status' => $r['status'], 'sector_id' => $sector, 'sector_name' => $r['sector_name'], 'is_default' => (bool) $r['is_default'],
+                'sends_boletos' => (int) $r['id'] === $boletos,
                 'connection_state' => $r['connection_state'], 'state_checked_at' => $r['state_checked_at'], 'last_error' => $r['last_error'],
                 'conversations' => (int) $r['conversations'], 'active_conversations' => (int) $r['active_conversations'],
                 'created_at' => $r['created_at'],
@@ -225,6 +227,24 @@ final class ChannelService
             $this->db->run('UPDATE talk_channels SET is_default = 0 WHERE is_default = 1');
             $this->db->run('UPDATE talk_channels SET is_default = 1 WHERE id = ?', [$id]);
         });
+        return $this->one($u, $id);
+    }
+
+    /**
+     * Número que envia os boletos do mês agendados no ERP (ADR 0010). Só número da API oficial, ativo e com uso
+     * "Envios em massa" ou "Atendimento e envios": o envio em massa não sai por QR Code (decisão de 14/11/2026).
+     */
+    public function setBoletos(StaffMember $u, int $id): array
+    {
+        $this->assertSupervisor($u);
+        $ch = $this->find($id);
+        if ($ch['kind'] !== 'official' || $ch['status'] !== 'active' || !in_array($ch['purpose'], ['bulk', 'both'], true)) {
+            throw new DomainError('Os boletos saem só por um número ativo da API oficial com uso "Envios em massa" ou "Atendimento e envios".');
+        }
+        $this->db->run(
+            "INSERT INTO talk_settings (name, value, updated_by) VALUES ('boletos_channel', ?, ?) ON DUPLICATE KEY UPDATE value = VALUES(value), updated_by = VALUES(updated_by)",
+            [json_encode($id), $u->userId]
+        );
         return $this->one($u, $id);
     }
 

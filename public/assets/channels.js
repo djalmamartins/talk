@@ -27,7 +27,7 @@ function row(c) {
   return `<li class="ch-row${c.status === 'disabled' ? ' off' : ''}" data-id="${c.id}">
     <span class="ch-dot st-${st}" aria-hidden="true"></span>
     <div class="ch-main">
-      <div class="ch-name"><b>${esc(c.name)}</b>${c.is_default ? '<span class="badge-ok">Padrão</span>' : ''}</div>
+      <div class="ch-name"><b>${esc(c.name)}</b>${c.is_default ? '<span class="badge-ok">Padrão</span>' : ''}${c.sends_boletos ? '<span class="badge-ok" title="Os boletos do mês agendados no ERP saem por este número">Envia os boletos</span>' : ''}</div>
       <small>${esc(fmtPhone(c.phone))} · ${kindLabel[c.kind]} · ${purposeLabel[c.purpose]}</small>
       <small class="ch-state st-${st}">${c.status === 'disabled' ? 'Desativado' : stateLabel[c.connection_state]}${c.state_checked_at ? ` · conferido ${dt(c.state_checked_at)}` : ''}${c.last_error ? ` · ${esc(c.last_error)}` : ''}</small>
       ${c.kind === 'official' ? `<small class="ch-hook">Webhook: <code>${esc(c.webhook_url)}</code> · token de verificação: <code>${esc(c.config.verify_token)}</code></small>` : ''}
@@ -40,6 +40,7 @@ function row(c) {
       <button type="button" class="ghost icon" data-act="edit" title="Configurar" aria-label="Configurar ${esc(c.name)}">⚙</button>
       <details class="ch-more"><summary class="ghost icon" aria-label="Mais ações">⋯</summary><menu>
         ${!c.is_default && c.status !== 'disabled' ? '<button type="button" data-act="default">Tornar padrão</button>' : ''}
+        ${c.kind === 'official' && c.status !== 'disabled' && c.purpose !== 'attendance' && !c.sends_boletos ? '<button type="button" data-act="boletos">Enviar os boletos por este número</button>' : ''}
         ${c.kind === 'qrcode' && c.connection_state === 'connected' ? '<button type="button" data-act="logout">Desconectar o celular</button>' : ''}
         <button type="button" data-act="toggle">${c.status === 'disabled' ? 'Ativar' : 'Desativar'}</button>
         ${c.conversations === 0 ? '<button type="button" data-act="delete" class="danger">Excluir</button>' : ''}
