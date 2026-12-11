@@ -18,7 +18,7 @@ final class LabGateway implements WhatsAppGateway
         return $this->sendText($toPhone, (string) $caption);
     }
 
-    public function downloadMedia(string $ref): array
+    public function downloadMedia(string $ref, ?array $source = null): array
     {
         throw new GatewayException('Laboratório: o simulador já grava o arquivo direto.');
     }

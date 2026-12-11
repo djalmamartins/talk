@@ -55,9 +55,9 @@ final class TestNumberGuard implements WhatsAppGateway
         return $this->inner->sendMedia($toPhone, $type, $filePath, $mime, $fileName, $caption);
     }
 
-    public function downloadMedia(string $ref): array
+    public function downloadMedia(string $ref, ?array $source = null): array
     {
-        return $this->inner->downloadMedia($ref);
+        return $this->inner->downloadMedia($ref, $source);
     }
 
     public function connect(?string $webhookUrl = null, ?string $secret = null): array

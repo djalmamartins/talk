@@ -134,7 +134,7 @@ final class PushNotifier
         }
         $type = (string) ($data['type'] ?? 'text');
         $body = $type === 'text' ? trim((string) ($data['body'] ?? '')) : match ($type) {
-            'image' => 'Foto', 'audio' => 'Áudio', 'video' => 'Vídeo', 'rating' => 'Avaliação', default => 'Arquivo',
+            'image' => 'Foto', 'audio' => 'Áudio', 'video' => 'Vídeo', 'contact' => 'Contato', 'rating' => 'Avaliação', default => 'Arquivo',
         };
         if (mb_strlen($body) > 120) {
             $body = mb_substr($body, 0, 119) . '…';

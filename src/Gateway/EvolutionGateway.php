@@ -52,10 +52,16 @@ final class EvolutionGateway implements WhatsAppGateway
         return new SendResult((string) $id);
     }
 
-    public function downloadMedia(string $ref): array
+    /**
+     * A Evolution só acha a mensagem pelo id se guardar as mensagens no banco dela (DATABASE_SAVE_DATA_NEW_MESSAGE),
+     * o que a nossa instalação não faz. Por isso mandamos a mensagem inteira que chegou no webhook ($source: key +
+     * message, com a URL e a chave de decifrar): ela baixa e decifra direto do WhatsApp. Só o id fica de reserva.
+     */
+    public function downloadMedia(string $ref, ?array $source = null): array
     {
         $url = rtrim((string) $this->config['base_url'], '/') . '/chat/getBase64FromMediaMessage/' . rawurlencode((string) $this->config['instance']);
-        $r = $this->http->postJson($url, ['message' => ['key' => ['id' => $ref]], 'convertToMp4' => false], ['apikey' => (string) $this->config['api_key']]);
+        $message = !empty($source['message']) && is_array($source['message']) ? $source + ['key' => ['id' => $ref]] : ['key' => ['id' => $ref]];
+        $r = $this->http->postJson($url, ['message' => $message, 'convertToMp4' => false], ['apikey' => (string) $this->config['api_key']]);
         $data = json_decode($r['body'], true) ?: [];
         $bytes = isset($data['base64']) ? base64_decode((string) $data['base64'], true) : false;
         if ($r['status'] >= 300 || $bytes === false || $bytes === '') {
@@ -197,25 +203,32 @@ final class EvolutionGateway implements WhatsAppGateway
                         }
                     }
                 }
-                $msg = $d['message'] ?? [];
+                $raw = is_array($d['message'] ?? null) ? $d['message'] : [];
+                $msg = self::unwrap($raw);
                 [$type, $body, $mime] = match (true) {
                     isset($msg['conversation']) => ['text', $msg['conversation'], null],
                     isset($msg['extendedTextMessage']) => ['text', $msg['extendedTextMessage']['text'] ?? null, null],
                     isset($msg['imageMessage']) => ['image', $msg['imageMessage']['caption'] ?? null, $msg['imageMessage']['mimetype'] ?? null],
                     isset($msg['audioMessage']) => ['audio', null, $msg['audioMessage']['mimetype'] ?? null],
+                    isset($msg['stickerMessage']) => ['image', null, $msg['stickerMessage']['mimetype'] ?? 'image/webp'],
+                    isset($msg['ptvMessage']) => ['video', null, $msg['ptvMessage']['mimetype'] ?? null],
                     isset($msg['videoMessage']) => ['video', $msg['videoMessage']['caption'] ?? null, $msg['videoMessage']['mimetype'] ?? null],
                     isset($msg['documentMessage']) => ['document', $msg['documentMessage']['fileName'] ?? null, $msg['documentMessage']['mimetype'] ?? null],
+                    isset($msg['contactMessage']) => ['contact', self::contactText([$msg['contactMessage']]), null],
+                    isset($msg['contactsArrayMessage']) => ['contact', self::contactText($msg['contactsArrayMessage']['contacts'] ?? []), null],
                     isset($msg['locationMessage']) => ['location', ($msg['locationMessage']['degreesLatitude'] ?? '') . ',' . ($msg['locationMessage']['degreesLongitude'] ?? ''), null],
                     default => ['other', null, null],
                 };
+                $hasMedia = in_array($type, ['image', 'audio', 'video', 'document'], true);
                 $out[] = new InboundMessage(
                     providerMessageId: (string) $key['id'],
                     fromPhone: explode('@', $jid)[0],
                     type: $type,
                     body: $body,
                     contactName: $d['pushName'] ?? null,
-                    mediaRef: in_array($type, ['image', 'audio', 'video', 'document'], true) ? (string) $key['id'] : null,
+                    mediaRef: $hasMedia ? (string) $key['id'] : null,
                     mediaMime: $mime,
+                    mediaSource: $hasMedia ? ['key' => $key, 'message' => self::slim($raw)] : null,
                 );
             } elseif ($event === 'messages.update') {
                 $id = $d['keyId'] ?? $d['key']['id'] ?? null;
@@ -228,5 +241,49 @@ final class EvolutionGateway implements WhatsAppGateway
             }
         }
         return $out;
+    }
+
+    /** Mensagem temporária, de ver uma vez ou documento com legenda chegam embrulhados: tira o embrulho. */
+    private static function unwrap(array $msg): array
+    {
+        for ($i = 0; $i < 3; $i++) {
+            foreach (['ephemeralMessage', 'viewOnceMessage', 'viewOnceMessageV2', 'viewOnceMessageV2Extension', 'documentWithCaptionMessage', 'editedMessage'] as $w) {
+                if (isset($msg[$w]['message']) && is_array($msg[$w]['message'])) {
+                    $msg = $msg[$w]['message'];
+                    continue 2;
+                }
+            }
+            break;
+        }
+        return $msg;
+    }
+
+    /** Guarda só o que serve para baixar: sem a miniatura nem o base64 que o webhook pode trazer. */
+    private static function slim(array $msg): array
+    {
+        unset($msg['base64']);
+        array_walk_recursive($msg, static function (&$v, $k): void {
+            if ($k === 'jpegThumbnail' || $k === 'thumbnail') {
+                $v = null;
+            }
+        });
+        return $msg;
+    }
+
+    /** Contato compartilhado (vCard) vira texto: "👤 Nome: (31) 99999-8888", um por linha. */
+    private static function contactText(array $contacts): string
+    {
+        $lines = [];
+        foreach (array_slice($contacts, 0, 10) as $c) {
+            $vcard = (string) ($c['vcard'] ?? '');
+            $name = trim((string) ($c['displayName'] ?? ''));
+            if ($name === '' && preg_match('/^FN[^:]*:(.+)$/mi', $vcard, $m)) {
+                $name = trim($m[1]);
+            }
+            preg_match_all('/^(?:item\d+\.)?TEL[^:\r\n]*:([^\r\n]+)$/mi', $vcard, $tels);
+            $phones = array_map('trim', $tels[1]);
+            $lines[] = '👤 ' . ($name !== '' ? $name : 'Contato') . ($phones ? ': ' . implode(', ', array_unique($phones)) : '');
+        }
+        return $lines ? implode("\n", $lines) : '👤 Contato';
     }
 }

@@ -146,7 +146,8 @@ function renderMedia(m) {
   if (!m.media_path.startsWith('media/')) return '<div class="media-off">⏳ Baixando arquivo…</div>';
   const url = `/media/${m.id}`;
   if (m.type === 'image') return `<a href="${url}" target="_blank" rel="noopener"><img class="media-img" src="${url}" alt="${esc(m.media_name || 'imagem')}" loading="lazy"></a>`;
-  if (m.type === 'audio') return `<audio class="media-audio" controls preload="none" src="${url}"></audio>`;
+  // Áudio de voz do WhatsApp é Ogg/Opus: o Safari (Mac e iPad) pode não tocar, então ele cai na cópia em M4A
+  if (m.type === 'audio') return `<audio class="media-audio" controls preload="none"><source src="${url}" type="${esc(m.media_mime || 'audio/ogg')}"><source src="${url}?como=m4a" type="audio/mp4"></audio>`;
   if (m.type === 'video') return `<video class="media-video" controls preload="metadata" src="${url}"></video>`;
   const ext = (m.media_name || '').split('.').pop().toUpperCase().slice(0, 4) || 'ARQ';
   return `<a class="media-doc" href="${url}" target="_blank" rel="noopener"><span>${esc(ext)}</span><b>${esc(m.media_name || 'arquivo')}</b><small>${m.media_size ? kb(m.media_size) : ''}</small></a>`;
