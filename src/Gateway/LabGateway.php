@@ -6,8 +6,23 @@ namespace ConnectTalk\Gateway;
 use ConnectTalk\Domain\SendResult;
 
 /** Canal de laboratório: não fala com o WhatsApp, só finge que enviou. */
-final class LabGateway implements WhatsAppGateway
+final class LabGateway implements WhatsAppGateway, GroupMessenger
 {
+    public function sendGroupText(string $groupJid, string $text, ?array $quoted = null): SendResult
+    {
+        return $this->sendText($groupJid, $text);
+    }
+
+    public function sendGroupPoll(string $groupJid, string $question, array $options, bool $multiple): SendResult
+    {
+        return $this->sendText($groupJid, $question);
+    }
+
+    public function groupSubject(string $groupJid): ?string
+    {
+        return null;
+    }
+
     public function sendText(string $toPhone, string $text): SendResult
     {
         return new SendResult('LAB-' . bin2hex(random_bytes(8)));

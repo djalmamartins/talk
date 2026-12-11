@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.11.0] — 2026-12-11 — Grupos fora da fila, com resposta e enquete
+Pedido do Djalma em 11/12/2026: mensagem de grupo "sem abrir chamada, sem entrar na fila"; menu Grupos para acompanhar e
+responder quando marcarem a Connect; enquete só dentro de grupos. Decisão na ADR 0011.
+### Adicionado
+- **Menu Grupos** (`/grupos`, toda a equipe): grupos do WhatsApp (QR Code) com as mensagens novas, a conversa de cada
+  grupo, responder no grupo (citando a mensagem, se quiser) e **Já vi** para dar a marcação por vista. Nada disso abre
+  atendimento, chamado, protocolo ou entra na fila (migração 036: `talk_groups`, `talk_group_messages`, `talk_group_polls`).
+- **Marcação da Connect em destaque verde**: quando alguém marca o número (ou responde a uma mensagem da Connect), a
+  mensagem fica com o selo "Marcou a Connect", o grupo ganha "@ n" na lista, o menu ganha a bolinha e o sino avisa, até
+  alguém responder pelo Talk ou pelo celular.
+- **Enquete no grupo** (botão 📊 Enquete): pergunta, 2 a 12 opções, uma ou várias escolhas; sai pela Evolution
+  (`sendPoll`). Os votos são vistos no WhatsApp por enquanto.
+### Mudado
+- Mensagem de grupo deixava de ser descartada em silêncio: agora vai só para a tela Grupos. A API oficial ignora grupo.
+- O que a Connect escreve no grupo pelo celular também aparece na conversa do grupo.
+
 ## [1.10.4] — 2026-12-11 — número dos boletos só envia
 Pedidos do Djalma em 08/12 ("qual número envia os boletos") e 11/12/2026 (bloquear o número do financeiro para não
 responder por ele, com um aviso e a conversa seguindo pela central de atendimento, sem custo alto da Meta).

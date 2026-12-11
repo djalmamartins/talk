@@ -1,5 +1,5 @@
 <?php
-/** Menu lateral comum. $active: 'inbox' | 'queue' | 'contacts' | 'channels' | 'team' | 'schedules' | 'campaigns' | 'reports' | 'service' | 'settings'. Fila de atendimento primeiro (é a página inicial). Fora da caixa de entrada, os diálogos abrem nela. */
+/** Menu lateral comum. $active: 'inbox' | 'queue' | 'contacts' | 'channels' | 'team' | 'schedules' | 'campaigns' | 'reports' | 'service' | 'settings' | 'groups'. Fila de atendimento primeiro (é a página inicial). Fora da caixa de entrada, os diálogos abrem nela. */
 $active ??= 'inbox';
 $onInbox = $active === 'inbox';
 $initials = mb_strtoupper(implode('', array_map(fn ($w) => mb_substr($w, 0, 1), array_slice(preg_split('/\s+/', trim(preg_replace('/\(.*\)/', '', $userName))), 0, 2))));
@@ -48,6 +48,7 @@ $link = static function (string $key, string $href, string $label, string $svg, 
   <span class="nav-heading">Atendimento</span>
 <?= $link('queue', '/', 'Fila de atendimento', '<circle cx="9" cy="8" r="3"/><path d="M3 19c0-3 3-5 6-5s6 2 6 5M16 5a3 3 0 010 6M18 14c2 .5 3 2.4 3 5"/>', 'badge-queue') ?>
 <?= $link('inbox', '/atendimentos', 'Atendimentos', '<path d="M4 5h16v10H8l-4 4z"/>', 'badge-nav') ?>
+<?= $link('groups', '/grupos', 'Grupos', '<circle cx="8" cy="9" r="3"/><circle cx="16" cy="9" r="3"/><path d="M2 20c0-3 2.7-5 6-5s6 2 6 5M14 15.3c.6-.2 1.3-.3 2-.3 3.3 0 6 2 6 5"/>', 'badge-groups') ?>
 <?= $link('schedules', '/agendamentos', 'Agendamentos', '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M12 13v3l2 1"/>', 'badge-schedules') ?>
 <?= $link('quick', $onInbox ? '#' : '/atendimentos?abrir=mensagens', 'Mensagens rápidas', '<path d="M13 3L5 13h6l-1 8 8-10h-6z"/>', '', 'nav-quick') ?>
 <?= $link('tags', $onInbox ? '#' : '/atendimentos?abrir=etiquetas', 'Etiquetas', '<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.5"/>', '', 'nav-tags') ?>

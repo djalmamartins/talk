@@ -263,6 +263,9 @@ final class CloudApiGateway implements WhatsAppGateway
                     $names[$c['wa_id'] ?? ''] = $c['profile']['name'] ?? null;
                 }
                 foreach ($value['messages'] ?? [] as $m) {
+                    if (!empty($m['group_id'])) {
+                        continue; // grupo pela API oficial: nunca abre atendimento (a tela Grupos é só do QR Code)
+                    }
                     $type = $m['type'] ?? 'other';
                     $body = match ($type) {
                         'text' => $m['text']['body'] ?? null,

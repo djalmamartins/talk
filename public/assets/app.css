@@ -702,3 +702,28 @@ dialog.tk-modal::backdrop{background:rgba(17,21,18,.38)}
 @media (prefers-reduced-motion:reduce){.tb-unlock{animation:none}}
 .nav{position:relative}
 .shell.is-collapsed .nav b:not(:empty){display:block;position:absolute;top:4px;right:4px;min-width:18px;height:18px;padding:0 5px;font-size:11px;line-height:18px;text-align:center}
+/* Grupos (1.11.0): acompanhar e responder, fora da fila; marcação da Connect em verde #12804A */
+.groups{display:grid;grid-template-columns:340px 1fr;gap:16px;padding:0 20px 20px;min-height:0;flex:1}
+.groups .card{padding:0;display:flex;flex-direction:column;min-height:0;overflow:hidden}
+.gp-filters{display:flex;flex-direction:column;gap:8px;padding:12px;border-bottom:1px solid var(--line)}
+.gp-only{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--muted)}.gp-only input{width:auto;margin:0}
+.gp-items{list-style:none;margin:0;padding:0;overflow:auto;flex:1}.gp-items>li.meta{padding:16px}
+.gp-item{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center;width:100%;padding:10px 12px;border:0;border-bottom:1px solid var(--line);background:none;text-align:left;cursor:pointer;color:inherit;font:inherit;border-radius:0}
+.gp-item:hover{background:#f4f7f5}.gp-item.sel{background:#e7f3ec}.gp-item.has-mention{box-shadow:inset 3px 0 0 #12804A}
+.gp-item-main{min-width:0}.gp-item-main b,.gp-item-main small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.gp-item-main small{color:var(--muted);font-size:12.5px}
+.gp-item-side{display:flex;flex-direction:column;align-items:flex-end;gap:4px;font-size:11.5px;color:var(--muted)}
+.gp-item-side em{font-style:normal;font-weight:700;font-size:11.5px;border-radius:10px;padding:1px 7px;color:#fff}
+.gp-mark{background:#12804A}.gp-unread{background:var(--muted)}
+.gp-chat{background:#eef2ef}.gp-empty{margin:auto;padding:24px}
+.gp-head{display:flex;align-items:center;gap:10px;padding:10px 14px;background:var(--panel);border-bottom:1px solid var(--line)}
+.gp-head small{display:block}.gp-actions{margin-left:auto;display:flex;gap:6px}.gp-back{display:none;font-size:24px;line-height:1}
+.gp-msgs{flex:1}.gp-msgs .msg{white-space:normal;display:flex;flex-direction:column;align-items:flex-start}.gp-msgs .msg.out{align-items:flex-end}.gp-msgs .msg time{align-self:flex-end}.gp-body{white-space:pre-wrap;overflow-wrap:anywhere}.msg .gp-who{display:block;font-size:12.5px;color:#0B5C34;margin-bottom:2px}.msg .gp-who small{font-weight:400;color:var(--muted)}
+.msg.gp-mention{border-left:4px solid #12804A}.msg.gp-mention.open{background:#e7f6ed;box-shadow:0 0 0 2px rgba(18,128,74,.25)}
+.gp-flag{display:inline-block;font-size:11px;font-weight:700;color:#fff;background:#12804A;border-radius:8px;padding:1px 7px;margin-bottom:4px}.gp-flag.done{background:#cfe6d8;color:#0B5C34}
+.gp-quote{margin:2px 0 6px;padding:4px 8px;border-left:3px solid #12804A;background:rgba(0,0,0,.04);border-radius:4px;font-size:12.5px;color:var(--muted)}.gp-quote b{display:block;color:#0B5C34}
+.gp-type{font-weight:600}.gp-phone-only{display:block;margin-top:2px}.gp-fail{color:var(--danger);font-weight:600}
+.msg .gp-reply{font-size:12px;margin-top:2px}.gp-poll-body{font-variant-numeric:tabular-nums}
+.gp-composer{flex-wrap:wrap}.gp-composer textarea{flex:1}.gp-replying{flex-basis:100%;font-size:12.5px;padding:4px 8px;border-left:3px solid #12804A;background:#f1f8f4;border-radius:4px}
+.gp-off{padding:12px;margin:0;background:var(--panel);border-top:1px solid var(--line)}
+.gp-poll .gp-opt span{display:flex;gap:6px;align-items:center}.gp-poll .gp-opt input{flex:1}
+@media (max-width:900px){.groups{grid-template-columns:1fr;padding:0 10px 10px}.groups .gp-chat{display:none}.groups.has-chat .gp-list{display:none}.groups.has-chat .gp-chat{display:flex}.gp-back{display:inline-block}}

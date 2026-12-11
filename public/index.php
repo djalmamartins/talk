@@ -387,6 +387,13 @@ try {
         }
         $view('inbox', ['isLab' => $isLab, 'csrf' => $_SESSION['csrf'], 'userName' => $_SESSION['user_name'] ?? '']);
     }
+    if ($path === '/grupos') { // grupos do WhatsApp: acompanhar e responder, fora da fila (1.11.0)
+        if (!$sessionOk()) {
+            header('Location: /login');
+            exit;
+        }
+        $view('groups', ['isLab' => $isLab, 'userName' => $_SESSION['user_name'] ?? '']);
+    }
     if ($path === '/contatos') {
         if (!$sessionOk()) {
             header('Location: /login');
@@ -847,6 +854,20 @@ try {
                 $json(['ok' => true]);
             }
             $json($app['quick']->save($me, $body(), (int) $m[1]));
+        }
+        // grupos do WhatsApp (1.11.0): toda a equipe com acesso ao Talk acompanha e responde
+        if ($path === '/api/groups' && $method === 'GET') {
+            $json(['items' => $app['groups']->list($_GET['q'] ?? null, ($_GET['marcacoes'] ?? '') === '1')]);
+        }
+        if (preg_match('#^/api/groups/(\d+)(?:/(messages|reply|poll|handled))?$#', $path, $m)) {
+            $gid = (int) $m[1];
+            $b = $method === 'POST' ? $body() : [];
+            match ($m[2] ?? 'messages') {
+                'messages' => $json($app['groups']->messages($gid, isset($_GET['before']) ? (int) $_GET['before'] : null)),
+                'reply' => $method === 'POST' ? $json($app['groups']->reply($me, $gid, (string) ($b['text'] ?? ''), isset($b['reply_to']) && $b['reply_to'] !== null ? (int) $b['reply_to'] : null), 201) : $json(['error' => 'Use POST.'], 405),
+                'poll' => $method === 'POST' ? $json($app['groups']->poll($me, $gid, (string) ($b['question'] ?? ''), (array) ($b['options'] ?? []), !empty($b['multiple'])), 201) : $json(['error' => 'Use POST.'], 405),
+                'handled' => $method === 'POST' ? $json(['handled' => $app['groups']->markHandled($me, $gid)]) : $json(['error' => 'Use POST.'], 405),
+            };
         }
         if ($path === '/api/search') {
             $json($app['inbox']->search($me, $_GET));

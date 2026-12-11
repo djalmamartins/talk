@@ -7,6 +7,7 @@ const ICON = {
   schedules: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M12 13v3M12 18.5v.5"/>',
   channels: '<rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/>',
   transfer: '<path d="M4 8h13l-3-3M20 16H7l3 3"/>',
+  group: '<circle cx="8" cy="9" r="3"/><circle cx="16" cy="9" r="3"/><path d="M2 20c0-3 2.7-5 6-5s6 2 6 5M14 15.3c.6-.2 1.3-.3 2-.3 3.3 0 6 2 6 5"/>',
   rating: '<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/>',
 };
 
@@ -258,10 +259,14 @@ async function loadNotifications() {
     const nav = $('#badge-nav');
     if (nav) { nav.textContent = msgs > 99 ? '99+' : (msgs || ''); nav.title = msgs ? `${msgs} mensage${msgs > 1 ? 'ns novas' : 'm nova'}` : ''; }
     unreadMsgs = msgs;
-    const now = { queue: waiting, unread: msgs,
+    // bolinha em Grupos: marcações da Connect ainda sem resposta (1.11.0)
+    const marks = count('group');
+    const gb = $('#badge-groups'); if (gb && !gb.dataset.live) { gb.textContent = marks > 99 ? '99+' : (marks || ''); gb.title = marks ? `${marks} marcaç${marks > 1 ? 'ões' : 'ão'} sem resposta` : ''; }
+    const now = { queue: waiting, unread: msgs, group: marks,
       transfers: new Set(d.items.filter((it) => it.kind === 'transfer').map((it) => it.href)) };
-    if (seen !== null && (now.queue > seen.queue || now.unread > seen.unread || [...now.transfers].some((h) => !seen.transfers.has(h)))) {
+    if (seen !== null && (now.queue > seen.queue || now.unread > seen.unread || now.group > (seen.group ?? 0) || [...now.transfers].some((h) => !seen.transfers.has(h)))) {
       const it = now.unread > seen.unread ? d.items.find((x) => x.kind === 'unread')
+        : now.group > (seen.group ?? 0) ? d.items.find((x) => x.kind === 'group')
         : now.queue > seen.queue ? d.items.find((x) => x.kind === 'queue') : d.items.find((x) => x.kind === 'transfer' && !seen.transfers.has(x.href));
       window.talkAlert(it ? { title: it.title, body: it.text, tag: `bell-${it.kind}`, href: it.href } : undefined);
     }
