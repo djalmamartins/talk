@@ -195,6 +195,7 @@ class ConversationService
                 'body' => $in->body,
                 'media_mime' => $in->mediaMime,
                 'media_path' => $in->mediaRef ? 'pending:' . $in->mediaRef : null,
+                'media_source' => $in->mediaRef && $in->mediaSource ? json_encode($in->mediaSource, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE) : null,
                 'provider_message_id' => $in->providerMessageId,
                 'ack' => 'received',
             ]);

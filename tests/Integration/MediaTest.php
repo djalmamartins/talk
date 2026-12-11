@@ -139,4 +139,30 @@ final class MediaTest extends DbTestCase
         $this->expectExceptionCode(403);
         $q->mediaFor($agentBeto, $msgId);
     }
+
+    public function test_audio_de_voz_recebido_vai_com_a_mensagem_inteira_para_a_evolution_decifrar(): void
+    {
+        // a Evolution não guarda mensagens: só pelo id ela responde "Message not found" (causa do áudio mudo em 11/12)
+        $gw = $this->gateways()->forChannel($this->channelId);
+        $webhook = json_encode(['event' => 'messages.upsert', 'data' => [
+            'key' => ['remoteJid' => '5531999998888@s.whatsapp.net', 'fromMe' => false, 'id' => 'AUD1'], 'pushName' => 'Maria',
+            'message' => ['audioMessage' => ['url' => 'https://mmg.whatsapp.net/x.enc', 'mimetype' => 'audio/ogg; codecs=opus',
+                'mediaKey' => 'a2V5', 'directPath' => '/v/x.enc', 'ptt' => true, 'seconds' => 7]],
+        ]]);
+        $in = $gw->parseWebhook($webhook)[0];
+        $this->assertSame('audio', $in->type);
+        $this->svc->handleInbound($this->channelId, $in);
+        $this->assertNotNull($this->db->one("SELECT media_source FROM talk_messages WHERE provider_message_id = 'AUD1'")['media_source']);
+
+        $ogg = "OggS\x00\x02" . str_repeat("\x00", 20) . "\x01\x1eOpusHead" . str_repeat("\x00", 40);
+        $this->http->responses[] = ['status' => 200, 'body' => json_encode(['base64' => base64_encode($ogg), 'mimetype' => 'audio/ogg; codecs=opus'])];
+        $this->assertSame(1, $this->worker()->fetchMedia());
+        $call = end($this->http->calls);
+        $this->assertSame('AUD1', $call['body']['message']['key']['id']);
+        $this->assertSame('a2V5', $call['body']['message']['message']['audioMessage']['mediaKey'], 'manda a chave de decifrar');
+        $m = $this->db->one("SELECT * FROM talk_messages WHERE provider_message_id = 'AUD1'");
+        $this->assertMatchesRegularExpression('#^media/\d{4}/\d{2}/[a-f0-9]{32}\.ogg$#', $m['media_path']);
+        $this->assertSame('audio/ogg', $m['media_mime']);
+        $this->assertNull($m['media_source'], 'apagada depois do download');
+    }
 }

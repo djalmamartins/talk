@@ -1,5 +1,25 @@
 # Changelog
 
+## [1.10.3] — 2026-12-11 — áudio, foto, figurinha, GIF, arquivo e contato chegam no Talk
+
+Pedido do Djalma em 11/12/2026: "Não recebe nem áudio, nem imagem, nem figurinha, nem GIF, só recebe texto."
+Vem depois da 1.10.2 (PR #21); as duas mexem em arquivos diferentes, salvo o número da versão e este changelog.
+
+### Corrigido
+- **Mídia recebida pelo QR Code não baixava.** O Talk pedia o arquivo à Evolution só pelo id da mensagem, e a
+  Evolution só acha a mensagem pelo id quando guarda as mensagens no banco dela (`DATABASE_SAVE_DATA_NEW_MESSAGE`), o que
+  a nossa instalação não faz. Toda mídia virava "Arquivo indisponível no WhatsApp". Agora o webhook guarda a mensagem
+  que chegou (URL e chave de decifrar, sem a miniatura) na coluna nova `talk_messages.media_source` e o worker manda essa
+  mensagem inteira para a Evolution, que baixa e decifra direto do WhatsApp. A coluna é apagada depois do download.
+- **Figurinha** (webp, também animada) chega como imagem; **GIF** chega como vídeo; **mensagem temporária**, de ver uma
+  vez e documento com legenda são desembrulhadas. Vale para o QR Code e, no caso da figurinha, para a API oficial.
+- **Contato compartilhado (vCard)** aparece na conversa como "👤 Nome: telefone" (QR Code e API oficial).
+- **Áudio no Safari (Mac e iPad):** o player tenta o original (Ogg/Opus) e cai na cópia em M4A (ffmpeg) quando o
+  navegador não toca Ogg. O `/media/{id}` responde faixas de bytes (206), que o Safari exige para tocar áudio e vídeo.
+
+### Limite
+- Mídia recebida antes desta versão continua "indisponível": a mensagem original não foi guardada.
+
 ## [1.10.1] — 2026-12-11 — verde da Connect de volta
 
 ### Alterado

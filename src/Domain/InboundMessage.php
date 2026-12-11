@@ -14,6 +14,8 @@ final class InboundMessage
         public readonly ?string $contactName = null,
         public readonly ?string $mediaRef = null, // id/URL da mídia no provedor (download pelo worker)
         public readonly ?string $mediaMime = null,
+        /** o que o provedor precisa para baixar a mídia depois (Evolution: a mensagem inteira, com a chave de decifrar) */
+        public readonly ?array $mediaSource = null,
     ) {
     }
 }
