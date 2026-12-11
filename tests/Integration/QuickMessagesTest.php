@@ -15,7 +15,7 @@ final class QuickMessagesTest extends DbTestCase
     protected function setUp(): void
     {
         parent::setUp();
-        // a migração 034 já traz a /central; estes testes partem da lista vazia
+        // a migração 035 já traz a /central; estes testes partem da lista vazia
         $this->assertNotNull($this->db->one("SELECT id FROM talk_quick_messages WHERE shortcut = 'central'"));
         $this->db->run("DELETE FROM talk_quick_messages WHERE shortcut = 'central'");
         $this->q = new QuickMessages($this->db);

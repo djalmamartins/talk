@@ -1,10 +1,10 @@
 # Changelog
 
-## [1.10.2] — 2026-12-11 — número dos boletos só envia
+## [1.10.4] — 2026-12-11 — número dos boletos só envia
 Pedidos do Djalma em 08/12 ("qual número envia os boletos") e 11/12/2026 (bloquear o número do financeiro para não
 responder por ele, com um aviso e a conversa seguindo pela central de atendimento, sem custo alto da Meta).
 ### Adicionado
-- **Número que só envia** (uso "Só envios (não atende)" da API oficial, migração 034): quem escreve nele recebe um
+- **Número que só envia** (uso "Só envios (não atende)" da API oficial, migração 035): quem escreve nele recebe um
   aviso, no máximo uma vez a cada 24 h por pessoa, e a conversa entra na fila pelo número da central (o padrão; senão o
   primeiro que atende, QR Code primeiro). A resposta a um envio em massa continua indo ao setor do envio. Ninguém
   responde pelo número que só envia. O texto do aviso é editável em Conexão WhatsApp (`{central}` vira o número da
