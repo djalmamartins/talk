@@ -77,7 +77,7 @@ final class GatewayParsingTest extends TestCase
         $items = $gw->parseWebhook($mk('5531999998888@s.whatsapp.net', false, ['extendedTextMessage' => ['text' => 'oi']]));
         $this->assertSame('oi', $items[0]->body);
         $this->assertSame('5531999998888', $items[0]->fromPhone);
-        // grupo nunca vira InboundMessage (atendimento): vem como GroupMessage, para a tela Grupos (1.11.0)
+        // grupo nunca vira InboundMessage (atendimento): vem como GroupMessage, para a tela Grupos (1.12.0)
         $g = $gw->parseWebhook($mk('123@g.us', false, ['conversation' => 'grupo']));
         $this->assertCount(1, $g);
         $this->assertInstanceOf(\ConnectTalk\Domain\GroupMessage::class, $g[0]);

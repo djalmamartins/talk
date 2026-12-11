@@ -86,7 +86,7 @@ final class Notifications
                 'text' => $plural((int) $m['msgs'], '1 mensagem nova nos seus atendimentos.', '# mensagens novas nos seus atendimentos.')];
         }
 
-        // grupos: alguém marcou a Connect e ninguém respondeu ainda (1.11.0); toda a equipe vê
+        // grupos: alguém marcou a Connect e ninguém respondeu ainda (1.12.0); toda a equipe vê
         $g = $this->db->one('SELECT COUNT(*) n, COUNT(DISTINCT group_id) g, MAX(id) last_id FROM talk_group_messages WHERE mentions_us = 1 AND handled_at IS NULL');
         if ((int) ($g['n'] ?? 0) > 0) {
             $items[] = ['kind' => 'group', 'count' => (int) $g['n'], 'href' => '/grupos?marcacoes=1', 'key' => 'group', 'sig' => (string) $g['last_id'],

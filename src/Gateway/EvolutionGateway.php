@@ -192,7 +192,7 @@ final class EvolutionGateway implements WhatsAppGateway, GroupMessenger
                 $key = $d['key'] ?? [];
                 $jid = (string) ($key['remoteJid'] ?? '');
                 if (str_ends_with($jid, '@g.us')) {
-                    // grupo: vai para a tela Grupos, nunca para a fila (1.11.0); as nossas também, para mostrar o que
+                    // grupo: vai para a tela Grupos, nunca para a fila (1.12.0); as nossas também, para mostrar o que
                     // a Connect respondeu pelo celular
                     if (!empty($key['id'])) {
                         $out[] = self::groupMessage($jid, $key, $d);

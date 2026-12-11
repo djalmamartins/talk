@@ -702,7 +702,7 @@ dialog.tk-modal::backdrop{background:rgba(17,21,18,.38)}
 @media (prefers-reduced-motion:reduce){.tb-unlock{animation:none}}
 .nav{position:relative}
 .shell.is-collapsed .nav b:not(:empty){display:block;position:absolute;top:4px;right:4px;min-width:18px;height:18px;padding:0 5px;font-size:11px;line-height:18px;text-align:center}
-/* Grupos (1.11.0): acompanhar e responder, fora da fila; marcação da Connect em verde #12804A */
+/* Grupos (1.12.0): acompanhar e responder, fora da fila; marcação da Connect em verde #12804A */
 .groups{display:grid;grid-template-columns:340px 1fr;gap:16px;padding:0 20px 20px;min-height:0;flex:1}
 .groups .card{padding:0;display:flex;flex-direction:column;min-height:0;overflow:hidden}
 .gp-filters{display:flex;flex-direction:column;gap:8px;padding:12px;border-bottom:1px solid var(--line)}

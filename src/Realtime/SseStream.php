@@ -39,7 +39,7 @@ final class SseStream
         foreach ($rows as $r) {
             $data = json_decode($r['payload'], true) ?: [];
             $visible = str_starts_with((string) $r['type'], 'group.')
-                ? true // Grupos: toda a equipe acompanha (1.11.0)
+                ? true // Grupos: toda a equipe acompanha (1.12.0)
                 : ($r['conversation_id'] === null
                 ? $u->supervisor
                 : $this->policy->canView($u, $r)

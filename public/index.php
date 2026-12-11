@@ -387,7 +387,7 @@ try {
         }
         $view('inbox', ['isLab' => $isLab, 'csrf' => $_SESSION['csrf'], 'userName' => $_SESSION['user_name'] ?? '']);
     }
-    if ($path === '/grupos') { // grupos do WhatsApp: acompanhar e responder, fora da fila (1.11.0)
+    if ($path === '/grupos') { // grupos do WhatsApp: acompanhar e responder, fora da fila (1.12.0)
         if (!$sessionOk()) {
             header('Location: /login');
             exit;
@@ -855,7 +855,7 @@ try {
             }
             $json($app['quick']->save($me, $body(), (int) $m[1]));
         }
-        // grupos do WhatsApp (1.11.0): toda a equipe com acesso ao Talk acompanha e responde
+        // grupos do WhatsApp (1.12.0): toda a equipe com acesso ao Talk acompanha e responde
         if ($path === '/api/groups' && $method === 'GET') {
             $json(['items' => $app['groups']->list($_GET['q'] ?? null, ($_GET['marcacoes'] ?? '') === '1')]);
         }

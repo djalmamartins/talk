@@ -12,7 +12,7 @@ use ConnectTalk\Service\GroupService;
 use ConnectTalk\Service\Notifications;
 use ConnectTalk\Service\WebhookHandler;
 
-/** Grupos do WhatsApp (1.11.0): nunca abrem atendimento, chamado nem fila; tela Grupos acompanha e responde. */
+/** Grupos do WhatsApp (1.12.0): nunca abrem atendimento, chamado nem fila; tela Grupos acompanha e responde. */
 final class GroupsTest extends DbTestCase
 {
     private GroupService $groups;

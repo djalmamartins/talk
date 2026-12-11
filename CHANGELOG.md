@@ -1,6 +1,6 @@
 # Changelog
 
-## [1.11.0] — 2026-12-11 — Grupos fora da fila, com resposta e enquete
+## [1.12.0] — 2026-12-11 — Grupos fora da fila, com resposta e enquete
 Pedido do Djalma em 11/12/2026: mensagem de grupo "sem abrir chamada, sem entrar na fila"; menu Grupos para acompanhar e
 responder quando marcarem a Connect; enquete só dentro de grupos. Decisão na ADR 0011.
 ### Adicionado

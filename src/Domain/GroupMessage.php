@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace ConnectTalk\Domain;
 
 /**
- * Mensagem de um grupo do WhatsApp (QR Code). Nunca vira atendimento, chamado nem entra na fila (1.11.0):
+ * Mensagem de um grupo do WhatsApp (QR Code). Nunca vira atendimento, chamado nem entra na fila (1.12.0):
  * vai só para a tela Grupos, onde a equipe acompanha e responde.
  */
 final class GroupMessage

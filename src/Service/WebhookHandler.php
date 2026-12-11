@@ -39,7 +39,7 @@ final class WebhookHandler
         $n = 0;
         foreach ($gw->parseWebhook($rawBody) as $item) {
             if ($item instanceof GroupMessage) {
-                // grupo: nunca abre atendimento, chamado nem entra na fila (1.11.0); só a tela Grupos
+                // grupo: nunca abre atendimento, chamado nem entra na fila (1.12.0); só a tela Grupos
                 $this->groups?->receive($channelId, $item);
                 $n++;
             } elseif ($item instanceof InboundMessage) {

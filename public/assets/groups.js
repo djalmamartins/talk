@@ -1,5 +1,5 @@
 import { aviso, confirmar } from './dialog.js';
-// Connect Talk — Grupos (1.11.0). Grupo nunca abre atendimento nem entra na fila: aqui a equipe acompanha,
+// Connect Talk — Grupos (1.12.0). Grupo nunca abre atendimento nem entra na fila: aqui a equipe acompanha,
 // responde no grupo e vê em destaque (verde) quando alguém marca a Connect. Enquete só existe aqui.
 const csrf = document.querySelector('meta[name=csrf]').content;
 const $ = (s, el = document) => el.querySelector(s);

@@ -259,7 +259,7 @@ async function loadNotifications() {
     const nav = $('#badge-nav');
     if (nav) { nav.textContent = msgs > 99 ? '99+' : (msgs || ''); nav.title = msgs ? `${msgs} mensage${msgs > 1 ? 'ns novas' : 'm nova'}` : ''; }
     unreadMsgs = msgs;
-    // bolinha em Grupos: marcações da Connect ainda sem resposta (1.11.0)
+    // bolinha em Grupos: marcações da Connect ainda sem resposta (1.12.0)
     const marks = count('group');
     const gb = $('#badge-groups'); if (gb && !gb.dataset.live) { gb.textContent = marks > 99 ? '99+' : (marks || ''); gb.title = marks ? `${marks} marcaç${marks > 1 ? 'ões' : 'ão'} sem resposta` : ''; }
     const now = { queue: waiting, unread: msgs, group: marks,

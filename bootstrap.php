@@ -132,7 +132,7 @@ $gateways = new GatewayFactory($db, $crypto, $http,
     simulateQr: $env('APP_ENV') === 'lab');
 
 // app do Talk no celular (docs/app-movel.md): token por aparelho e notificações pelo Expo
-$groups = new \ConnectTalk\Service\GroupService($db, $gateways, $events); // grupos do WhatsApp: fora da fila (1.11.0)
+$groups = new \ConnectTalk\Service\GroupService($db, $gateways, $events); // grupos do WhatsApp: fora da fila (1.12.0)
 $appTokens = new \ConnectTalk\Service\AppTokens($db, (int) $env('APP_TOKEN_DAYS', '30'));
 $staffRepo = new StaffRepository($db);
 

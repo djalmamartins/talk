@@ -11,7 +11,7 @@ use ConnectTalk\Support\Db;
 use ConnectTalk\Support\Phone;
 
 /**
- * Grupos do WhatsApp (1.11.0, pedido do Djalma em 11/12/2026): "sem abrir chamado, sem entrar na fila".
+ * Grupos do WhatsApp (1.12.0, pedido do Djalma em 11/12/2026): "sem abrir chamado, sem entrar na fila".
  * Mensagem de grupo nunca passa pelo ConversationService: fica em talk_groups/talk_group_messages, a equipe acompanha
  * na tela Grupos, responde no grupo e vê em destaque quando alguém marca (menciona) o número da Connect ou responde
  * a uma mensagem dela. Só números QR Code (a API oficial não entrega grupos).

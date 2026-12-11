@@ -1,4 +1,4 @@
--- Grupos do WhatsApp (1.11.0): mensagens de grupo nunca abrem atendimento, chamado nem entram na fila.
+-- Grupos do WhatsApp (1.12.0): mensagens de grupo nunca abrem atendimento, chamado nem entram na fila.
 -- Ficam só aqui, para a tela Grupos (acompanhar, responder e ver quando marcam a Connect), e as enquetes criadas nela.
 CREATE TABLE IF NOT EXISTS talk_groups (
   id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
