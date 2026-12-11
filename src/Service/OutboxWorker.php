@@ -82,7 +82,7 @@ final class OutboxWorker
             return 0;
         }
         $rows = $this->db->all(
-            "SELECT m.id, m.conversation_id, m.media_path, m.media_mime, m.media_source, m.type, m.body, c.channel_id, c.sector_id
+            "SELECT m.id, m.conversation_id, m.media_path, m.media_mime, m.media_source, m.type, m.body, COALESCE(m.via_channel_id, c.channel_id) AS channel_id, c.sector_id
                FROM talk_messages m JOIN talk_conversations c ON c.id = m.conversation_id
               WHERE m.direction = 'in' AND m.media_path LIKE 'pending:%' ORDER BY m.id LIMIT " . (int) $limit
         );

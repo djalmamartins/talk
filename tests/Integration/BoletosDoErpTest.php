@@ -9,6 +9,8 @@ use ConnectTalk\Gateway\CloudApiGateway;
 use ConnectTalk\Service\BoletosDoErp;
 use ConnectTalk\Service\BulkLimits;
 use ConnectTalk\Service\CampaignService;
+use ConnectTalk\Service\ChannelService;
+use ConnectTalk\Service\DomainError;
 use ConnectTalk\Tests\Fixtures\FakeHttpClient;
 
 /**
@@ -207,5 +209,38 @@ final class BoletosDoErpTest extends DbTestCase
         $c = $this->db->one('SELECT status, pause_reason FROM talk_campaigns');
         $this->assertSame('paused', $c['status']);
         $this->assertStringContainsString('131048', $c['pause_reason']);
+    }
+
+    public function test_supervisor_escolhe_o_numero_que_envia_os_boletos(): void
+    {
+        $outro = $this->db->insert('talk_channels', [
+            'name' => 'Boletos', 'kind' => 'official', 'purpose' => 'both',
+            'config_encrypted' => $this->crypto->encrypt(['phone_number_id' => '2098', 'business_account_id' => '777', 'access_token' => 'tok', 'app_secret' => 's', 'verify_token' => 'v']),
+        ]);
+        $svc = new ChannelService($this->db, $this->crypto, $this->gateways(), 'https://talk.test/');
+        $sup = new StaffMember(1, true);
+        // sem escolha: o primeiro oficial de envio em massa, como antes
+        $this->assertSame($this->official, (int) BoletosDoErp::channel($this->db)['id']);
+        $this->assertTrue(array_column($svc->list($sup), 'sends_boletos', 'id')[$this->official]);
+
+        $svc->setBoletos($sup, $outro);
+        $this->assertSame($outro, (int) BoletosDoErp::channel($this->db)['id']);
+        $flags = array_column($svc->list($sup), 'sends_boletos', 'id');
+        $this->assertTrue($flags[$outro]);
+        $this->assertFalse($flags[$this->official]);
+
+        // QR Code e quem não é supervisor não podem
+        foreach ([[$sup, $this->channelId], [new StaffMember(5, false, [$this->sectors['Financeiro']]), $this->official]] as [$who, $id]) {
+            try {
+                $svc->setBoletos($who, $id);
+                $this->fail('deveria recusar');
+            } catch (DomainError) {
+            }
+        }
+        $this->assertSame($outro, (int) BoletosDoErp::channel($this->db)['id']);
+
+        // o escolhido desativado: volta para o automático
+        $this->db->run("UPDATE talk_channels SET status = 'disabled' WHERE id = ?", [$outro]);
+        $this->assertSame($this->official, (int) BoletosDoErp::channel($this->db)['id']);
     }
 }

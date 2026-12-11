@@ -786,7 +786,7 @@ try {
         if ($path === '/api/channels') {
             $json($method === 'POST' ? $app['channels']->save($me, $body()) : $app['channels']->list($me));
         }
-        if (preg_match('#^/api/channels/(\d+)(?:/(connect|state|logout|default|toggle|delete|simulate-scan))?$#', $path, $m)) {
+        if (preg_match('#^/api/channels/(\d+)(?:/(connect|state|logout|default|boletos|toggle|delete|simulate-scan))?$#', $path, $m)) {
             $ch = $app['channels'];
             $cid = (int) $m[1];
             $action = $m[2] ?? '';
@@ -806,6 +806,7 @@ try {
                 'state' => $ch->refresh($me, $cid),
                 'logout' => $ch->logout($me, $cid),
                 'default' => $ch->setDefault($me, $cid),
+                'boletos' => $ch->setBoletos($me, $cid),
                 'toggle' => $ch->toggle($me, $cid),
                 'simulate-scan' => $ch->simulateScan($me, $cid),
             });

@@ -58,3 +58,19 @@ do QR Code (atendimento) não faz envio em massa.
 `tests/Integration/BoletosDoErpTest.php`: regras puras, desligado não chama o ERP, importa uma vez com as variáveis,
 quem pediu SAIR fica de fora, sem modelo aprovado não importa, PDF no cabeçalho e link no botão, boleto pago não sai,
 resultado e fim ao ERP, limite de 24 h, qualidade baixa pausa, ritmo da Meta tenta depois e spam pausa.
+
+## Atualização 08/12/2026 (Talk 1.10.4)
+
+O supervisor escolhe o número que envia os boletos em Conexão WhatsApp (⋯ › Enviar os boletos por este número),
+guardado em `talk_settings.boletos_channel`. Só vale número ativo da API oficial com uso de envio em massa; se o
+escolhido deixar de valer, volta a regra anterior (primeiro número oficial de envio em massa). Decisão do mesmo dia:
+o ERP continua só agendando e o Talk continua buscando (sem API nova no Talk para o ERP chamar).
+
+## Atualização 11/12/2026 (Talk 1.10.4): número que só envia
+
+Pedido do Djalma: a Connect trabalha com dois números, o SAC (central de atendimento, QR Code) e o financeiro (API
+oficial, boletos). O financeiro não atende: com uso "Só envios (não atende)", a mensagem que chega nele vai para uma
+conversa no número da central, a pessoa recebe um aviso pelo próprio número dos boletos no máximo uma vez a cada 24 h
+(`ConversationService::SEND_ONLY_HOURS`), e responder por ele é recusado. Desde 01/10/2026 a Meta cobra as mensagens de
+serviço depois das 1.000 grátis por mês por número; o aviso limitado e o atendimento pela central (QR Code, sem cobrança
+da Meta) mantêm o custo baixo. O atendente chama pela central com a mensagem rápida `/central`.

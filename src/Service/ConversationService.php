@@ -173,6 +173,12 @@ class ConversationService
             }
 
             $contact = $this->resolveContact($in);
+            // Número que só envia (boletos): avisa e passa a conversa para o número da central (QR Code)
+            $via = null;
+            if (($central = self::centralFor($this->db, $channelId)) !== null) {
+                $via = $channelId;
+                $channelId = (int) $central['id'];
+            }
             $conv = $this->db->one(
                 "SELECT * FROM talk_conversations WHERE contact_id = ? AND channel_id = ? AND status <> 'closed'
                  ORDER BY id DESC LIMIT 1 FOR UPDATE",
@@ -198,7 +204,11 @@ class ConversationService
                 'media_source' => $in->mediaRef && $in->mediaSource ? json_encode($in->mediaSource, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE) : null,
                 'provider_message_id' => $in->providerMessageId,
                 'ack' => 'received',
+                'via_channel_id' => $via,
             ]);
+            if ($via !== null) {
+                $this->sendOnlyNotice($this->get((int) $conv['id']), $via, $central, $contact);
+            }
             $this->db->run(
                 // a resposta do cliente tira o "aguardando cliente"
                 "UPDATE talk_conversations SET unread = unread + 1, last_message_at = NOW(),
@@ -917,6 +927,9 @@ class ConversationService
             if ($conv['status'] === 'closed' || $conv['status'] === 'bot') {
                 throw new DomainError('Conversa não está em atendimento.');
             }
+            if (self::sendOnly($this->db->one('SELECT kind, purpose FROM talk_channels WHERE id = ?', [$conv['channel_id']]))) {
+                throw new DomainError('Este número só envia boletos e avisos: chame o cliente pelo número da central.');
+            }
             if ($conv['status'] === 'pending') {
                 $this->db->run("UPDATE talk_conversations SET status = 'open', assigned_user_id = ?, accepted_at = COALESCE(accepted_at, NOW()) WHERE id = ?", [$u->userId, $convId]);
                 $conv = $this->get($convId);
@@ -1304,6 +1317,59 @@ class ConversationService
 
     /** Grava a mensagem de saída e coloca na fila de envio. */
     /** @param array{path:string, mime:string, name:string, size:int}|null $file */
+    public const SEND_ONLY_HOURS = 24;
+    public const SEND_ONLY_TEXT = 'Olá! Este número só envia boletos e avisos da Connect e não recebe mensagens. Pode ficar tranquilo que vamos te responder: vamos te chamar pelo número da central de atendimento, {central}.';
+
+    /** Número que só envia: API oficial com uso "Envios em massa" (regra pura). */
+    public static function sendOnly(?array $channel): bool
+    {
+        return $channel !== null && ($channel['kind'] ?? '') === 'official' && ($channel['purpose'] ?? '') === 'bulk';
+    }
+
+    /**
+     * Central para onde vai quem escreve num número que só envia: o padrão, se atende; senão o primeiro número ativo
+     * que atende, QR Code primeiro. null = o número atende normalmente (ou não há central).
+     */
+    public static function centralFor(Db $db, int $channelId): ?array
+    {
+        if (!self::sendOnly($db->one('SELECT kind, purpose FROM talk_channels WHERE id = ?', [$channelId]))) {
+            return null;
+        }
+        return $db->one(
+            "SELECT id, phone FROM talk_channels WHERE status = 'active' AND id <> ? AND purpose IN ('attendance','both')
+              ORDER BY is_default DESC, kind = 'qrcode' DESC, id LIMIT 1",
+            [$channelId]
+        );
+    }
+
+    /** Texto do aviso com o número da central (regra pura). */
+    public static function sendOnlyText(?string $custom, ?string $centralPhone): string
+    {
+        $phone = (string) $centralPhone;
+        $fmt = preg_match('/^55(\d{2})(\d{4,5})(\d{4})$/', $phone, $m) ? "({$m[1]}) {$m[2]}-{$m[3]}" : $phone;
+        $text = trim((string) $custom) !== '' ? trim((string) $custom) : self::SEND_ONLY_TEXT;
+        return trim(str_replace('{central}', $fmt, $text));
+    }
+
+    /**
+     * Aviso pelo próprio número que só envia, no máximo uma vez a cada SEND_ONLY_HOURS por pessoa: desde 01/10/2026 a
+     * Meta cobra a resposta depois das 1.000 grátis do mês por número, então o aviso não se repete a cada mensagem.
+     */
+    private function sendOnlyNotice(array $conv, int $via, array $central, array $contact): void
+    {
+        $recent = $this->db->one(
+            "SELECT m.id FROM talk_messages m JOIN talk_conversations c ON c.id = m.conversation_id
+              WHERE c.contact_id = ? AND m.direction = 'out' AND m.via_channel_id = ? AND m.created_at >= NOW() - INTERVAL " . self::SEND_ONLY_HOURS . ' HOUR LIMIT 1',
+            [$contact['id'], $via]
+        );
+        if ($recent) {
+            return;
+        }
+        $ch = $this->db->one('SELECT auto_reply FROM talk_channels WHERE id = ?', [$via]);
+        $id = $this->queueOutbound(['channel_id' => $via] + $conv, self::sendOnlyText($ch['auto_reply'] ?? null, $central['phone'] ?? null), null, 'text');
+        $this->db->run('UPDATE talk_messages SET via_channel_id = ? WHERE id = ?', [$via, $id]);
+    }
+
     public function queueOutbound(array $conv, string $text, ?int $userId, string $type = 'text', int $typingSeconds = 0, ?array $file = null): int
     {
         $msgId = $this->db->insert('talk_messages', [

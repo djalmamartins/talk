@@ -26,6 +26,20 @@ No WhatsApp Manager, crie o modelo:
 Depois da aprovação, no Talk: **Envio em massa › Modelos › Sincronizar** (o modelo aparece como aprovado, com
 cabeçalho de documento e botão de link).
 
+## 1b. Número que envia
+
+Em **Conexão WhatsApp**, o número com o selo **Envia os boletos** é o que manda os boletos. Para trocar, use ⋯ ›
+**Enviar os boletos por este número** (só aparece em número da API oficial, ativo, com uso "Envios em massa" ou
+"Atendimento e envios"; QR Code não envia em massa). Sem escolha, ou se o escolhido for desativado, vale o primeiro
+número oficial de envio em massa. O modelo `boleto_mensal` precisa estar aprovado na conta da Meta desse número.
+
+## 1c. Número que só envia
+
+Com uso **Só envios (não atende)**, o número dos boletos não atende: quem escreve nele recebe um aviso (uma vez por dia
+por pessoa, texto editável em Conexão WhatsApp) e a conversa entra na fila pelo número da central. O atendente chama a
+pessoa pela central com a mensagem rápida `/central`. Desde 01/10/2026 a Meta cobra cada resposta dentro das 24 h
+depois das 1.000 grátis do mês por número (Brasil: cerca de US$ 0,0068 cada); o aviso uma vez por dia fica dentro disso.
+
 ## 2. Token do ERP
 
 Em Configurações › Integrações do ERP, dê ao token do Talk o escopo **Enviar os boletos do mês (billing.dispatch)**.
