@@ -24,6 +24,16 @@ responder quando marcarem a Connect; enquete só dentro de grupos. Decisão na A
 - Mensagem de grupo deixava de ser descartada em silêncio: agora vai só para a tela Grupos. A API oficial ignora grupo.
 - O que a Connect escreve no grupo pelo celular também aparece na conversa do grupo.
 
+## [1.10.5] — 2026-12-11 — 2ª via só para quem pode receber boleto
+Pedido do Djalma em 11/12/2026: quem não tem cadastro no Connect ERP não deve ver "Enviar 2ª via do boleto"; o botão
+só aparece para quem está cadastrado para receber boleto.
+### Alterado
+- **Botão "Enviar 2ª via do boleto"** na conversa só aparece quando o contato está identificado no ERP **e** o ERP
+  devolve ao menos um boleto que pode sair para ele (proprietário ou responsável financeiro, com o telefone do
+  cadastro). Sem cadastro, sem vínculo de cobrança ou sem boleto em aberto, o botão some. A consulta ao ERP é feita ao
+  abrir a conversa e fica guardada por 2 minutos por conversa. O servidor continua recusando o envio para contato sem
+  cadastro, como antes.
+
 ## [1.10.4] — 2026-12-11 — número dos boletos só envia
 Pedidos do Djalma em 08/12 ("qual número envia os boletos") e 11/12/2026 (bloquear o número do financeiro para não
 responder por ele, com um aviso e a conversa seguindo pela central de atendimento, sem custo alto da Meta).

@@ -87,8 +87,10 @@ async function openConversation(id) {
   if (can_act && c.status === 'pending') actions.push('<button class="primary" data-act="accept">Aceitar</button>');
   if (can_act && c.status !== 'closed' && c.status !== 'bot') actions.push('<button data-act="transfer">Transferir</button>', '<button data-act="close">Encerrar</button>');
   if (can_act && c.status !== 'bot' && !c.helpdesk_ticket_id) actions.push('<button data-act="ticket" title="Abrir o chamado no SAC do Connect ERP">Abrir chamado</button>');
-  // 2ª via sempre à vista na conversa em atendimento; sem cadastro no ERP, a janela explica o que falta
-  if (can_act && (c.status === 'open' || c.status === 'pending')) actions.push('<button data-act="charges" title="Buscar no Connect ERP a 2ª via do boleto e enviar ao cliente">Enviar 2ª via do boleto</button>');
+  // 2ª via só para quem tem cadastro no ERP e boleto que pode receber (proprietário ou responsável financeiro com o
+  // telefone do cadastro): o botão entra depois que o ERP confirma; sem cadastro ou sem boleto em aberto, não aparece
+  const chargesCheck = can_act && (c.status === 'open' || c.status === 'pending') && !!contact.erp_person_id;
+  if (chargesCheck) actions.push('<span id="charges-slot" hidden></span>');
   if (can_act && c.status !== 'closed') actions.push('<button data-act="note">Nota interna</button>');
   if (can_act && c.status !== 'bot') actions.push('<button data-act="schedule" title="Marcar uma mensagem para outro dia e hora">Agendar</button>');
   $('#chat').innerHTML = `
@@ -110,6 +112,7 @@ async function openConversation(id) {
   }
   if (state.attach && $('#reply')) { const f = state.attach; pickAttach(f, draft ? !draft.focus : true); }
   renderContact(contact, c);
+  if (chargesCheck) showChargesButton(c.id, contact.erp_person_id);
   state.ctx = { nome: contact.name || '', protocolo: proto(c.helpdesk_protocol || c.protocol), setor: sectorName(c.sector_id), atendente: (state.me.name || '').split(' (')[0] };
   state.readLater = (c.unread > 0 || Number(c.transfer_pending)) && can_act && document.hidden ? id : null;
   if ((c.unread > 0 || Number(c.transfer_pending)) && can_act && !document.hidden) api(`/api/conversations/${id}/read`, { method: 'POST' }).catch(() => {});
@@ -378,6 +381,22 @@ $('#chat').addEventListener('change', async (e) => {
   } catch (err) { toast(err.message); }
   await openConversation(state.current); loadList();
 });
+// botão "Enviar 2ª via do boleto": pergunta ao ERP se há boleto que pode sair para este contato. A resposta fica
+// guardada por 2 minutos por conversa, para a atualização em tempo real não consultar o ERP a cada mensagem.
+const chargesCache = new Map();
+async function showChargesButton(convId, personId) {
+  const key = `${convId}:${personId}`;
+  let hit = chargesCache.get(key);
+  if (!hit || Date.now() - hit.at > 120000) {
+    let ok = false;
+    try { const r = await api(`/api/conversations/${convId}/charges`); ok = !!r.available && r.charges.length > 0; } catch {}
+    hit = { ok, at: Date.now() };
+    chargesCache.set(key, hit);
+  }
+  const slot = $('#charges-slot');
+  if (!hit.ok || state.current != convId || !slot) return;
+  slot.outerHTML = '<button data-act="charges" title="Buscar no Connect ERP a 2ª via do boleto e enviar ao cliente">Enviar 2ª via do boleto</button>';
+}
 // 2ª via do boleto: o ERP diz quais boletos podem sair; o atendente escolhe um e ele vai para o cliente
 async function openCharges() {
   const list = $('#charges-list');
