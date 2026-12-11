@@ -63,4 +63,34 @@ final class ErpRegistry
         $meta = $r['data']['meta'] ?? [];
         return isset($meta['total'], $meta['per_page']) && $page * (int) $meta['per_page'] < (int) $meta['total'];
     }
+
+    /**
+     * Enquetes dos grupos guardadas como prova da assembleia (ADR 0825 do ERP, escopo polls.write).
+     * @return list<array{id:int, title:string, status:string, first_call_at:string, items:list<array{id:int, position:int, title:string}>}>
+     */
+    public function assemblies(int $condominiumId): array
+    {
+        $r = $this->api->call('GET', '/talk/condominiums/' . $condominiumId . '/assemblies');
+        return $r['status'] === 404 ? [] : array_values((array) ($r['data']['data'] ?? []));
+    }
+
+    /** @return int id da enquete no ERP */
+    public function registerPoll(array $poll): int
+    {
+        $r = $this->api->call('POST', '/talk/polls', $poll);
+        if ($r['status'] === 404) {
+            throw new ErpError(404, (string) ($r['data']['error']['message'] ?? 'Assembleia não encontrada.'), 'ERP: assembleia ou condomínio não encontrado');
+        }
+        return (int) ($r['data']['data']['id'] ?? 0);
+    }
+
+    /** @param list<array> $votes @return array{received:int, duplicates:int} */
+    public function pollVotes(int $talkPollId, array $votes): array
+    {
+        $r = $this->api->call('POST', '/talk/polls/' . $talkPollId . '/votes', ['votes' => $votes]);
+        if ($r['status'] === 404) {
+            throw new ErpError(404, 'Enquete não registrada no ERP.', 'ERP: enquete não registrada');
+        }
+        return ['received' => (int) ($r['data']['data']['received'] ?? 0), 'duplicates' => (int) ($r['data']['data']['duplicates'] ?? 0)];
+    }
 }

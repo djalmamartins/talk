@@ -14,7 +14,7 @@ set -euo pipefail
 
 project=$(cd "$(dirname "$0")/../.." && pwd)
 envf="$project/.env"
-image=evoapicloud/evolution-api:v2.3.6
+image=evoapicloud/evolution-api:v2.3.7
 host=talk.connect.lab
 
 die() { echo "ERRO: $*" >&2; exit 1; }
@@ -102,7 +102,7 @@ if ! exists talk-whatsapp; then
     -e SERVER_URL=http://talk-whatsapp:8080 -e AUTHENTICATION_API_KEY="$key" \
     -e DATABASE_PROVIDER=postgresql \
     -e DATABASE_CONNECTION_URI="postgresql://evolution:$key@talk-whatsapp-db:5432/evolution?schema=public" \
-    -e DATABASE_SAVE_DATA_NEW_MESSAGE=false -e DATABASE_SAVE_MESSAGE_UPDATE=false \
+    -e DATABASE_SAVE_DATA_NEW_MESSAGE=true -e DATABASE_SAVE_MESSAGE_UPDATE=false \
     -e DATABASE_SAVE_DATA_CONTACTS=false -e DATABASE_SAVE_DATA_CHATS=false \
     -e CACHE_REDIS_ENABLED=false -e CACHE_LOCAL_ENABLED=true -e DEL_INSTANCE=false \
     -e CONFIG_SESSION_PHONE_CLIENT="Connect Talk" -e CONFIG_SESSION_PHONE_NAME=Chrome \

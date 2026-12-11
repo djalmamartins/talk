@@ -132,6 +132,7 @@ $gateways = new GatewayFactory($db, $crypto, $http,
     simulateQr: $env('APP_ENV') === 'lab');
 
 // app do Talk no celular (docs/app-movel.md): token por aparelho e notificações pelo Expo
+$groups = new \ConnectTalk\Service\GroupService($db, $gateways, $events, isset($erp) ? new \ConnectTalk\Erp\ErpRegistry($erp) : null); // grupos do WhatsApp: fora da fila (1.12.0)
 $appTokens = new \ConnectTalk\Service\AppTokens($db, (int) $env('APP_TOKEN_DAYS', '30'));
 $staffRepo = new StaffRepository($db);
 
@@ -148,7 +149,8 @@ return [
     'push_on' => $env('PUSH', 'on') !== 'off',
     'conversations' => $conversations,
     'inbox' => new InboxQuery($db, $policy),
-    'webhook' => new WebhookHandler($gateways, $conversations),
+    'groups' => $groups,
+    'webhook' => new WebhookHandler($gateways, $conversations, $groups),
     'worker' => new OutboxWorker($db, $gateways, $events, $media),
     'sac_sync' => new \ConnectTalk\Service\SacSync($db, $sacConversation ?? null, $conversations),
     'media' => $media,

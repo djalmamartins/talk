@@ -77,7 +77,11 @@ final class GatewayParsingTest extends TestCase
         $items = $gw->parseWebhook($mk('5531999998888@s.whatsapp.net', false, ['extendedTextMessage' => ['text' => 'oi']]));
         $this->assertSame('oi', $items[0]->body);
         $this->assertSame('5531999998888', $items[0]->fromPhone);
-        $this->assertSame([], $gw->parseWebhook($mk('123@g.us', false, ['conversation' => 'grupo'])));
+        // grupo nunca vira InboundMessage (atendimento): vem como GroupMessage, para a tela Grupos (1.12.0)
+        $g = $gw->parseWebhook($mk('123@g.us', false, ['conversation' => 'grupo']));
+        $this->assertCount(1, $g);
+        $this->assertInstanceOf(\ConnectTalk\Domain\GroupMessage::class, $g[0]);
+        $this->assertNotInstanceOf(InboundMessage::class, $g[0]);
         $this->assertSame([], $gw->parseWebhook($mk('5531999998888@s.whatsapp.net', true, ['conversation' => 'eu'])));
 
         $img = $gw->parseWebhook($mk('5531999998888@s.whatsapp.net', false, ['imageMessage' => ['caption' => 'foto do vazamento', 'mimetype' => 'image/jpeg']]));
@@ -86,6 +90,60 @@ final class GatewayParsingTest extends TestCase
 
         $ack = $gw->parseWebhook(json_encode(['event' => 'MESSAGES_UPDATE', 'data' => ['keyId' => 'K1', 'status' => 'DELIVERY_ACK']]));
         $this->assertEquals(new StatusUpdate('K1', 'delivered'), $ack[0]);
+    }
+
+    public function test_evolution_le_grupo_com_marcacao_resposta_e_enquete(): void
+    {
+        $gw = new EvolutionGateway(['base_url' => 'http://evo', 'instance' => 'i', 'api_key' => 'k', 'webhook_secret' => 's'], new FakeHttpClient());
+        $items = $gw->parseWebhook(json_encode(['event' => 'messages.upsert', 'data' => [
+            'key' => ['remoteJid' => '120363@g.us', 'fromMe' => false, 'id' => 'G1', 'participant' => '99887766@lid', 'participantAlt' => '5531988887777@s.whatsapp.net'],
+            'pushName' => 'Ana', 'message' => ['extendedTextMessage' => ['text' => '@5531900001111 o portão quebrou', 'contextInfo' => [
+                'mentionedJid' => ['5531900001111@s.whatsapp.net'], 'stanzaId' => 'OUT9', 'participant' => '5531900001111@s.whatsapp.net']]],
+        ]]));
+        $m = $items[0];
+        $this->assertSame('120363@g.us', $m->groupJid);
+        $this->assertSame('5531988887777@s.whatsapp.net', $m->senderJid);
+        $this->assertSame('Ana', $m->senderName);
+        $this->assertSame(['5531900001111@s.whatsapp.net'], $m->mentioned);
+        $this->assertSame('OUT9', $m->quotedId);
+        $this->assertFalse($m->fromMe);
+
+        $poll = $gw->parseWebhook(json_encode(['event' => 'messages.upsert', 'data' => ['key' => ['remoteJid' => '120363@g.us', 'fromMe' => true, 'id' => 'P1'],
+            'message' => ['pollCreationMessageV3' => ['name' => 'Melhor dia?', 'options' => [['optionName' => 'Sábado'], ['optionName' => 'Domingo']]]]]]))[0];
+        $this->assertSame('poll', $poll->type);
+        $this->assertTrue($poll->fromMe);
+        $this->assertSame("📊 Melhor dia?\n◯ Sábado\n◯ Domingo", $poll->body);
+        // voto (Evolution 2.3.7+ decifra e manda o nome da opção); voto ainda cifrado vem sem opção
+        $vote = fn (array $sel) => $gw->parseWebhook(json_encode(['event' => 'messages.upsert', 'data' => [
+            'key' => ['remoteJid' => '120363@g.us', 'fromMe' => false, 'id' => 'V1', 'participant' => '5531988887777@s.whatsapp.net'], 'pushName' => 'Ana',
+            'message' => ['pollUpdateMessage' => ['pollCreationMessageKey' => ['id' => 'P1'], 'vote' => ['selectedOptions' => $sel]]]]]))[0];
+        $v = $vote(['Sábado']);
+        $this->assertInstanceOf(\ConnectTalk\Domain\GroupPollVote::class, $v);
+        $this->assertSame(['P1', 'V1', '5531988887777@s.whatsapp.net', 'Ana', ['Sábado']], [$v->pollProviderId, $v->providerMessageId, $v->voterJid, $v->voterName, $v->options]);
+        $this->assertSame([], $vote([['type' => 'Buffer', 'data' => [1, 2]]])->options);
+    }
+
+    public function test_evolution_responde_no_grupo_citando_e_cria_enquete(): void
+    {
+        $http = new FakeHttpClient();
+        $gw = new EvolutionGateway(['base_url' => 'http://evo', 'instance' => 'i', 'api_key' => 'k', 'webhook_secret' => 's'], $http);
+        $gw->sendGroupText('120363@g.us', 'Já vamos ver', ['id' => 'G1', 'participant' => '5531988887777@s.whatsapp.net', 'text' => 'o portão quebrou']);
+        $this->assertSame('http://evo/message/sendText/i', $http->calls[0]['url']);
+        $this->assertSame('120363@g.us', $http->calls[0]['body']['number']);
+        $this->assertSame('G1', $http->calls[0]['body']['quoted']['key']['id']);
+        $gw->sendGroupPoll('120363@g.us', 'Melhor dia?', ['Sábado', 'Domingo'], false);
+        $this->assertSame('http://evo/message/sendPoll/i', $http->calls[1]['url']);
+        $this->assertSame(['number' => '120363@g.us', 'name' => 'Melhor dia?', 'selectableCount' => 1, 'values' => ['Sábado', 'Domingo']], $http->calls[1]['body']);
+        $http->responses[] = ['status' => 200, 'body' => json_encode(['subject' => 'Cond. Lafayette'])];
+        $this->assertSame('Cond. Lafayette', $gw->groupSubject('120363@g.us'));
+    }
+
+    public function test_cloud_api_ignora_mensagem_de_grupo(): void
+    {
+        $payload = json_encode(['entry' => [['changes' => [['value' => [
+            'messages' => [['from' => '5531999998888', 'id' => 'wamid.G', 'type' => 'text', 'group_id' => 'G123', 'text' => ['body' => 'no grupo']]],
+        ]]]]]]);
+        $this->assertSame([], $this->cloud()->parseWebhook($payload));
     }
 
     public function test_evolution_reconhece_figurinha_gif_contato_e_mensagem_temporaria(): void

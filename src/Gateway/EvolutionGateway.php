@@ -3,6 +3,8 @@ declare(strict_types=1);
 
 namespace ConnectTalk\Gateway;
 
+use ConnectTalk\Domain\GroupMessage;
+use ConnectTalk\Domain\GroupPollVote;
 use ConnectTalk\Domain\InboundMessage;
 use ConnectTalk\Domain\SendResult;
 use ConnectTalk\Domain\StatusUpdate;
@@ -12,7 +14,7 @@ use ConnectTalk\Http\HttpClient;
  * Canal por QR Code via Evolution API (v2), que roda em um container ao lado.
  * config: base_url, instance, api_key, webhook_secret
  */
-final class EvolutionGateway implements WhatsAppGateway
+final class EvolutionGateway implements WhatsAppGateway, GroupMessenger
 {
     /** @param ?\Closure $sleep pausa entre as tentativas de pegar o QR (nos testes, nenhuma) */
     public function __construct(private array $config, private HttpClient $http, private int $qrWaitSeconds = 10, private ?\Closure $sleep = null)
@@ -190,8 +192,16 @@ final class EvolutionGateway implements WhatsAppGateway
             if ($event === 'messages.upsert') {
                 $key = $d['key'] ?? [];
                 $jid = (string) ($key['remoteJid'] ?? '');
-                if (($key['fromMe'] ?? false) || str_ends_with($jid, '@g.us') || $jid === 'status@broadcast') {
-                    continue; // ignora enviadas por nós, grupos e status
+                if (str_ends_with($jid, '@g.us')) {
+                    // grupo: vai para a tela Grupos, nunca para a fila (1.12.0); as nossas também, para mostrar o que
+                    // a Connect respondeu pelo celular
+                    if (!empty($key['id'])) {
+                        $out[] = self::groupMessage($jid, $key, $d);
+                    }
+                    continue;
+                }
+                if (($key['fromMe'] ?? false) || $jid === 'status@broadcast') {
+                    continue; // ignora enviadas por nós e status
                 }
                 // WhatsApp novo: o remetente pode vir como "LID" (um código interno, não o telefone).
                 // O telefone de verdade vem ao lado, em remoteJidAlt (Evolution 2.3) ou senderPn (versões anteriores).
@@ -241,6 +251,115 @@ final class EvolutionGateway implements WhatsAppGateway
             }
         }
         return $out;
+    }
+
+    /** Mensagem de grupo: quem escreveu, o texto, quem foi marcado e a qual mensagem respondeu. */
+    private static function groupMessage(string $groupJid, array $key, array $d): GroupMessage|GroupPollVote
+    {
+        // remetente: participant (pode ser LID) e, ao lado, o telefone de verdade quando a Evolution manda
+        $sender = (string) ($key['participant'] ?? $d['participant'] ?? '');
+        foreach (['participantAlt', 'participantPn', 'senderPn'] as $alt) {
+            if (!empty($key[$alt]) && str_contains((string) $key[$alt], '@s.whatsapp.net')) {
+                $sender = (string) $key[$alt];
+                break;
+            }
+        }
+        $raw = is_array($d['message'] ?? null) ? $d['message'] : [];
+        $msg = self::unwrap($raw);
+        if (is_array($msg['pollUpdateMessage'] ?? null)) {
+            // voto na enquete: a Evolution 2.3.7+ já manda as opções pelo nome (sem decifrar, vem vazio ou em bytes)
+            $upd = $msg['pollUpdateMessage'];
+            $names = array_values(array_filter((array) ($upd['vote']['selectedOptions'] ?? []), static fn ($o) => is_string($o) && $o !== ''));
+            return new GroupPollVote(
+                groupJid: $groupJid,
+                providerMessageId: (string) $key['id'],
+                pollProviderId: (string) ($upd['pollCreationMessageKey']['id'] ?? ''),
+                voterJid: $sender !== '' ? $sender : (string) ($key['participant'] ?? ''),
+                voterName: isset($d['pushName']) && $d['pushName'] !== '' ? (string) $d['pushName'] : null,
+                options: $names,
+                fromMe: (bool) ($key['fromMe'] ?? false),
+            );
+        }
+        $poll = $msg['pollCreationMessageV3'] ?? $msg['pollCreationMessageV2'] ?? $msg['pollCreationMessage'] ?? null;
+        [$type, $body] = match (true) {
+            isset($msg['conversation']) => ['text', $msg['conversation']],
+            isset($msg['extendedTextMessage']) => ['text', $msg['extendedTextMessage']['text'] ?? null],
+            isset($msg['imageMessage']) => ['image', $msg['imageMessage']['caption'] ?? null],
+            isset($msg['stickerMessage']) => ['image', null],
+            isset($msg['audioMessage']) => ['audio', null],
+            isset($msg['videoMessage']) || isset($msg['ptvMessage']) => ['video', $msg['videoMessage']['caption'] ?? null],
+            isset($msg['documentMessage']) => ['document', $msg['documentMessage']['fileName'] ?? null],
+            isset($msg['contactMessage']) => ['contact', self::contactText([$msg['contactMessage']])],
+            isset($msg['contactsArrayMessage']) => ['contact', self::contactText($msg['contactsArrayMessage']['contacts'] ?? [])],
+            isset($msg['locationMessage']) => ['location', ($msg['locationMessage']['degreesLatitude'] ?? '') . ',' . ($msg['locationMessage']['degreesLongitude'] ?? '')],
+            is_array($poll) => ['poll', self::pollText($poll)],
+            default => ['other', null],
+        };
+        // contextInfo: dentro do tipo da mensagem (extendedTextMessage, imageMessage...) ou ao lado, na Evolution v2
+        $ctx = is_array($d['contextInfo'] ?? null) ? $d['contextInfo'] : [];
+        foreach ($msg as $part) {
+            if (is_array($part) && is_array($part['contextInfo'] ?? null)) {
+                $ctx = $part['contextInfo'] + $ctx;
+                break;
+            }
+        }
+        $mentioned = array_values(array_filter(array_map('strval', (array) ($ctx['mentionedJid'] ?? []))));
+        return new GroupMessage(
+            groupJid: $groupJid,
+            providerMessageId: (string) $key['id'],
+            fromMe: (bool) ($key['fromMe'] ?? false),
+            senderJid: $sender !== '' ? $sender : null,
+            senderName: isset($d['pushName']) && $d['pushName'] !== '' ? (string) $d['pushName'] : null,
+            type: $type,
+            body: $body !== null ? (string) $body : null,
+            mentioned: $mentioned,
+            quotedId: !empty($ctx['stanzaId']) ? (string) $ctx['stanzaId'] : null,
+            quotedParticipant: !empty($ctx['participant']) ? (string) $ctx['participant'] : null,
+        );
+    }
+
+    /** Enquete vira texto: a pergunta e as opções, uma por linha. */
+    private static function pollText(array $poll): string
+    {
+        $opts = array_map(static fn ($o) => '◯ ' . (is_array($o) ? ($o['optionName'] ?? '') : (string) $o), (array) ($poll['options'] ?? []));
+        return trim('📊 ' . ($poll['name'] ?? 'Enquete') . "\n" . implode("\n", $opts));
+    }
+
+    public function sendGroupText(string $groupJid, string $text, ?array $quoted = null): SendResult
+    {
+        $payload = ['number' => $groupJid, 'text' => $text];
+        if ($quoted !== null && ($quoted['id'] ?? '') !== '') {
+            $payload['quoted'] = ['key' => array_filter(['id' => $quoted['id'], 'remoteJid' => $groupJid, 'fromMe' => false,
+                'participant' => $quoted['participant'] ?? null]), 'message' => ['conversation' => (string) ($quoted['text'] ?? '')]];
+        }
+        return $this->sent($this->http->postJson($this->url('sendText'), $payload, ['apikey' => (string) $this->config['api_key']]));
+    }
+
+    public function sendGroupPoll(string $groupJid, string $question, array $options, bool $multiple): SendResult
+    {
+        return $this->sent($this->http->postJson($this->url('sendPoll'), [
+            'number' => $groupJid, 'name' => $question, 'selectableCount' => $multiple ? count($options) : 1, 'values' => array_values($options),
+        ], ['apikey' => (string) $this->config['api_key']]));
+    }
+
+    public function groupSubject(string $groupJid): ?string
+    {
+        $url = rtrim((string) $this->config['base_url'], '/') . '/group/findGroupInfos/' . rawurlencode((string) $this->config['instance'])
+            . '?groupJid=' . rawurlencode($groupJid);
+        $r = $this->http->request('GET', $url, null, ['apikey' => (string) $this->config['api_key']]);
+        $data = json_decode($r['body'], true) ?: [];
+        $name = trim((string) ($data['subject'] ?? $data[0]['subject'] ?? ''));
+        return $r['status'] < 300 && $name !== '' ? $name : null;
+    }
+
+    private function sent(array $r): SendResult
+    {
+        $data = json_decode($r['body'], true) ?: [];
+        $id = $data['key']['id'] ?? null;
+        if ($r['status'] >= 300 || !$id) {
+            throw new GatewayException('Evolution: ' . ($data['response']['message'][0] ?? $data['message'] ?? "HTTP {$r['status']}"));
+        }
+        return new SendResult((string) $id);
     }
 
     /** Mensagem temporária, de ver uma vez ou documento com legenda chegam embrulhados: tira o embrulho. */

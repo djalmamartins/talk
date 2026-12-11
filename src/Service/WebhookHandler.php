@@ -3,6 +3,8 @@ declare(strict_types=1);
 
 namespace ConnectTalk\Service;
 
+use ConnectTalk\Domain\GroupMessage;
+use ConnectTalk\Domain\GroupPollVote;
 use ConnectTalk\Domain\InboundMessage;
 use ConnectTalk\Domain\StatusUpdate;
 use ConnectTalk\Gateway\GatewayFactory;
@@ -13,7 +15,7 @@ use ConnectTalk\Gateway\GatewayFactory;
  */
 final class WebhookHandler
 {
-    public function __construct(private GatewayFactory $gateways, private ConversationService $conversations)
+    public function __construct(private GatewayFactory $gateways, private ConversationService $conversations, private ?GroupService $groups = null)
     {
     }
 
@@ -37,7 +39,14 @@ final class WebhookHandler
         }
         $n = 0;
         foreach ($gw->parseWebhook($rawBody) as $item) {
-            if ($item instanceof InboundMessage) {
+            if ($item instanceof GroupMessage) {
+                // grupo: nunca abre atendimento, chamado nem entra na fila (1.12.0); só a tela Grupos
+                $this->groups?->receive($channelId, $item);
+                $n++;
+            } elseif ($item instanceof GroupPollVote) {
+                $this->groups?->receiveVote($channelId, $item);
+                $n++;
+            } elseif ($item instanceof InboundMessage) {
                 $this->conversations->handleInbound($channelId, $item);
                 $n++;
             } elseif ($item instanceof StatusUpdate) {

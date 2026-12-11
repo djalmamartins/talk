@@ -1,5 +1,44 @@
 # Changelog
 
+## [1.12.0] — 2026-12-11 — Grupos fora da fila, com resposta e enquete
+Pedido do Djalma em 11/12/2026: mensagem de grupo "sem abrir chamada, sem entrar na fila"; menu Grupos para acompanhar e
+responder quando marcarem a Connect; enquete só dentro de grupos. Decisão na ADR 0011.
+### Adicionado
+- **Menu Grupos** (`/grupos`, toda a equipe): grupos do WhatsApp (QR Code) com as mensagens novas, a conversa de cada
+  grupo, responder no grupo (citando a mensagem, se quiser) e **Já vi** para dar a marcação por vista. Nada disso abre
+  atendimento, chamado, protocolo ou entra na fila (migração 036: `talk_groups`, `talk_group_messages`, `talk_group_polls`).
+- **Marcação da Connect em destaque verde**: quando alguém marca o número (ou responde a uma mensagem da Connect), a
+  mensagem fica com o selo "Marcou a Connect", o grupo ganha "@ n" na lista, o menu ganha a bolinha e o sino avisa, até
+  alguém responder pelo Talk ou pelo celular.
+- **Enquete no grupo** (botão 📊 Enquete): pergunta, 2 a 12 opções, uma ou várias escolhas; sai pela Evolution
+  (`sendPoll`). A conversa do grupo mostra o placar (último voto de cada pessoa).
+- **Enquete ligada à votação do ERP** (pedido de 11/12; escolha do Djalma: "Registro de prova no ERP"): o grupo ganha o
+  condomínio do ERP (botão do condomínio no topo do grupo) e, ao criar a enquete, **Ligar à votação no ERP** escolhe a
+  assembleia não encerrada e, se quiser, o item da pauta. O worker manda a enquete e cada voto (quem, telefone, opções,
+  hora) ao ERP, que guarda como prova na assembleia, sem entrar na apuração oficial. ERP fora do ar: tenta de novo a cada
+  30 s; depois de 5 falhas a enquete mostra "falhou" com o motivo. Migração 037 (`talk_group_poll_votes` e os campos do
+  ERP). Precisa do ERP 1.12.0 e do escopo **polls.write** no token do Talk (ERP › Configurações › Integrações).
+- **Evolution 2.3.7** no Pi e no lab, com `DATABASE_SAVE_DATA_NEW_MESSAGE=true`: é a versão que decifra o voto da
+  enquete (guarda a enquete criada para isso). Enquete enviada antes da troca não tem os votos lidos.
+### Mudado
+- Mensagem de grupo deixava de ser descartada em silêncio: agora vai só para a tela Grupos. A API oficial ignora grupo.
+- O que a Connect escreve no grupo pelo celular também aparece na conversa do grupo.
+
+## [1.11.0] — 2026-12-11 — gravar e enviar áudio de voz
+Pedido do Djalma em 11/12/2026: "agora eu preciso enviar audio". Vem depois da 1.10.4.
+### Adicionado
+- **Microfone no campo de resposta** da conversa (ao lado do clipe e dos emojis): toque para gravar; a barra mostra o
+  tempo, **Parar** (para ouvir antes) e **Descartar**. **Enviar** (ou Enter) manda o áudio; Esc descarta. Funciona no
+  computador, no tablet e no navegador do celular (Chrome, Edge, Firefox e Safari). Para em 10 minutos.
+- O cliente recebe como **áudio de voz** do WhatsApp (a mensagem com microfone, não um arquivo): o Talk converte a
+  gravação do navegador (WebM no Chrome, MP4 no Safari) para Ogg/Opus com o ffmpeg que já vem na imagem do Pi, e a
+  Evolution envia como PTT. Pela API oficial vai o mesmo Ogg/Opus. Sem ffmpeg, vai o original e a Evolution converte.
+- Avisos em janela do Talk quando o navegador não libera o microfone (permissão negada, sem microfone ou endereço sem
+  https).
+### Limite
+- O navegador só libera o microfone com o Talk em **https** (produção já é https). O app do celular (Expo) ainda não
+  grava áudio; isso fica para uma versão do app.
+
 ## [1.10.5] — 2026-12-11 — 2ª via só para quem pode receber boleto
 Pedido do Djalma em 11/12/2026: quem não tem cadastro no Connect ERP não deve ver "Enviar 2ª via do boleto"; o botão
 só aparece para quem está cadastrado para receber boleto.

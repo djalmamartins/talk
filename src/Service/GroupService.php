@@ -1,0 +1,528 @@
+<?php
+declare(strict_types=1);
+
+namespace ConnectTalk\Service;
+
+use ConnectTalk\Domain\GroupMessage;
+use ConnectTalk\Domain\GroupPollVote;
+use ConnectTalk\Erp\ErpRegistry;
+use ConnectTalk\Domain\StaffMember;
+use ConnectTalk\Gateway\GatewayFactory;
+use ConnectTalk\Realtime\EventBus;
+use ConnectTalk\Support\Db;
+use ConnectTalk\Support\Phone;
+
+/**
+ * Grupos do WhatsApp (1.12.0, pedido do Djalma em 11/12/2026): "sem abrir chamado, sem entrar na fila".
+ * Mensagem de grupo nunca passa pelo ConversationService: fica em talk_groups/talk_group_messages, a equipe acompanha
+ * na tela Grupos, responde no grupo e vê em destaque quando alguém marca (menciona) o número da Connect ou responde
+ * a uma mensagem dela. Só números QR Code (a API oficial não entrega grupos).
+ */
+final class GroupService
+{
+    public const POLL_MIN = 2;
+    public const POLL_MAX = 12;
+
+    public const ERP_TRIES = 5;
+
+    public function __construct(private Db $db, private GatewayFactory $gateways, private EventBus $events, private ?ErpRegistry $erp = null)
+    {
+    }
+
+    /** Guarda a mensagem que chegou do grupo (ou que a Connect mandou pelo celular). */
+    public function receive(int $channelId, GroupMessage $m): void
+    {
+        $group = $this->groupFor($channelId, $m->groupJid);
+        if ($this->db->one('SELECT id FROM talk_group_messages WHERE group_id = ? AND provider_message_id = ?', [$group, $m->providerMessageId])) {
+            return; // o WhatsApp reenviou
+        }
+        if ($m->fromMe) {
+            // eco do que o Talk acabou de mandar: só liga o id, não duplica
+            if ($m->senderJid !== null && str_ends_with($m->senderJid, '@lid')) {
+                $this->learnSelf($channelId, $m->senderJid);
+            }
+            $echo = $this->db->one(
+                "SELECT id FROM talk_group_messages WHERE group_id = ? AND direction = 'out' AND provider_message_id IS NULL
+                   AND status IN ('sending','sent') AND created_at >= NOW() - INTERVAL 2 MINUTE AND COALESCE(body,'') = ? ORDER BY id DESC LIMIT 1",
+                [$group, (string) $m->body]
+            );
+            if ($echo) {
+                $this->db->run('UPDATE talk_group_messages SET provider_message_id = ? WHERE id = ?', [$m->providerMessageId, $echo['id']]);
+                return;
+            }
+        }
+        $mentions = !$m->fromMe && $this->mentionsUs($channelId, $group, $m);
+        $id = $this->db->insert('talk_group_messages', [
+            'group_id' => $group,
+            'direction' => $m->fromMe ? 'out' : 'in',
+            'provider_message_id' => $m->providerMessageId,
+            'sender_jid' => $m->senderJid !== null ? mb_substr($m->senderJid, 0, 80) : null,
+            'sender_name' => $m->fromMe ? 'Connect (celular)' : ($m->senderName !== null ? mb_substr($m->senderName, 0, 120) : null),
+            'type' => $m->type,
+            'body' => $m->body,
+            'mentions_us' => $mentions ? 1 : 0,
+            'reply_to_id' => $m->quotedId !== null ? ($this->db->one('SELECT id FROM talk_group_messages WHERE group_id = ? AND provider_message_id = ?', [$group, $m->quotedId])['id'] ?? null) : null,
+            'status' => $m->fromMe ? 'sent' : 'received',
+        ]);
+        if ($m->fromMe) {
+            $this->db->run('UPDATE talk_group_messages SET handled_at = NOW() WHERE group_id = ? AND mentions_us = 1 AND handled_at IS NULL', [$group]);
+        }
+        $this->db->run(
+            'UPDATE talk_groups SET last_message_at = NOW(), last_preview = ?, unread = unread + ? WHERE id = ?',
+            [mb_substr(self::preview($m->type, $m->body), 0, 160), $m->fromMe ? 0 : 1, $group]
+        );
+        $this->events->publish('group.message', null, null, null, ['group_id' => $group, 'message_id' => $id, 'mention' => $mentions]);
+    }
+
+    /** Lista dos grupos, com quantas mensagens novas e quantas marcações sem resposta. */
+    public function list(?string $q = null, bool $onlyMentions = false): array
+    {
+        $this->fillNames();
+        $where = '1=1';
+        $params = [];
+        if ($q !== null && trim($q) !== '') {
+            $where .= ' AND (g.name LIKE ? OR g.jid LIKE ?)';
+            $like = '%' . trim($q) . '%';
+            $params = [$like, $like];
+        }
+        $rows = $this->db->all(
+            "SELECT g.id, g.name, g.jid, g.last_message_at, g.last_preview, g.unread, ch.name AS channel_name,
+                    (SELECT COUNT(*) FROM talk_group_messages gm WHERE gm.group_id = g.id AND gm.mentions_us = 1 AND gm.handled_at IS NULL) AS mentions
+               FROM talk_groups g JOIN talk_channels ch ON ch.id = g.channel_id
+              WHERE $where ORDER BY g.last_message_at DESC, g.id DESC LIMIT 300",
+            $params
+        );
+        $out = [];
+        foreach ($rows as $r) {
+            if ($onlyMentions && (int) $r['mentions'] === 0) {
+                continue;
+            }
+            $out[] = ['id' => (int) $r['id'], 'name' => $r['name'] ?: 'Grupo sem nome', 'channel' => $r['channel_name'],
+                'last_message_at' => $r['last_message_at'], 'preview' => $r['last_preview'], 'unread' => (int) $r['unread'], 'mentions' => (int) $r['mentions']];
+        }
+        return $out;
+    }
+
+    /** Mensagens do grupo (as últimas $limit, ou as anteriores a $before). Abrir zera as novas. */
+    public function messages(int $groupId, ?int $before = null, int $limit = 80): array
+    {
+        $g = $this->find($groupId);
+        $rows = $this->db->all(
+            'SELECT m.id, m.direction, m.sender_jid, m.sender_name, m.type, m.body, m.mentions_us, m.handled_at, m.reply_to_id, m.status, m.last_error,
+                    m.created_at, u.name AS user_name, r.body AS reply_body, r.sender_name AS reply_sender
+               FROM talk_group_messages m
+               LEFT JOIN talk_users u ON u.id = m.user_id
+               LEFT JOIN talk_group_messages r ON r.id = m.reply_to_id
+              WHERE m.group_id = ?' . ($before !== null ? ' AND m.id < ' . (int) $before : '') . '
+              ORDER BY m.id DESC LIMIT ' . max(1, min(200, $limit)),
+            [$groupId]
+        );
+        $this->db->run('UPDATE talk_groups SET unread = 0 WHERE id = ?', [$groupId]);
+        $polls = $this->pollsFor(array_map(static fn ($r) => (int) $r['id'], array_filter($rows, static fn ($r) => $r['type'] === 'poll')));
+        $items = array_map(static fn (array $r) => [
+            'id' => (int) $r['id'], 'direction' => $r['direction'], 'type' => $r['type'], 'body' => $r['body'],
+            'sender' => $r['direction'] === 'out' ? ($r['user_name'] ?? $r['sender_name'] ?? 'Connect') : ($r['sender_name'] ?: self::phoneOf($r['sender_jid'])),
+            'sender_phone' => $r['direction'] === 'in' ? self::phoneOf($r['sender_jid']) : null,
+            'mention' => (bool) $r['mentions_us'], 'handled' => $r['handled_at'] !== null,
+            'reply_to' => $r['reply_to_id'] !== null ? ['id' => (int) $r['reply_to_id'], 'body' => $r['reply_body'], 'sender' => $r['reply_sender']] : null,
+            'status' => $r['status'], 'error' => $r['last_error'], 'created_at' => $r['created_at'],
+            'poll' => $polls[(int) $r['id']] ?? null,
+        ], array_reverse($rows));
+        return ['group' => ['id' => (int) $g['id'], 'name' => $g['name'] ?: 'Grupo sem nome', 'can_send' => $this->canSend((int) $g['channel_id']),
+            'erp_on' => $this->erp !== null,
+            'condominium' => $g['erp_condominium_id'] !== null ? ['id' => (int) $g['erp_condominium_id'], 'name' => $g['erp_condominium_name']] : null], 'items' => $items];
+    }
+
+    /** Responde no grupo. Com $replyTo, cita a mensagem (quem marcou vê a resposta ligada a ela). Responder dá a marcação por atendida. */
+    public function reply(StaffMember $u, int $groupId, string $text, ?int $replyTo = null): array
+    {
+        $text = trim($text);
+        if ($text === '') {
+            throw new DomainError('Escreva a resposta.');
+        }
+        if (mb_strlen($text) > 4000) {
+            throw new DomainError('Resposta longa demais (até 4.000 caracteres).');
+        }
+        $g = $this->find($groupId);
+        $gw = $this->messenger((int) $g['channel_id']);
+        $quoted = null;
+        if ($replyTo !== null) {
+            $q = $this->db->one('SELECT id, provider_message_id, sender_jid, body FROM talk_group_messages WHERE id = ? AND group_id = ?', [$replyTo, $groupId]);
+            if (!$q) {
+                throw new DomainError('Mensagem respondida não encontrada.');
+            }
+            $quoted = ['id' => (string) $q['provider_message_id'], 'participant' => $q['sender_jid'], 'text' => $q['body']];
+        }
+        $id = $this->db->insert('talk_group_messages', ['group_id' => $groupId, 'direction' => 'out', 'user_id' => $u->userId,
+            'type' => 'text', 'body' => $text, 'reply_to_id' => $replyTo, 'status' => 'sending']);
+        $this->send($id, fn () => $gw->sendGroupText((string) $g['jid'], $text, $quoted));
+        $this->afterSend($u, $groupId, $id, self::preview('text', $text));
+        return $this->one($id);
+    }
+
+    /**
+     * Cria uma enquete no grupo (só em grupos). $erpLink liga a enquete à assembleia do ERP, que guarda os votos como
+     * prova (ADR 0825 do ERP): assembly_id e, se quiser, item_id; o grupo precisa ter o condomínio escolhido.
+     * @param ?array{assembly_id:int, item_id?:?int} $erpLink
+     */
+    public function poll(StaffMember $u, int $groupId, string $question, array $options, bool $multiple, ?array $erpLink = null): array
+    {
+        $question = trim($question);
+        $options = array_values(array_unique(array_filter(array_map(static fn ($o) => trim((string) $o), $options), static fn ($o) => $o !== '')));
+        if ($question === '' || mb_strlen($question) > 255) {
+            throw new DomainError('Escreva a pergunta da enquete (até 255 caracteres).');
+        }
+        if (count($options) < self::POLL_MIN || count($options) > self::POLL_MAX) {
+            throw new DomainError('A enquete precisa de 2 a 12 opções diferentes.');
+        }
+        foreach ($options as $o) {
+            if (mb_strlen($o) > 100) {
+                throw new DomainError('Cada opção pode ter até 100 caracteres.');
+            }
+        }
+        $g = $this->find($groupId);
+        $link = $erpLink !== null && !empty($erpLink['assembly_id']) ? $this->checkLink($g, (int) $erpLink['assembly_id'], !empty($erpLink['item_id']) ? (int) $erpLink['item_id'] : null) : null;
+        $gw = $this->messenger((int) $g['channel_id']);
+        $body = '📊 ' . $question . "\n" . implode("\n", array_map(static fn ($o) => '◯ ' . $o, $options));
+        $id = $this->db->insert('talk_group_messages', ['group_id' => $groupId, 'direction' => 'out', 'user_id' => $u->userId,
+            'type' => 'poll', 'body' => $body, 'status' => 'sending']);
+        $pollId = $this->db->insert('talk_group_polls', ['group_id' => $groupId, 'message_id' => $id, 'question' => $question,
+            'options' => json_encode($options, JSON_UNESCAPED_UNICODE), 'multiple' => $multiple ? 1 : 0, 'created_by' => $u->userId] + ($link ?? []));
+        $this->send($id, fn () => $gw->sendGroupPoll((string) $g['jid'], $question, $options, $multiple));
+        if ($link !== null && $this->db->one('SELECT status FROM talk_group_messages WHERE id = ?', [$id])['status'] === 'sent') {
+            $this->db->run("UPDATE talk_group_polls SET erp_status = 'pending' WHERE id = ?", [$pollId]);
+        }
+        $this->afterSend($u, $groupId, $id, '📊 ' . $question);
+        return $this->one($id);
+    }
+
+    /** "Já vi": dá as marcações do grupo por atendidas sem responder. */
+    public function markHandled(StaffMember $u, int $groupId): int
+    {
+        $this->find($groupId);
+        return $this->db->run('UPDATE talk_group_messages SET handled_at = NOW(), handled_by = ? WHERE group_id = ? AND mentions_us = 1 AND handled_at IS NULL',
+            [$u->userId, $groupId])->rowCount();
+    }
+
+    /** Marcações ainda sem resposta (o sino e a bolinha do menu). */
+    public function pendingMentions(): array
+    {
+        $r = $this->db->one(
+            'SELECT COUNT(*) n, COUNT(DISTINCT group_id) g, MAX(id) last_id FROM talk_group_messages WHERE mentions_us = 1 AND handled_at IS NULL'
+        );
+        return ['count' => (int) $r['n'], 'groups' => (int) $r['g'], 'last_id' => (int) ($r['last_id'] ?? 0)];
+    }
+
+    /** Condomínio do grupo no ERP (para ligar as enquetes às assembleias dele). null tira. */
+    public function setCondominium(int $groupId, ?int $condominiumId, ?string $name): void
+    {
+        $this->find($groupId);
+        $this->db->run('UPDATE talk_groups SET erp_condominium_id = ?, erp_condominium_name = ? WHERE id = ?',
+            [$condominiumId ?: null, $condominiumId ? mb_substr(trim((string) $name), 0, 150) ?: null : null, $groupId]);
+    }
+
+    /** Assembleias não encerradas do condomínio do grupo, com a pauta (ERP). */
+    public function assemblies(int $groupId): array
+    {
+        $g = $this->find($groupId);
+        if ($this->erp === null) {
+            throw new DomainError('O Talk não está ligado ao ERP.');
+        }
+        if ($g['erp_condominium_id'] === null) {
+            throw new DomainError('Escolha primeiro o condomínio deste grupo.');
+        }
+        try {
+            return $this->erp->assemblies((int) $g['erp_condominium_id']);
+        } catch (\ConnectTalk\Erp\ErpError $e) {
+            throw new DomainError($e->status === 403
+                ? 'O token do Talk no ERP ainda não pode guardar enquetes. Marque o escopo polls.write em Integrações no ERP.'
+                : 'O ERP não respondeu agora: ' . ($e->erpMessage ?: 'tente de novo.'));
+        }
+    }
+
+    /** Voto que chegou do WhatsApp numa enquete criada pelo Talk. Enquete feita pelo celular fica de fora. */
+    public function receiveVote(int $channelId, GroupPollVote $v): void
+    {
+        $poll = $this->db->one(
+            'SELECT p.id, p.group_id, p.options FROM talk_group_polls p JOIN talk_group_messages m ON m.id = p.message_id
+               JOIN talk_groups g ON g.id = p.group_id WHERE g.channel_id = ? AND g.jid = ? AND m.provider_message_id = ?',
+            [$channelId, $v->groupJid, $v->pollProviderId]
+        );
+        if (!$poll || $v->voterJid === '') {
+            return;
+        }
+        $allowed = json_decode((string) $poll['options'], true) ?: [];
+        $options = array_values(array_intersect($v->options, $allowed));
+        $phone = str_contains($v->voterJid, '@s.whatsapp.net') ? explode('@', $v->voterJid)[0] : null;
+        $this->db->run('INSERT IGNORE INTO talk_group_poll_votes (poll_id, provider_message_id, voter_jid, voter_phone, voter_name, options) VALUES (?, ?, ?, ?, ?, ?)',
+            [$poll['id'], $v->providerMessageId, mb_substr($v->voterJid, 0, 80), $phone, $v->voterName !== null ? mb_substr($v->voterName, 0, 120) : null,
+                json_encode($options, JSON_UNESCAPED_UNICODE)]);
+        $this->events->publish('group.message', null, null, null, ['group_id' => (int) $poll['group_id'], 'poll_id' => (int) $poll['id'], 'mention' => false]);
+    }
+
+    /**
+     * Manda ao ERP as enquetes ligadas a uma assembleia e os votos que ainda não foram (worker, a cada ~30 s).
+     * Erro do ERP: tenta de novo nas próximas rodadas; depois de ERP_TRIES, a enquete fica "falhou" com o motivo.
+     * @return array{polls:int, votes:int}
+     */
+    public function syncErp(): array
+    {
+        if ($this->erp === null) {
+            return ['polls' => 0, 'votes' => 0];
+        }
+        $done = ['polls' => 0, 'votes' => 0];
+        $pending = $this->db->all(
+            "SELECT p.*, g.name AS group_name, m.created_at AS sent_at, u.name AS user_name FROM talk_group_polls p
+               JOIN talk_groups g ON g.id = p.group_id JOIN talk_group_messages m ON m.id = p.message_id
+               LEFT JOIN talk_users u ON u.id = p.created_by WHERE p.erp_status = 'pending' ORDER BY p.id LIMIT 10"
+        );
+        foreach ($pending as $p) {
+            try {
+                $this->erp->registerPoll(['talk_poll_id' => (int) $p['id'], 'condominium_id' => (int) $p['erp_condominium_id'],
+                    'assembly_id' => (int) $p['erp_assembly_id'], 'item_id' => $p['erp_item_id'] !== null ? (int) $p['erp_item_id'] : null,
+                    'group_name' => $p['group_name'], 'question' => $p['question'], 'options' => json_decode((string) $p['options'], true) ?: [],
+                    'multiple' => (bool) $p['multiple'], 'created_by_name' => $p['user_name'], 'sent_at' => date('c', strtotime((string) $p['sent_at']))]);
+                $this->db->run("UPDATE talk_group_polls SET erp_status = 'synced', erp_error = NULL WHERE id = ?", [$p['id']]);
+                $done['polls']++;
+            } catch (\Throwable $e) {
+                $tries = (int) $p['erp_tries'] + 1;
+                $this->db->run('UPDATE talk_group_polls SET erp_tries = ?, erp_error = ?, erp_status = ? WHERE id = ?',
+                    [$tries, mb_substr($e->getMessage(), 0, 255), $tries >= self::ERP_TRIES ? 'failed' : 'pending', $p['id']]);
+                error_log('[talk] enquete ' . $p['id'] . ' no ERP: ' . $e->getMessage());
+            }
+        }
+        $polls = $this->db->all(
+            "SELECT DISTINCT v.poll_id FROM talk_group_poll_votes v JOIN talk_group_polls p ON p.id = v.poll_id
+              WHERE v.erp_synced_at IS NULL AND p.erp_status = 'synced' LIMIT 20"
+        );
+        foreach ($polls as $row) {
+            $votes = $this->db->all('SELECT * FROM talk_group_poll_votes WHERE poll_id = ? AND erp_synced_at IS NULL ORDER BY id LIMIT 200', [$row['poll_id']]);
+            try {
+                $this->erp->pollVotes((int) $row['poll_id'], array_map(static fn (array $v) => ['talk_vote_id' => (int) $v['id'],
+                    'voter_jid' => $v['voter_jid'], 'voter_phone' => $v['voter_phone'], 'voter_name' => $v['voter_name'],
+                    'options' => json_decode((string) $v['options'], true) ?: [], 'voted_at' => date('c', strtotime((string) $v['voted_at']))], $votes));
+                $ids = implode(',', array_map(static fn ($v) => (int) $v['id'], $votes));
+                $this->db->run("UPDATE talk_group_poll_votes SET erp_synced_at = NOW() WHERE id IN ($ids)");
+                $done['votes'] += count($votes);
+            } catch (\Throwable $e) {
+                error_log('[talk] votos da enquete ' . $row['poll_id'] . ' no ERP: ' . $e->getMessage());
+            }
+        }
+        return $done;
+    }
+
+    // ------------------------------------------------------------------ internos
+
+    /** @return array{erp_assembly_id:int, erp_assembly_title:string, erp_item_id:?int, erp_item_title:?string, erp_condominium_id:int} */
+    private function checkLink(array $g, int $assemblyId, ?int $itemId): array
+    {
+        if ($this->erp === null) {
+            throw new DomainError('O Talk não está ligado ao ERP.');
+        }
+        if ($g['erp_condominium_id'] === null) {
+            throw new DomainError('Escolha primeiro o condomínio deste grupo.');
+        }
+        foreach ($this->assemblies((int) $g['id']) as $a) {
+            if ((int) $a['id'] !== $assemblyId) {
+                continue;
+            }
+            $item = null;
+            foreach ((array) ($a['items'] ?? []) as $i) {
+                if ($itemId !== null && (int) $i['id'] === $itemId) {
+                    $item = $i;
+                }
+            }
+            if ($itemId !== null && $item === null) {
+                throw new DomainError('Item da pauta não encontrado nesta assembleia.');
+            }
+            return ['erp_assembly_id' => $assemblyId, 'erp_assembly_title' => mb_substr((string) $a['title'], 0, 160),
+                'erp_item_id' => $itemId, 'erp_item_title' => $item !== null ? mb_substr($item['position'] . '. ' . $item['title'], 0, 160) : null,
+                'erp_condominium_id' => (int) $g['erp_condominium_id']];
+        }
+        throw new DomainError('Assembleia não encontrada (só valem as não encerradas do condomínio do grupo).');
+    }
+
+    /** Placar e ligação com o ERP das enquetes destas mensagens. @param list<int> $messageIds @return array<int, array> */
+    private function pollsFor(array $messageIds): array
+    {
+        if ($messageIds === []) {
+            return [];
+        }
+        $rows = $this->db->all('SELECT * FROM talk_group_polls WHERE message_id IN (' . implode(',', array_map('intval', $messageIds)) . ')');
+        $out = [];
+        foreach ($rows as $p) {
+            $options = json_decode((string) $p['options'], true) ?: [];
+            $last = [];
+            foreach ($this->db->all('SELECT voter_jid, options FROM talk_group_poll_votes WHERE poll_id = ? ORDER BY voted_at, id', [$p['id']]) as $v) {
+                $last[$v['voter_jid']] = json_decode((string) $v['options'], true) ?: [];
+            }
+            $count = array_fill_keys($options, 0);
+            $voters = 0;
+            foreach ($last as $chosen) {
+                $voters += $chosen !== [] ? 1 : 0;
+                foreach ($chosen as $o) {
+                    if (isset($count[$o])) {
+                        $count[$o]++;
+                    }
+                }
+            }
+            $out[(int) $p['message_id']] = ['id' => (int) $p['id'], 'question' => $p['question'], 'multiple' => (bool) $p['multiple'],
+                'tally' => array_map(static fn ($o) => ['option' => $o, 'votes' => $count[$o]], $options), 'voters' => $voters,
+                'erp' => $p['erp_assembly_id'] !== null ? ['status' => $p['erp_status'], 'assembly' => $p['erp_assembly_title'], 'item' => $p['erp_item_title'],
+                    'error' => $p['erp_status'] === 'failed' ? $p['erp_error'] : null] : null];
+        }
+        return $out;
+    }
+
+    private function groupFor(int $channelId, string $jid): int
+    {
+        $row = $this->db->one('SELECT id FROM talk_groups WHERE channel_id = ? AND jid = ?', [$channelId, $jid]);
+        if ($row) {
+            return (int) $row['id'];
+        }
+        $this->db->run('INSERT IGNORE INTO talk_groups (channel_id, jid) VALUES (?, ?)', [$channelId, $jid]);
+        return (int) $this->db->one('SELECT id FROM talk_groups WHERE channel_id = ? AND jid = ?', [$channelId, $jid])['id'];
+    }
+
+    private function find(int $groupId): array
+    {
+        $g = $this->db->one('SELECT * FROM talk_groups WHERE id = ?', [$groupId]);
+        if (!$g) {
+            throw new DomainError('Grupo não encontrado.');
+        }
+        return $g;
+    }
+
+    private function canSend(int $channelId): bool
+    {
+        $ch = $this->db->one('SELECT status FROM talk_channels WHERE id = ?', [$channelId]);
+        return ($ch['status'] ?? '') === 'active';
+    }
+
+    private function messenger(int $channelId): \ConnectTalk\Gateway\GroupMessenger
+    {
+        if (!$this->canSend($channelId)) {
+            throw new DomainError('O número deste grupo está desativado em Conexão WhatsApp.');
+        }
+        $gw = $this->gateways->groupsFor($channelId);
+        if ($gw === null) {
+            throw new DomainError('Este número não envia para grupos (só QR Code).');
+        }
+        return $gw;
+    }
+
+    private function send(int $id, callable $fn): void
+    {
+        try {
+            $res = $fn();
+            $this->db->run("UPDATE talk_group_messages SET status = 'sent', provider_message_id = COALESCE(provider_message_id, ?) WHERE id = ?", [$res->providerMessageId, $id]);
+        } catch (\Throwable $e) {
+            $this->db->run("UPDATE talk_group_messages SET status = 'failed', last_error = ? WHERE id = ?", [mb_substr($e->getMessage(), 0, 255), $id]);
+        }
+    }
+
+    private function afterSend(StaffMember $u, int $groupId, int $id, string $preview): void
+    {
+        $this->db->run('UPDATE talk_group_messages SET handled_at = NOW(), handled_by = ? WHERE group_id = ? AND mentions_us = 1 AND handled_at IS NULL', [$u->userId, $groupId]);
+        $this->db->run('UPDATE talk_groups SET last_message_at = NOW(), last_preview = ? WHERE id = ?', [mb_substr($preview, 0, 160), $groupId]);
+        $this->events->publish('group.message', null, null, null, ['group_id' => $groupId, 'message_id' => $id, 'mention' => false]);
+    }
+
+    private function one(int $id): array
+    {
+        $r = $this->db->one('SELECT id, status, last_error FROM talk_group_messages WHERE id = ?', [$id]);
+        if ($r['status'] === 'failed') {
+            throw new DomainError('Não saiu pelo WhatsApp: ' . ($r['last_error'] ?? 'erro desconhecido') . '. Confira a conexão do número.');
+        }
+        return ['id' => (int) $r['id'], 'status' => $r['status']];
+    }
+
+    /** A mensagem marca a Connect? Menção ao número (ou ao código interno LID dele) ou resposta a uma mensagem nossa. */
+    private function mentionsUs(int $channelId, int $groupId, GroupMessage $m): bool
+    {
+        [$phones, $lids] = $this->selfIds($channelId);
+        $isUs = static function (?string $jid) use ($phones, $lids): bool {
+            if ($jid === null || $jid === '') {
+                return false;
+            }
+            if (str_ends_with($jid, '@lid')) {
+                return in_array(explode('@', $jid)[0], $lids, true);
+            }
+            return $phones !== [] && in_array(Phone::normalize($jid), $phones, true);
+        };
+        foreach ($m->mentioned as $jid) {
+            if ($isUs($jid)) {
+                return true;
+            }
+        }
+        if ($isUs($m->quotedParticipant)) {
+            return true;
+        }
+        if ($m->quotedId !== null && $this->db->one("SELECT id FROM talk_group_messages WHERE group_id = ? AND provider_message_id = ? AND direction = 'out'", [$groupId, $m->quotedId])) {
+            return true;
+        }
+        // texto "@5531…" sem a lista de marcados (versões antigas do WhatsApp)
+        foreach ($phones as $p) {
+            if (strlen($p) >= 12 && $m->body !== null && str_contains($m->body, '@' . $p)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** @return array{0: list<string>, 1: list<string>} telefones (com e sem o 9) e LIDs do número */
+    private function selfIds(int $channelId): array
+    {
+        $phone = (string) ($this->db->one('SELECT phone FROM talk_channels WHERE id = ?', [$channelId])['phone'] ?? '');
+        $phones = $phone !== '' ? array_values(array_filter(Phone::candidates($phone), static fn ($p) => str_starts_with($p, '55'))) : [];
+        $lids = json_decode((string) ($this->db->one('SELECT value FROM talk_settings WHERE name = ?', ['group_self_' . $channelId])['value'] ?? '[]'), true) ?: [];
+        return [$phones, array_values(array_map('strval', $lids))];
+    }
+
+    /** O WhatsApp novo marca pelo LID: aprende o da Connect quando ela mesma escreve num grupo pelo celular. */
+    private function learnSelf(int $channelId, string $lidJid): void
+    {
+        [, $lids] = $this->selfIds($channelId);
+        $lid = explode('@', $lidJid)[0];
+        if ($lid === '' || in_array($lid, $lids, true)) {
+            return;
+        }
+        $lids[] = $lid;
+        $this->db->run('INSERT INTO talk_settings (name, value) VALUES (?, ?) ON DUPLICATE KEY UPDATE value = VALUES(value)',
+            ['group_self_' . $channelId, json_encode(array_slice($lids, -5))]);
+    }
+
+    /** Grupo sem nome: pergunta ao WhatsApp (até 5 por vez, e no máximo uma vez por hora cada). */
+    private function fillNames(): void
+    {
+        $rows = $this->db->all('SELECT id, channel_id, jid FROM talk_groups WHERE name IS NULL AND (name_checked_at IS NULL OR name_checked_at < NOW() - INTERVAL 1 HOUR) LIMIT 5');
+        foreach ($rows as $r) {
+            $name = null;
+            try {
+                $name = $this->gateways->groupsFor((int) $r['channel_id'])?->groupSubject((string) $r['jid']);
+            } catch (\Throwable $e) {
+                error_log('[talk] nome do grupo: ' . $e->getMessage());
+            }
+            $this->db->run('UPDATE talk_groups SET name = ?, name_checked_at = NOW() WHERE id = ?', [$name !== null ? mb_substr($name, 0, 150) : null, $r['id']]);
+        }
+    }
+
+    private static function phoneOf(?string $jid): ?string
+    {
+        if ($jid === null || !str_contains($jid, '@s.whatsapp.net')) {
+            return null;
+        }
+        return explode('@', $jid)[0];
+    }
+
+    public static function preview(string $type, ?string $body): string
+    {
+        $label = ['image' => '📷 Foto', 'audio' => '🎤 Áudio', 'video' => '🎬 Vídeo', 'document' => '📄 Arquivo', 'contact' => '👤 Contato',
+            'location' => '📍 Localização', 'poll' => '📊 Enquete', 'other' => 'Mensagem'][$type] ?? '';
+        $body = trim((string) $body);
+        if ($type === 'poll') {
+            return '📊 ' . preg_replace('/^📊\s*/u', '', explode("\n", $body)[0]);
+        }
+        return $label !== '' && $type !== 'text' ? trim($label . ($body !== '' ? ': ' . $body : '')) : ($body !== '' ? $body : 'Mensagem');
+    }
+}

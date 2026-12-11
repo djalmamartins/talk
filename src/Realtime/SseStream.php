@@ -38,11 +38,13 @@ final class SseStream
         $out = [];
         foreach ($rows as $r) {
             $data = json_decode($r['payload'], true) ?: [];
-            $visible = $r['conversation_id'] === null
+            $visible = str_starts_with((string) $r['type'], 'group.')
+                ? true // Grupos: toda a equipe acompanha (1.12.0)
+                : ($r['conversation_id'] === null
                 ? $u->supervisor
                 : $this->policy->canView($u, $r)
                     // quem perdeu a conversa (transferência) precisa saber para tirá-la da lista
-                    || ($r['type'] === 'conversation.transferred' && $this->wasVisibleBefore($u, $r, $data));
+                    || ($r['type'] === 'conversation.transferred' && $this->wasVisibleBefore($u, $r, $data)));
             if ($visible) {
                 $out[] = ['id' => (int) $r['id'], 'type' => $r['type'], 'data' => $data + [
                     'conversation_id' => $r['conversation_id'] !== null ? (int) $r['conversation_id'] : null,

@@ -1,0 +1,19 @@
+<?php
+declare(strict_types=1);
+
+namespace ConnectTalk\Gateway;
+
+use ConnectTalk\Domain\SendResult;
+
+/** O que um número precisa para a tela Grupos: responder no grupo, criar enquete e saber o nome do grupo. Só QR Code. */
+interface GroupMessenger
+{
+    /** @param ?array{id:string, text:?string, participant:?string} $quoted mensagem respondida (aparece citada no WhatsApp) */
+    public function sendGroupText(string $groupJid, string $text, ?array $quoted = null): SendResult;
+
+    /** @param list<string> $options 2 a 12 opções */
+    public function sendGroupPoll(string $groupJid, string $question, array $options, bool $multiple): SendResult;
+
+    /** Nome (assunto) do grupo, ou null se o WhatsApp não disser. */
+    public function groupSubject(string $groupJid): ?string;
+}

@@ -50,6 +50,14 @@ class GatewayFactory
         });
     }
 
+    /** O número que fala com grupos (só QR Code e o laboratório); null na API oficial. */
+    public function groupsFor(int $channelId): ?GroupMessenger
+    {
+        $gw = $this->forChannel($channelId);
+        $gw = $gw instanceof TestNumberGuard ? $gw->inner() : $gw;
+        return $gw instanceof GroupMessenger ? $gw : null;
+    }
+
     public function channelStatus(int $channelId): ?string
     {
         return $this->db->one('SELECT status FROM talk_channels WHERE id = ?', [$channelId])['status'] ?? null;

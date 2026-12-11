@@ -944,10 +944,17 @@ class ConversationService
      * Envia um arquivo ao cliente (imagem, áudio, vídeo, PDF, documento). A legenda vai assinada
      * como as respostas; áudio não tem legenda no WhatsApp.
      */
-    public function sendFile(int $convId, StaffMember $u, string $bytes, ?string $declaredMime, ?string $fileName, ?string $caption = null, ?string $signature = null): int
+    public function sendFile(int $convId, StaffMember $u, string $bytes, ?string $declaredMime, ?string $fileName, ?string $caption = null, ?string $signature = null, bool $voice = false): int
     {
         if ($this->media === null) {
             throw new DomainError('Envio de arquivos não configurado.', 500);
+        }
+        if ($voice) {
+            // áudio gravado no Talk: vai como nota de voz (Ogg/Opus), sem legenda
+            $this->authorize($u, $this->get($convId));
+            [$bytes, $declaredMime] = $this->media->voiceNote($bytes, $declaredMime);
+            $caption = null;
+            $fileName = 'audio-' . date('Ymd-His') . ($declaredMime === 'audio/ogg' ? '.ogg' : '');
         }
         $caption = trim((string) $caption);
         if (mb_strlen($caption) > 1000) {
@@ -956,7 +963,7 @@ class ConversationService
         // confere o acesso antes de gravar qualquer coisa
         $this->authorize($u, $this->get($convId));
         $file = $this->media->save($bytes, $declaredMime, $fileName);
-        return $this->db->transaction(function () use ($convId, $u, $file, $caption, $signature) {
+        return $this->db->transaction(function () use ($convId, $u, $file, $caption, $signature, $voice) {
             $conv = $this->lock($convId);
             $this->authorize($u, $conv);
             if ($conv['status'] === 'closed' || $conv['status'] === 'bot') {
@@ -966,6 +973,9 @@ class ConversationService
                 $this->db->run("UPDATE talk_conversations SET status = 'open', assigned_user_id = ?, accepted_at = COALESCE(accepted_at, NOW()) WHERE id = ?", [$u->userId, $convId]);
                 $conv = $this->get($convId);
                 $this->events->publish('conversation.updated', $convId, $this->sector($conv), $u->userId, $this->summary($conv));
+            }
+            if ($voice && $file['type'] !== 'audio') {
+                throw new DomainError('A gravação não é um áudio.');
             }
             $body = null;
             if ($file['type'] !== 'audio') {
