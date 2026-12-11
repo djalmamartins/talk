@@ -71,6 +71,48 @@ final class MediaStore
         return $out;
     }
 
+    /**
+     * Áudio gravado no navegador (Chrome grava WebM, Safari grava MP4/AAC, Firefox grava Ogg) vira nota de voz do
+     * WhatsApp: Ogg/Opus mono, o único formato que o WhatsApp mostra como "áudio de voz" (com a bolinha do microfone),
+     * pela Evolution e pela API oficial. Sem ffmpeg ou com falha na conversão, devolve o original (a Evolution ainda
+     * converte do lado dela). @return array{0:string, 1:string} [bytes, mime]
+     */
+    public function voiceNote(string $bytes, ?string $declaredMime): array
+    {
+        if ($bytes === '' || strlen($bytes) > self::MAX_BYTES || $this->ffmpeg === '') {
+            return [$bytes, (string) $declaredMime];
+        }
+        $dir = sys_get_temp_dir();
+        $in = tempnam($dir, 'talk-rec');
+        $out = $in . '.ogg';
+        try {
+            file_put_contents($in, $bytes);
+            $cmd = [$this->ffmpeg, '-nostdin', '-hide_banner', '-loglevel', 'error', '-y', '-i', $in, '-vn', '-ac', '1',
+                '-ar', '48000', '-c:a', 'libopus', '-b:a', '32k', '-application', 'voip', '-f', 'ogg', $out];
+            [$code, $err] = $this->run($cmd);
+            if ($code !== 0 || !is_file($out) || filesize($out) === 0) {
+                error_log('ffmpeg (nota de voz) falhou (' . $code . '): ' . mb_substr(trim($err), 0, 300));
+                return [$bytes, (string) $declaredMime];
+            }
+            return [(string) file_get_contents($out), 'audio/ogg'];
+        } finally {
+            @unlink($in);
+            @unlink($out);
+        }
+    }
+
+    /** @param list<string> $cmd @return array{0:int, 1:string} */
+    private function run(array $cmd): array
+    {
+        $proc = @proc_open($cmd, [0 => ['file', '/dev/null', 'r'], 1 => ['file', '/dev/null', 'w'], 2 => ['pipe', 'w']], $pipes);
+        if (!is_resource($proc)) {
+            return [-1, 'ffmpeg não abriu'];
+        }
+        $err = (string) stream_get_contents($pipes[2]);
+        fclose($pipes[2]);
+        return [proc_close($proc), $err];
+    }
+
     /** @return array{path:string, mime:string, type:string, size:int, name:string} */
     public function save(string $bytes, ?string $declaredMime = null, ?string $originalName = null): array
     {

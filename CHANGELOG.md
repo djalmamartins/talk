@@ -24,6 +24,21 @@ responder quando marcarem a Connect; enquete só dentro de grupos. Decisão na A
 - Mensagem de grupo deixava de ser descartada em silêncio: agora vai só para a tela Grupos. A API oficial ignora grupo.
 - O que a Connect escreve no grupo pelo celular também aparece na conversa do grupo.
 
+## [1.11.0] — 2026-12-11 — gravar e enviar áudio de voz
+Pedido do Djalma em 11/12/2026: "agora eu preciso enviar audio". Vem depois da 1.10.4.
+### Adicionado
+- **Microfone no campo de resposta** da conversa (ao lado do clipe e dos emojis): toque para gravar; a barra mostra o
+  tempo, **Parar** (para ouvir antes) e **Descartar**. **Enviar** (ou Enter) manda o áudio; Esc descarta. Funciona no
+  computador, no tablet e no navegador do celular (Chrome, Edge, Firefox e Safari). Para em 10 minutos.
+- O cliente recebe como **áudio de voz** do WhatsApp (a mensagem com microfone, não um arquivo): o Talk converte a
+  gravação do navegador (WebM no Chrome, MP4 no Safari) para Ogg/Opus com o ffmpeg que já vem na imagem do Pi, e a
+  Evolution envia como PTT. Pela API oficial vai o mesmo Ogg/Opus. Sem ffmpeg, vai o original e a Evolution converte.
+- Avisos em janela do Talk quando o navegador não libera o microfone (permissão negada, sem microfone ou endereço sem
+  https).
+### Limite
+- O navegador só libera o microfone com o Talk em **https** (produção já é https). O app do celular (Expo) ainda não
+  grava áudio; isso fica para uma versão do app.
+
 ## [1.10.5] — 2026-12-11 — 2ª via só para quem pode receber boleto
 Pedido do Djalma em 11/12/2026: quem não tem cadastro no Connect ERP não deve ver "Enviar 2ª via do boleto"; o botão
 só aparece para quem está cadastrado para receber boleto.

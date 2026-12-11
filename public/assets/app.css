@@ -479,7 +479,7 @@ button.x{border:0;background:none;color:var(--muted);font-size:18px;line-height:
 .emoji-pick div{display:grid;grid-template-columns:repeat(8,1fr)}
 .emoji-pick button{border:0;background:none;font-size:20px;line-height:1;padding:6px 0;border-radius:6px;cursor:pointer}
 .emoji-pick button:hover,.emoji-pick button:focus-visible{background:#e8f3ec}
-#emoji-btn{border:0;background:none;padding:0;height:auto}
+#emoji-btn,#mic-btn{border:0;background:none;padding:0;height:auto}
 .msg code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.92em;background:rgba(0,0,0,.05);padding:0 3px;border-radius:4px}
 .cp-proto li{grid-template-columns:1fr auto auto;align-items:center;gap:10px;padding:7px 10px}
 .cp-proto li b{font-variant-numeric:tabular-nums;letter-spacing:.01em}
@@ -732,3 +732,16 @@ dialog.tk-modal::backdrop{background:rgba(17,21,18,.38)}
 .gp-erp-tag{display:block;margin-top:4px;font-size:11.5px;color:#0B5C34}.gp-erp-tag.st-failed{color:var(--danger)}.gp-erp-tag.st-pending{color:var(--muted)}
 .gp-erp{border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin:8px 0}.gp-erp select{width:100%}
 .gp-head .link{font-size:inherit;padding:0}
+/* áudio gravado (1.11.0): barra de gravação no lugar do campo de texto */
+.composer.is-rec #reply,.composer.is-rec #mic-btn,.composer.is-rec label.attach,.composer.is-rec #emoji-btn{display:none}
+.rec-bar{display:flex;align-items:center;gap:10px;min-height:44px;padding:4px 10px;background:#e8f3ec;border-radius:8px;font-size:14px;flex-wrap:wrap}
+.rec-bar b{font-variant-numeric:tabular-nums;min-width:42px}
+.rec-bar .rec-hint{color:var(--muted);font-size:13px}
+.rec-bar button{border:1px solid var(--line);background:#fff;border-radius:8px;padding:6px 10px;cursor:pointer;font:inherit;font-size:13px}
+.rec-bar button:first-of-type{margin-left:auto}
+.rec-bar audio{height:36px;max-width:100%;flex:1;min-width:180px}
+.rec-dot{width:12px;height:12px;border-radius:50%;background:#d93025;animation:rec-pulse 1s ease-in-out infinite}
+.rec-dot.is-off{background:var(--muted);animation:none}
+@keyframes rec-pulse{50%{opacity:.35}}
+@media (prefers-reduced-motion:reduce){.rec-dot{animation:none}}
+@media (max-width:600px){.rec-bar .rec-hint{display:none}}

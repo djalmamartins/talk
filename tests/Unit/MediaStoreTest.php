@@ -93,4 +93,25 @@ final class MediaStoreTest extends TestCase
         array_map('unlink', glob($dir . '/*'));
         rmdir($dir);
     }
+
+    public function test_gravacao_do_navegador_vira_ogg_opus_e_sem_ffmpeg_segue_o_original(): void
+    {
+        $this->assertSame(['abc', 'audio/webm'], (new MediaStore(sys_get_temp_dir(), ''))->voiceNote('abc', 'audio/webm'));
+        exec('command -v ffmpeg', $o, $rc);
+        if ($rc !== 0) {
+            $this->markTestSkipped('ffmpeg não instalado');
+        }
+        $store = new MediaStore(sys_get_temp_dir());
+        $this->assertSame(['lixo', 'audio/webm'], $store->voiceNote('lixo', 'audio/webm'), 'falha na conversão: manda o original');
+        foreach (['webm' => 'libopus', 'mp4' => 'aac'] as $fmt => $codec) {
+            $f = tempnam(sys_get_temp_dir(), 'rec') . '.' . $fmt;
+            exec('ffmpeg -nostdin -loglevel error -f lavfi -i sine=frequency=300:duration=1 -c:a ' . $codec . ' -f ' . $fmt . ' ' . escapeshellarg($f), $o, $rc);
+            $this->assertSame(0, $rc);
+            [$bytes, $mime] = $store->voiceNote((string) file_get_contents($f), 'audio/' . $fmt);
+            unlink($f);
+            $this->assertSame('audio/ogg', $mime, $fmt);
+            $this->assertStringStartsWith('OggS', $bytes);
+            $this->assertStringContainsString('OpusHead', substr($bytes, 0, 200));
+        }
+    }
 }

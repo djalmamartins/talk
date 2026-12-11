@@ -79,6 +79,43 @@ final class MediaTest extends DbTestCase
         $this->assertSame('http://evo:8080/message/sendWhatsAppAudio/connect', end($this->http->calls)['url']);
     }
 
+    public function test_audio_gravado_no_talk_vira_nota_de_voz_ogg_e_recusa_o_que_nao_e_audio(): void
+    {
+        exec('command -v ffmpeg', $o, $rc);
+        if ($rc !== 0) {
+            $this->markTestSkipped('ffmpeg não instalado');
+        }
+        $webm = tempnam(sys_get_temp_dir(), 'rec') . '.webm';
+        exec('ffmpeg -nostdin -loglevel error -f lavfi -i sine=frequency=300:duration=1 -c:a libopus -f webm ' . escapeshellarg($webm), $o, $rc);
+        $this->assertSame(0, $rc);
+        $id = $this->routed('preciso da segunda via do boleto');
+        $this->db->run('DELETE FROM talk_outbox');
+        $ana = $this->agent(2, 'Financeiro');
+        $msgId = $this->svc->sendFile($id, $ana, (string) file_get_contents($webm), 'audio/webm;codecs=opus', 'audio.webm', 'sem legenda', 'Ana', true);
+        unlink($webm);
+        $m = $this->db->one('SELECT type, body, media_mime, media_name, media_path FROM talk_messages WHERE id = ?', [$msgId]);
+        $this->assertSame(['audio', null, 'audio/ogg'], [$m['type'], $m['body'], $m['media_mime']]);
+        $this->assertMatchesRegularExpression('/^audio-\d{8}-\d{6}\.ogg$/', $m['media_name']);
+        $this->assertStringStartsWith('OggS', (string) file_get_contents($this->mediaRoot . '/' . $m['media_path']));
+        $this->worker()->runOnce();
+        $call = end($this->http->calls);
+        $this->assertSame('http://evo:8080/message/sendWhatsAppAudio/connect', $call['url']);
+        $this->assertStringStartsWith('OggS', base64_decode($call['body']['audio']));
+
+        try {
+            $this->svc->sendFile($id, $ana, self::PDF, 'application/pdf', 'x.pdf', null, 'Ana', true);
+            $this->fail('PDF como gravação devia ser recusado');
+        } catch (DomainError $e) {
+            $this->assertStringContainsString('não é um áudio', $e->getMessage());
+        }
+        try {
+            $this->svc->sendFile($id, $this->agent(4, 'Manutenção'), "OggS\x00", 'audio/ogg', 'a.ogg', null, null, true);
+            $this->fail('outro setor não grava nesta conversa');
+        } catch (DomainError $e) {
+            $this->assertNotSame('', $e->getMessage());
+        }
+    }
+
     public function test_imagem_recebida_e_baixada_pelo_worker_e_tenta_de_novo_quando_falha(): void
     {
         $this->svc->handleInbound($this->channelId, new InboundMessage('IMG1', '5531999998888', 'image', 'olha o vazamento', 'Maria', 'IMG1', 'image/jpeg'));
