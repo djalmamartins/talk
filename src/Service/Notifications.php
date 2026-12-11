@@ -81,7 +81,7 @@ final class Notifications
             [$u->userId]
         );
         if ((int) $m['n'] > 0) {
-            $items[] = ['kind' => 'unread', 'count' => (int) $m['n'], 'href' => '/?aba=mine', 'key' => 'unread', 'sig' => (string) $m['last_at'],
+            $items[] = ['kind' => 'unread', 'count' => (int) $m['n'], 'msgs' => (int) $m['msgs'], 'href' => '/?aba=mine', 'key' => 'unread', 'sig' => (string) $m['last_at'],
                 'title' => $plural((int) $m['n'], '1 cliente seu respondeu', '# clientes seus responderam'),
                 'text' => $plural((int) $m['msgs'], '1 mensagem nova nos seus atendimentos.', '# mensagens novas nos seus atendimentos.')];
         }
