@@ -201,6 +201,7 @@ class ConversationService
                 'body' => $in->body,
                 'media_mime' => $in->mediaMime,
                 'media_path' => $in->mediaRef ? 'pending:' . $in->mediaRef : null,
+                'media_source' => $in->mediaRef && $in->mediaSource ? json_encode($in->mediaSource, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE) : null,
                 'provider_message_id' => $in->providerMessageId,
                 'ack' => 'received',
                 'via_channel_id' => $via,
@@ -221,6 +222,8 @@ class ConversationService
             }
             $this->events->publish('message.created', (int) $conv['id'], $this->sector($conv), null, [
                 'message_id' => $msgId, 'direction' => 'in', 'type' => $in->type, 'body' => $in->body,
+                // nome no aviso da área de trabalho ("Nova mensagem de Fulano")
+                'contact' => trim((string) ($contact['name'] ?? '')) ?: (string) ($contact['phone'] ?? ''),
             ]);
 
             // O cliente mandou o número do chamado: a Jack conta como está (só chamados deste mesmo número)

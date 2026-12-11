@@ -88,6 +88,56 @@ final class GatewayParsingTest extends TestCase
         $this->assertEquals(new StatusUpdate('K1', 'delivered'), $ack[0]);
     }
 
+    public function test_evolution_reconhece_figurinha_gif_contato_e_mensagem_temporaria(): void
+    {
+        $gw = new EvolutionGateway(['base_url' => 'http://evo', 'instance' => 'i', 'api_key' => 'k', 'webhook_secret' => 's'], new FakeHttpClient());
+        $mk = fn (array $msg) => $gw->parseWebhook(json_encode(['event' => 'messages.upsert', 'data' => ['key' => ['remoteJid' => '5531999998888@s.whatsapp.net', 'fromMe' => false, 'id' => 'X1'], 'message' => $msg]]))[0];
+
+        $st = $mk(['stickerMessage' => ['mimetype' => 'image/webp', 'jpegThumbnail' => str_repeat('A', 500)]]);
+        $this->assertSame(['image', 'X1', 'image/webp'], [$st->type, $st->mediaRef, $st->mediaMime]);
+        $this->assertNull($st->mediaSource['message']['stickerMessage']['jpegThumbnail'], 'não guarda a miniatura');
+
+        $gif = $mk(['videoMessage' => ['mimetype' => 'video/mp4', 'gifPlayback' => true]]);
+        $this->assertSame(['video', 'X1'], [$gif->type, $gif->mediaRef]);
+
+        $voz = $mk(['ephemeralMessage' => ['message' => ['audioMessage' => ['mimetype' => 'audio/ogg; codecs=opus', 'ptt' => true]]]]);
+        $this->assertSame(['audio', 'X1'], [$voz->type, $voz->mediaRef]);
+        $this->assertArrayHasKey('ephemeralMessage', $voz->mediaSource['message'], 'a Evolution desembrulha sozinha');
+
+        $doc = $mk(['documentWithCaptionMessage' => ['message' => ['documentMessage' => ['fileName' => 'ata.pdf', 'mimetype' => 'application/pdf']]]]);
+        $this->assertSame(['document', 'ata.pdf'], [$doc->type, $doc->body]);
+
+        $vcard = "BEGIN:VCARD\nVERSION:3.0\nN:;Zé Síndico;;;\nFN:Zé Síndico\nitem1.TEL;waid=5531988887777:+55 31 98888-7777\nitem1.X-ABLabel:Celular\nEND:VCARD";
+        $ct = $mk(['contactMessage' => ['displayName' => 'Zé Síndico', 'vcard' => $vcard]]);
+        $this->assertSame(['contact', '👤 Zé Síndico: +55 31 98888-7777', null], [$ct->type, $ct->body, $ct->mediaRef]);
+        $cts = $mk(['contactsArrayMessage' => ['contacts' => [['displayName' => 'A', 'vcard' => "FN:A\nTEL:111"], ['vcard' => "FN:B\nTEL;type=CELL:222"]]]]);
+        $this->assertSame("👤 A: 111\n👤 B: 222", $cts->body);
+    }
+
+    public function test_evolution_baixa_midia_mandando_a_mensagem_inteira(): void
+    {
+        $http = new FakeHttpClient();
+        $http->responses[] = ['status' => 200, 'body' => json_encode(['base64' => base64_encode('abc'), 'mimetype' => 'audio/ogg'])];
+        $gw = new EvolutionGateway(['base_url' => 'http://evo', 'instance' => 'i', 'api_key' => 'k', 'webhook_secret' => 's'], $http);
+        $src = ['key' => ['id' => 'A1', 'remoteJid' => 'x@s.whatsapp.net'], 'message' => ['audioMessage' => ['mediaKey' => 'k']]];
+        $this->assertSame('abc', $gw->downloadMedia('A1', $src)['bytes']);
+        $this->assertSame($src, $http->calls[0]['body']['message']);
+        // sem a mensagem (recebida antes desta versão), pede só pelo id, como antes
+        $http->responses[] = ['status' => 200, 'body' => json_encode(['base64' => base64_encode('abc')])];
+        $gw->downloadMedia('A2');
+        $this->assertSame(['key' => ['id' => 'A2']], $http->calls[1]['body']['message']);
+    }
+
+    public function test_cloud_api_figurinha_e_contato(): void
+    {
+        $gw = $this->cloud();
+        $wrap = fn (array $m) => json_encode(['entry' => [['changes' => [['value' => ['messages' => [$m + ['id' => 'w1', 'from' => '5531999998888']]]]]]]]);
+        $st = $gw->parseWebhook($wrap(['type' => 'sticker', 'sticker' => ['id' => 'M1', 'mime_type' => 'image/webp']]))[0];
+        $this->assertSame(['image', 'M1'], [$st->type, $st->mediaRef]);
+        $ct = $gw->parseWebhook($wrap(['type' => 'contacts', 'contacts' => [['name' => ['formatted_name' => 'Zé'], 'phones' => [['phone' => '+55 31 98888-7777']]]]]))[0];
+        $this->assertSame(['contact', '👤 Zé: +55 31 98888-7777'], [$ct->type, $ct->body]);
+    }
+
     public function test_evolution_exige_segredo(): void
     {
         $gw = new EvolutionGateway(['base_url' => 'http://evo', 'instance' => 'i', 'api_key' => 'k', 'webhook_secret' => 's3'], new FakeHttpClient());

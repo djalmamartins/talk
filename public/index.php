@@ -509,15 +509,44 @@ try {
         }
         $inline = preg_match('#^(image/(jpeg|png|webp)|audio/|video/|application/pdf$)#', $mime) === 1;
         $name = (string) ($file['media_name'] ?: basename($abs));
+        // Faixa de bytes (Range): o Safari só toca áudio e vídeo quando o servidor responde 206 com o pedaço pedido
+        $size = (int) filesize($abs);
+        $from = 0;
+        $to = $size - 1;
+        if (preg_match('/^bytes=(\d*)-(\d*)$/', (string) ($_SERVER['HTTP_RANGE'] ?? ''), $rg) && ($rg[1] !== '' || $rg[2] !== '')) {
+            if ($rg[1] === '') {
+                $from = max(0, $size - (int) $rg[2]); // últimos N bytes
+            } else {
+                $from = (int) $rg[1];
+                $to = $rg[2] !== '' ? min((int) $rg[2], $size - 1) : $size - 1;
+            }
+            if ($from > $to || $from >= $size) {
+                http_response_code(416);
+                header("Content-Range: bytes */$size");
+                exit;
+            }
+            http_response_code(206);
+            header("Content-Range: bytes $from-$to/$size");
+        }
+        header('Accept-Ranges: bytes');
         header('Content-Type: ' . $mime);
-        header('Content-Length: ' . filesize($abs));
+        header('Content-Length: ' . ($to - $from + 1));
         header('X-Content-Type-Options: nosniff');
         if ($mime !== 'application/pdf') { // o leitor de PDF do navegador não abre com sandbox
             header("Content-Security-Policy: default-src 'none'; img-src 'self'; media-src 'self'; style-src 'unsafe-inline'; sandbox");
         }
         header('Cache-Control: private, max-age=86400');
         header('Content-Disposition: ' . ($inline ? 'inline' : 'attachment') . '; filename="' . addcslashes(preg_replace('/[^\x20-\x7E]/', '_', $name), '"\\') . "\"; filename*=UTF-8''" . rawurlencode($name));
-        readfile($abs);
+        if ($from === 0 && $to === $size - 1) {
+            readfile($abs);
+        } else {
+            $fh = fopen($abs, 'rb');
+            fseek($fh, $from);
+            for ($left = $to - $from + 1; $left > 0 && !feof($fh); $left -= 65536) {
+                echo fread($fh, min(65536, $left));
+            }
+            fclose($fh);
+        }
         exit;
     }
 

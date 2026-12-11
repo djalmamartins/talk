@@ -36,10 +36,11 @@ interface WhatsAppGateway
     public function sendMedia(string $toPhone, string $type, string $filePath, string $mime, string $fileName, ?string $caption): SendResult;
 
     /**
-     * Baixa a mídia de uma mensagem recebida ($ref = InboundMessage::mediaRef).
+     * Baixa a mídia de uma mensagem recebida ($ref = InboundMessage::mediaRef; $source = InboundMessage::mediaSource,
+     * guardado junto da mensagem até o download).
      * @return array{bytes:string, mime:?string}
      */
-    public function downloadMedia(string $ref): array;
+    public function downloadMedia(string $ref, ?array $source = null): array;
 
     /**
      * Conexão do número. state: connected | connecting | disconnected.

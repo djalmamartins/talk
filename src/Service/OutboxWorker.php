@@ -82,7 +82,7 @@ final class OutboxWorker
             return 0;
         }
         $rows = $this->db->all(
-            "SELECT m.id, m.conversation_id, m.media_path, m.media_mime, m.type, m.body, COALESCE(m.via_channel_id, c.channel_id) AS channel_id, c.sector_id
+            "SELECT m.id, m.conversation_id, m.media_path, m.media_mime, m.media_source, m.type, m.body, COALESCE(m.via_channel_id, c.channel_id) AS channel_id, c.sector_id
                FROM talk_messages m JOIN talk_conversations c ON c.id = m.conversation_id
               WHERE m.direction = 'in' AND m.media_path LIKE 'pending:%' ORDER BY m.id LIMIT " . (int) $limit
         );
@@ -95,17 +95,19 @@ final class OutboxWorker
                 continue;
             }
             try {
-                $got = $this->gateways->forChannel((int) $r['channel_id'])->downloadMedia($ref);
+                $source = $r['media_source'] !== null ? json_decode((string) $r['media_source'], true) : null;
+                $got = $this->gateways->forChannel((int) $r['channel_id'])->downloadMedia($ref, is_array($source) ? $source : null);
                 $name = $r['type'] === 'document' ? $r['body'] : null; // documento: o nome do arquivo vem no corpo
                 $file = $this->media->save($got['bytes'], $got['mime'] ?? $r['media_mime'], $name);
-                $this->db->run('UPDATE talk_messages SET media_path = ?, media_mime = ?, media_name = ?, media_size = ? WHERE id = ?',
+                $this->db->run('UPDATE talk_messages SET media_path = ?, media_mime = ?, media_name = ?, media_size = ?, media_source = NULL WHERE id = ?',
                     [$file['path'], $file['mime'], $file['name'], $file['size'], $r['id']]);
                 $done++;
                 $status = 'ok';
             } catch (\Throwable $e) {
                 error_log('[talk] mídia ' . $r['id'] . ': ' . $e->getMessage());
                 $next = $tries + 1 >= self::MEDIA_ATTEMPTS ? 'failed:' . $ref : 'pending:' . ($tries + 1) . ':' . $ref;
-                $this->db->run('UPDATE talk_messages SET media_path = ? WHERE id = ?', [mb_substr($next, 0, 255), $r['id']]);
+                $this->db->run('UPDATE talk_messages SET media_path = ?, media_source = IF(? LIKE \'failed:%\', NULL, media_source) WHERE id = ?',
+                    [mb_substr($next, 0, 255), $next, $r['id']]);
                 $status = str_starts_with($next, 'failed:') ? 'failed' : 'retry';
             }
             if ($status !== 'retry') {

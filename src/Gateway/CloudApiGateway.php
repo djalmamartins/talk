@@ -67,7 +67,7 @@ final class CloudApiGateway implements WhatsAppGateway
         return $this->send(['messaging_product' => 'whatsapp', 'to' => $toPhone, 'type' => $type, $type => $obj]);
     }
 
-    public function downloadMedia(string $ref): array
+    public function downloadMedia(string $ref, ?array $source = null): array
     {
         $auth = ['Authorization' => 'Bearer ' . $this->config['access_token']];
         $meta = $this->http->request('GET', $this->graph(rawurlencode($ref)), null, $auth);
@@ -271,13 +271,21 @@ final class CloudApiGateway implements WhatsAppGateway
                             ?? $m['interactive']['list_reply']['title'] ?? null,
                         'image', 'video', 'document' => $m[$type]['caption'] ?? null,
                         'location' => sprintf('%s,%s', $m['location']['latitude'] ?? '', $m['location']['longitude'] ?? ''),
+                        'contacts' => implode("\n", array_map(static fn ($c) => '👤 ' . ($c['name']['formatted_name'] ?? 'Contato')
+                            . (!empty($c['phones']) ? ': ' . implode(', ', array_column($c['phones'], 'phone')) : ''), array_slice($m['contacts'] ?? [], 0, 10))) ?: null,
                         default => null,
                     };
                     $media = in_array($type, ['image', 'audio', 'video', 'document', 'sticker'], true) ? $m[$type] ?? [] : [];
                     $out[] = new InboundMessage(
                         providerMessageId: (string) $m['id'],
                         fromPhone: (string) $m['from'],
-                        type: in_array($type, ['text', 'image', 'audio', 'video', 'document', 'location'], true) ? $type : ($type === 'button' || $type === 'interactive' ? 'text' : 'other'),
+                        type: match (true) {
+                            in_array($type, ['text', 'image', 'audio', 'video', 'document', 'location'], true) => $type,
+                            $type === 'sticker' => 'image', // figurinha é uma imagem webp
+                            $type === 'contacts' => 'contact',
+                            $type === 'button' || $type === 'interactive' => 'text',
+                            default => 'other',
+                        },
                         body: $body,
                         contactName: $names[$m['from']] ?? null,
                         mediaRef: $media['id'] ?? null,
