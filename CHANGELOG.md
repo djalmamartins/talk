@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.10.1] — 2026-12-11 — verde da Connect de volta
+
+### Alterado
+- Cor de destaque do Talk na web volta ao verde da Connect (#12804A): botões, aba e item ativos, etiquetas, selos, bolha da mensagem enviada, hover das listas e o cabeçalho de Canais. O menu lateral continua cinza claro (pedido do Djalma em 07/12) e a tela de entrar continua em grafite com o floral. Desfaz só a troca de cores da web feita em 01/12 ("Cores em grafite"); o app do celular não mudou.
+
 ## [1.10.0] — 2026-12-08 — boletos do mês agendados no ERP
 Pedido do Djalma em 07/12/2026: o envio em massa conversa com o ERP, que agenda o envio dos boletos do mês; o Talk manda
 cada boleto em PDF num padrão, o mais rápido que a Meta deixa, sem arriscar o número (ADR 0010). Junto com a ERP 1.10.1 (pedido do Djalma em 08/12: "isso pode ser feito pelo talk").
