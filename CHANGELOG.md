@@ -3,7 +3,7 @@
 ## [1.10.3] — 2026-12-11 — áudio, foto, figurinha, GIF, arquivo e contato chegam no Talk
 
 Pedido do Djalma em 11/12/2026: "Não recebe nem áudio, nem imagem, nem figurinha, nem GIF, só recebe texto."
-Vem depois da 1.10.2 (PR #21); as duas mexem em arquivos diferentes, salvo o número da versão e este changelog.
+Vem depois da 1.10.2 (PR #21).
 
 ### Corrigido
 - **Mídia recebida pelo QR Code não baixava.** O Talk pedia o arquivo à Evolution só pelo id da mensagem, e a
@@ -19,6 +19,23 @@ Vem depois da 1.10.2 (PR #21); as duas mexem em arquivos diferentes, salvo o nú
 
 ### Limite
 - Mídia recebida antes desta versão continua "indisponível": a mensagem original não foi guardada.
+## [1.10.2] — 2026-12-11 — apita quando o cliente responde
+
+Pedido do Djalma no teste com a equipe: com o atendimento aberto e já com o atendente, a mensagem nova do cliente chegava calada.
+
+### Corrigido
+- O som não tocava quando a página tinha acabado de abrir (cada item do menu recarrega a página e o navegador só libera o áudio depois de um clique). Agora aparece no topo o botão **Ativar som** enquanto o navegador não deixa tocar; qualquer clique na página já libera e o botão some.
+- O som saía pelo Web Audio, que alguns navegadores (Safari) pausam com a aba em segundo plano. Agora o aviso é um `<audio>` liberado no primeiro clique, com o Web Audio de reserva.
+- Fora de Atendimentos (Fila, Agendamentos, Painel...), mensagem nova numa conversa que já tinha mensagem não lida não apitava, porque o sino comparava o número de conversas e não o de mensagens. Agora compara as mensagens (e confere a cada 15 s, era 20).
+- Com a aba escondida, abrir a conversa não marca mais como lida na hora: a bolinha e o título da aba ficam até a pessoa voltar.
+
+### Novo
+- Som mais claro: "plim-plim" (duas vezes lá–mi), mais alto que o toque antigo.
+- **Bolinha em Atendimentos** no menu lateral com a quantidade de mensagens novas nas suas conversas (antes repetia o número da fila, que continua em Fila de atendimento). Com o menu recolhido, a bolinha fica no ícone.
+- **Avisos na área de trabalho** (menu do usuário ou botão Ativar som): com o Talk em segundo plano, o sistema mostra "Nova mensagem de Fulano" com o começo do texto; clicar abre a conversa. Só funciona em HTTPS (produção).
+- Título da aba com a contagem, "(3) Connect Talk", enquanto a pessoa está em outra aba.
+- Lembrete a cada minuto também para mensagem sua não lida com o Talk em segundo plano (antes só para fila).
+- Só apita mensagem de conversa sua ou ainda na fila: o supervisor não ouve o plim a cada mensagem das conversas dos outros.
 
 ## [1.10.1] — 2026-12-11 — verde da Connect de volta
 

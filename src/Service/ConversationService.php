@@ -212,6 +212,8 @@ class ConversationService
             }
             $this->events->publish('message.created', (int) $conv['id'], $this->sector($conv), null, [
                 'message_id' => $msgId, 'direction' => 'in', 'type' => $in->type, 'body' => $in->body,
+                // nome no aviso da área de trabalho ("Nova mensagem de Fulano")
+                'contact' => trim((string) ($contact['name'] ?? '')) ?: (string) ($contact['phone'] ?? ''),
             ]);
 
             // O cliente mandou o número do chamado: a Jack conta como está (só chamados deste mesmo número)
