@@ -1,8 +1,16 @@
 # Changelog
 
 ## [1.10.2] — 2026-12-11 — número dos boletos só envia
-Pedido do Djalma em 08/12/2026: "uma configuração onde eu escolhesse qual número envia os boletos".
+Pedidos do Djalma em 08/12 ("qual número envia os boletos") e 11/12/2026 (bloquear o número do financeiro para não
+responder por ele, com um aviso e a conversa seguindo pela central de atendimento, sem custo alto da Meta).
 ### Adicionado
+- **Número que só envia** (uso "Só envios (não atende)" da API oficial, migração 034): quem escreve nele recebe um
+  aviso, no máximo uma vez a cada 24 h por pessoa, e a conversa entra na fila pelo número da central (o padrão; senão o
+  primeiro que atende, QR Code primeiro). A resposta a um envio em massa continua indo ao setor do envio. Ninguém
+  responde pelo número que só envia. O texto do aviso é editável em Conexão WhatsApp (`{central}` vira o número da
+  central). Motivo: desde 01/10/2026 a Meta cobra a resposta depois das 1.000 grátis do mês por número.
+- Mensagem rápida **/central** para o atendente chamar pela central quem escreveu no número dos boletos.
+- Mídia recebida no número dos boletos é baixada pelo número em que chegou (`talk_messages.via_channel_id`).
 - **Conexão WhatsApp › ⋯ › Enviar os boletos por este número** (só supervisor, só número ativo da API oficial de envio
   em massa). O número escolhido ganha o selo "Envia os boletos" (`talk_settings.boletos_channel`, sem migração). Sem
   escolha ou com o escolhido desativado, vale o primeiro número oficial de envio em massa, como na 1.10.0.

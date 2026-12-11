@@ -38,7 +38,7 @@ final class ChannelService
     {
         $this->assertSupervisor($u);
         $rows = $this->db->all(
-            "SELECT ch.id, ch.name, ch.kind, ch.purpose, ch.phone, ch.status, ch.sector_id, s.name AS sector_name, ch.is_default,
+            "SELECT ch.id, ch.name, ch.kind, ch.purpose, ch.auto_reply, ch.phone, ch.status, ch.sector_id, s.name AS sector_name, ch.is_default,
                     ch.connection_state, ch.state_checked_at, ch.last_error, ch.config_encrypted, ch.created_at,
                     (SELECT COUNT(*) FROM talk_conversations c WHERE c.channel_id = ch.id) AS conversations,
                     (SELECT COUNT(*) FROM talk_conversations c WHERE c.channel_id = ch.id AND c.status <> 'closed') AS active_conversations
@@ -62,6 +62,10 @@ final class ChannelService
                 'id' => (int) $r['id'], 'name' => $r['name'], 'kind' => $r['kind'], 'purpose' => $r['purpose'], 'phone' => $r['phone'],
                 'status' => $r['status'], 'sector_id' => $sector, 'sector_name' => $r['sector_name'], 'is_default' => (bool) $r['is_default'],
                 'sends_boletos' => (int) $r['id'] === $boletos,
+                'send_only' => ConversationService::sendOnly($r),
+                'auto_reply' => $r['auto_reply'],
+                'auto_reply_preview' => ConversationService::sendOnly($r)
+                    ? ConversationService::sendOnlyText($r['auto_reply'], (string) (ConversationService::centralFor($this->db, (int) $r['id'])['phone'] ?? '')) : null,
                 'connection_state' => $r['connection_state'], 'state_checked_at' => $r['state_checked_at'], 'last_error' => $r['last_error'],
                 'conversations' => (int) $r['conversations'], 'active_conversations' => (int) $r['active_conversations'],
                 'created_at' => $r['created_at'],
@@ -140,15 +144,19 @@ final class ChannelService
                 throw new DomainError('Preencha: ' . $this->label($field) . '.');
             }
         }
+        $autoReply = array_key_exists('auto_reply', $in) ? (trim(str_replace("\r\n", "\n", (string) $in['auto_reply'])) ?: null) : ($old['auto_reply'] ?? null);
+        if ($autoReply !== null && mb_strlen($autoReply) > 1000) {
+            throw new DomainError('O aviso do número que só envia pode ter até 1000 letras.');
+        }
         $row = ['name' => $name, 'purpose' => $purpose, 'phone' => $phone, 'sector_id' => $sector, 'config_encrypted' => $this->crypto->encrypt($cfg)];
         if ($id === null) {
-            $id = $this->db->insert('talk_channels', $row + ['kind' => $kind, 'connection_state' => 'unknown',
+            $id = $this->db->insert('talk_channels', $row + ['auto_reply' => $autoReply, 'kind' => $kind, 'connection_state' => 'unknown',
                 'is_default' => $this->db->one("SELECT id FROM talk_channels WHERE is_default = 1") ? 0 : 1]);
         } else {
             $credsChanged = $this->crypto->decrypt($old['config_encrypted']) !== $cfg;
             $this->db->run(
-                'UPDATE talk_channels SET name = ?, purpose = ?, phone = ?, sector_id = ?, config_encrypted = ?' . ($credsChanged ? ", connection_state = 'unknown'" : '') . ' WHERE id = ?',
-                [$name, $purpose, $phone, $sector, $row['config_encrypted'], $id]
+                'UPDATE talk_channels SET name = ?, purpose = ?, phone = ?, sector_id = ?, auto_reply = ?, config_encrypted = ?' . ($credsChanged ? ", connection_state = 'unknown'" : '') . ' WHERE id = ?',
+                [$name, $purpose, $phone, $sector, $autoReply, $row['config_encrypted'], $id]
             );
         }
         return $this->one($u, $id);
@@ -232,14 +240,14 @@ final class ChannelService
 
     /**
      * Número que envia os boletos do mês agendados no ERP (ADR 0010). Só número da API oficial, ativo e com uso
-     * "Envios em massa" ou "Atendimento e envios": o envio em massa não sai por QR Code (decisão de 14/11/2026).
+     * "Só envios" ou "Atendimento e envios": o envio em massa não sai por QR Code (decisão de 14/11/2026).
      */
     public function setBoletos(StaffMember $u, int $id): array
     {
         $this->assertSupervisor($u);
         $ch = $this->find($id);
         if ($ch['kind'] !== 'official' || $ch['status'] !== 'active' || !in_array($ch['purpose'], ['bulk', 'both'], true)) {
-            throw new DomainError('Os boletos saem só por um número ativo da API oficial com uso "Envios em massa" ou "Atendimento e envios".');
+            throw new DomainError('Os boletos saem só por um número ativo da API oficial com uso "Só envios" ou "Atendimento e envios".');
         }
         $this->db->run(
             "INSERT INTO talk_settings (name, value, updated_by) VALUES ('boletos_channel', ?, ?) ON DUPLICATE KEY UPDATE value = VALUES(value), updated_by = VALUES(updated_by)",

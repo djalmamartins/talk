@@ -34,6 +34,7 @@
       <li><b>QR Code:</b> o celular precisa ficar ligado e com internet. Se o WhatsApp desconectar, o número aparece como <i>Desconectado</i> aqui e basta ler o QR Code de novo.</li>
       <li><b>API oficial:</b> não tem QR Code. Cadastre o número no Meta for Developers, cole o token e configure lá o webhook com o endereço e o token de verificação mostrados no número.</li>
       <li><b>Setor do número:</b> quando o número tem setor, quem escreve nele vai direto para a fila desse setor. Sem setor, a Jack lê a mensagem e escolhe.</li>
+      <li><b>Só envios (não atende):</b> número da API oficial só para boletos e avisos. Quem escreve nele recebe um aviso (uma vez por dia) e a conversa entra na fila pelo número da central, o padrão. Ninguém responde por ele, porque a Meta cobra cada resposta depois das 1.000 grátis do mês. Para chamar a pessoa, use a mensagem rápida <i>/central</i>.</li>
       <li><b>Envia os boletos:</b> é o número da API oficial por onde saem os boletos do mês agendados no ERP. Para trocar, use ⋯ › <i>Enviar os boletos por este número</i>. QR Code não envia boletos em massa.</li>
       <li><b>Padrão:</b> é o número usado quando o Talk começa uma conversa (por exemplo, um aviso enviado a partir do ERP).</li>
     </ul>
@@ -55,7 +56,7 @@
       <label>Nome da conexão<input name="name" maxlength="80" required placeholder="Ex.: Atendimento Connect"></label>
       <label>Número do WhatsApp<input name="phone" inputmode="tel" placeholder="(31) 99999-0000"></label>
       <label id="ch-sector-field">Setor deste número<select name="sector_id" id="ch-sector"><option value="">Todos — a Jack escolhe o setor</option></select></label>
-      <label id="ch-purpose-field">Uso<select name="purpose"><option value="attendance">Atendimento</option><option value="bulk">Envios em massa</option><option value="both">Atendimento e envios</option></select></label>
+      <label id="ch-purpose-field">Uso<select name="purpose"><option value="attendance">Atendimento</option><option value="bulk">Só envios (não atende)</option><option value="both">Atendimento e envios</option></select></label>
     </div>
     <p class="meta" data-kind="qrcode">Depois de salvar, o Talk gera o QR Code para você ler com o celular deste número.</p>
     <div class="ch-grid" data-kind="official">
@@ -64,6 +65,8 @@
       <label class="wide">Token de acesso<input name="cfg.access_token" type="password" autocomplete="new-password"></label>
       <label>App secret<input name="cfg.app_secret" type="password" autocomplete="new-password"></label>
       <label>Versão da API<input name="cfg.api_version" placeholder="v21.0"></label>
+      <label class="wide" id="ch-auto-reply-field">Aviso para quem escrever neste número<textarea name="auto_reply" rows="3" maxlength="1000" placeholder="Em branco: Olá! Este número só envia boletos e avisos da Connect e não recebe mensagens. Pode ficar tranquilo que vamos te responder: vamos te chamar pelo número da central de atendimento, {central}."></textarea>
+        <small class="meta">Vai no máximo uma vez por dia para cada pessoa. {central} vira o número da central. A conversa entra na fila pelo número da central, e ninguém responde por este.</small></label>
     </div>
     <p class="meta" id="ch-secret-hint" hidden>Campos de senha em branco mantêm o valor já salvo.</p>
     <p class="form-error" id="ch-error" role="alert" hidden></p>

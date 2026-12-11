@@ -7,7 +7,7 @@ const fmtPhone = (p) => { const m = String(p || '').match(/^55(\d{2})(\d{4,5})(\
 const initials = (n) => (n || '?').replace(/\(.*\)/, '').trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
 const dt = (d) => (d ? new Date(d.replace(' ', 'T')).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '');
 const kindLabel = { qrcode: 'QR Code', official: 'API oficial', lab: 'Laboratório' };
-const purposeLabel = { attendance: 'Atendimento', bulk: 'Envios em massa', both: 'Atendimento e envios' };
+const purposeLabel = { attendance: 'Atendimento', bulk: 'Só envios (não atende)', both: 'Atendimento e envios' };
 const stateLabel = { connected: 'Conectado', connecting: 'Aguardando leitura', disconnected: 'Desconectado', unknown: 'Não verificado' };
 const state = { channels: [], sectors: [], editing: null, qrFor: null, poll: null };
 
@@ -27,9 +27,10 @@ function row(c) {
   return `<li class="ch-row${c.status === 'disabled' ? ' off' : ''}" data-id="${c.id}">
     <span class="ch-dot st-${st}" aria-hidden="true"></span>
     <div class="ch-main">
-      <div class="ch-name"><b>${esc(c.name)}</b>${c.is_default ? '<span class="badge-ok">Padrão</span>' : ''}${c.sends_boletos ? '<span class="badge-ok" title="Os boletos do mês agendados no ERP saem por este número">Envia os boletos</span>' : ''}</div>
+      <div class="ch-name"><b>${esc(c.name)}</b>${c.is_default ? '<span class="badge-ok">Padrão</span>' : ''}${c.sends_boletos ? '<span class="badge-ok" title="Os boletos do mês agendados no ERP saem por este número">Envia os boletos</span>' : ''}${c.send_only ? '<span class="badge-ok" title="Quem escreve aqui recebe o aviso e vai para a central">Só envia</span>' : ''}</div>
       <small>${esc(fmtPhone(c.phone))} · ${kindLabel[c.kind]} · ${purposeLabel[c.purpose]}</small>
       <small class="ch-state st-${st}">${c.status === 'disabled' ? 'Desativado' : stateLabel[c.connection_state]}${c.state_checked_at ? ` · conferido ${dt(c.state_checked_at)}` : ''}${c.last_error ? ` · ${esc(c.last_error)}` : ''}</small>
+      ${c.send_only ? `<small class="ch-hook">Aviso: ${esc(c.auto_reply_preview)}</small>` : ''}
       ${c.kind === 'official' ? `<small class="ch-hook">Webhook: <code>${esc(c.webhook_url)}</code> · token de verificação: <code>${esc(c.config.verify_token)}</code></small>` : ''}
     </div>
     <div class="ch-sector"><span class="chip" style="--c:${c.sector_id ? '#12804A' : '#6a756f'}">${esc(c.sector_name || 'Todos os setores (Jack)')}</span>
@@ -73,14 +74,19 @@ function openForm(c = null) {
   const kind = c ? c.kind : 'qrcode';
   f.querySelector(`[name=kind][value=${kind}]`).checked = true;
   setKind(kind);
+  syncAutoReply();
   if (c) {
-    f.elements.namedItem('name').value = c.name; f.elements.namedItem('phone').value = c.kind === 'qrcode' && c.phone ? fmtPhone(c.phone).replace('+55 ', '') : (c.phone || ''); f.elements.namedItem('sector_id').value = c.sector_id ?? ''; f.elements.namedItem('purpose').value = c.purpose;
+    f.elements.namedItem('name').value = c.name; f.elements.namedItem('phone').value = c.kind === 'qrcode' && c.phone ? fmtPhone(c.phone).replace('+55 ', '') : (c.phone || ''); f.elements.namedItem('sector_id').value = c.sector_id ?? ''; f.elements.namedItem('purpose').value = c.purpose; f.elements.namedItem('auto_reply').value = c.auto_reply || '';
     for (const [k, v] of Object.entries(c.config)) {
       const input = f.querySelector(`[name="cfg.${k}"]`);
       if (input) { if (input.type === 'password') input.placeholder = v ? `salvo (${v})` : ''; else input.value = v; }
     }
   }
   $('#ch-dialog').showModal();
+}
+
+function syncAutoReply() {
+  $('#ch-auto-reply-field').hidden = $('#ch-form').elements.namedItem('purpose').value !== 'bulk';
 }
 
 async function save(ev) {
@@ -90,6 +96,7 @@ async function save(ev) {
   const config = {};
   f.querySelectorAll(`[data-kind="${kind}"] [name^="cfg."]`).forEach((i) => { config[i.name.slice(4)] = i.value; });
   const body = { kind, name: f.elements.namedItem('name').value, phone: f.elements.namedItem('phone').value, sector_id: f.elements.namedItem('sector_id').value, purpose: f.elements.namedItem('purpose').value, config };
+  if (kind === 'official') body.auto_reply = f.elements.namedItem('auto_reply').value;
   try {
     const c = await api(state.editing ? `/api/channels/${state.editing.id}` : '/api/channels', { method: 'POST', body });
     $('#ch-dialog').close();
@@ -186,7 +193,7 @@ $('#ch-rows').addEventListener('click', async (ev) => {
 
 $('#ch-new').addEventListener('click', () => openForm());
 $('#ch-form').addEventListener('submit', save);
-$('#ch-form').addEventListener('change', (ev) => { if (ev.target.name === 'kind') setKind(ev.target.value); });
+$('#ch-form').addEventListener('change', (ev) => { if (ev.target.name === 'kind') setKind(ev.target.value); if (ev.target.name === 'purpose') syncAutoReply(); });
 $('#ch-form').querySelector('button[value=cancel]').addEventListener('click', (ev) => { ev.preventDefault(); $('#ch-dialog').close(); });
 $('#qr-close').addEventListener('click', () => { stopPoll(); $('#qr-dialog').close(); load(); });
 $('#qr-dialog').addEventListener('close', stopPoll);
