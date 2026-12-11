@@ -26,3 +26,11 @@ só o texto (linha digitável e Pix). Quem atende não achava o botão e o morad
 - `ChargeDirectory::chargePdf()` e `ErpApi::download()`; `SecondCopy::send()` passa a devolver
   `{message_id, pdf_message_id, warning}`. Testes em `SecondCopyTest` e `ErpApiTest`.
 - O app de celular ainda não tem o botão (fica para uma próxima versão do app).
+
+## Atualização 11/12/2026 (Talk 1.10.5): botão só para quem pode receber boleto
+Pedido do Djalma: "quando a pessoa não tiver cadastro no ERP, não aparece enviar a segunda via de boleto. Só se ela
+tiver cadastrado para receber boleto que aparece." Substitui o "sempre à vista" acima: o botão **Enviar 2ª via do
+boleto** só entra na conversa quando o contato está identificado no ERP e o ERP devolve ao menos um boleto que pode
+sair para ele (`GET /api/conversations/{id}/charges` com `available` e lista não vazia). A resposta fica guardada no
+navegador por 2 minutos por conversa. Sem cadastro, sem vínculo de cobrança, sem boleto em aberto ou com o ERP fora do
+ar, o botão não aparece. A trava do servidor (`SecondCopy::send()` recusa contato sem cadastro) continua.
