@@ -37,8 +37,25 @@
     <div id="poll-opts"></div>
     <button type="button" class="link" id="poll-add">+ Adicionar opção</button>
     <label class="gp-only"><input type="checkbox" id="poll-multi"> Permitir escolher mais de uma opção</label>
+    <fieldset class="gp-erp" id="poll-erp" hidden>
+      <label class="gp-only"><input type="checkbox" id="poll-erp-on"> Guardar os votos no ERP, ligados à assembleia</label>
+      <div id="poll-erp-box" hidden>
+        <p class="meta">Os votos ficam no ERP como prova (quem votou, telefone, unidade e hora). Não entram na apuração oficial da assembleia.</p>
+        <p class="meta" id="poll-erp-msg" hidden></p>
+        <label>Assembleia<select id="poll-assembly"></select></label>
+        <label>Item da pauta (opcional)<select id="poll-item"><option value="">Sem item: a assembleia toda</option></select></label>
+      </div>
+    </fieldset>
     <p class="form-error" id="poll-error" role="alert" hidden></p>
     <menu><button value="cancel" formnovalidate>Cancelar</button><button value="ok" class="primary">Enviar enquete</button></menu>
+  </form>
+</dialog>
+<dialog id="condo-dialog">
+  <form method="dialog">
+    <h3>Condomínio do grupo</h3>
+    <p class="meta">Escolha o condomínio deste grupo no ERP. Assim a enquete pode ser ligada a uma assembleia dele.</p>
+    <label>Condomínio<select id="condo-select"><option value="">Nenhum</option></select></label>
+    <menu><button value="cancel" formnovalidate>Cancelar</button><button value="ok" class="primary">Salvar</button></menu>
   </form>
 </dialog>
 <script src="/assets/groups.js?v=<?= TALK_ASSET_V ?>" type="module"></script>

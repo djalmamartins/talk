@@ -5,7 +5,7 @@ const csrf = document.querySelector('meta[name=csrf]').content;
 const $ = (s, el = document) => el.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const params = new URLSearchParams(location.search);
-const state = { q: '', marks: params.get('marcacoes') === '1', current: params.get('g') ? Number(params.get('g')) : null, replyTo: null, msgs: [], canSend: true };
+const state = { group: null, assemblies: [], q: '', marks: params.get('marcacoes') === '1', current: params.get('g') ? Number(params.get('g')) : null, replyTo: null, msgs: [], canSend: true };
 const fmtPhone = (p) => { const m = String(p ?? '').match(/^55(\d{2})(\d{4,5})(\d{4})$/); return m ? `(${m[1]}) ${m[2]}-${m[3]}` : (p || ''); };
 const time = (d) => (d ? new Date(d.replace(' ', 'T')) : null);
 const hhmm = (d) => (d ? time(d).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '');
@@ -39,8 +39,17 @@ async function loadList() {
   const badge = $('#badge-groups'); if (badge && !state.q) { badge.dataset.live = '1'; badge.textContent = marks > 99 ? '99+' : (marks || ''); }
 }
 
+const ERP_ST = { pending: 'enviando ao ERP', synced: 'guardada no ERP', failed: 'não foi ao ERP', none: '' };
+function pollBody(p) {
+  const max = Math.max(1, ...p.tally.map((t) => t.votes));
+  return `<b>📊 ${esc(p.question)}</b>${p.multiple ? ' <small class="meta">(várias escolhas)</small>' : ''}
+    <ul class="gp-tally">${p.tally.map((t) => `<li><span>${esc(t.option)}</span><i style="--w:${Math.round((t.votes / max) * 100)}%"></i><b>${t.votes}</b></li>`).join('')}</ul>
+    <small class="meta">${p.voters} pessoa${p.voters === 1 ? '' : 's'} votou${p.voters === 1 ? '' : 'aram'}</small>
+    ${p.erp ? `<small class="gp-erp-tag st-${esc(p.erp.status)}" title="${esc(p.erp.error || '')}">ERP: ${esc(p.erp.assembly || '')}${p.erp.item ? ' · ' + esc(p.erp.item) : ''} · ${ERP_ST[p.erp.status] || ''}</small>` : ''}`;
+}
+
 function bubble(m) {
-  const body = m.type === 'text' || m.type === 'contact' || m.type === 'poll' ? esc(m.body || '')
+  const body = m.type === 'poll' && m.poll ? pollBody(m.poll) : m.type === 'text' || m.type === 'contact' || m.type === 'poll' ? esc(m.body || '')
     : `<span class="gp-type">${TYPE[m.type] || 'Mensagem'}</span>${m.body ? `<br>${esc(m.body)}` : ''}${m.type !== 'location' ? '<small class="meta gp-phone-only">Veja no celular da Connect.</small>' : ''}`;
   const who = m.direction === 'in'
     ? `<b class="gp-who">${esc(m.sender || 'Participante')}${m.sender_phone && m.sender !== m.sender_phone ? ` <small>${esc(fmtPhone(m.sender_phone))}</small>` : ''}</b>` : `<b class="gp-who">${esc(m.sender || 'Connect')}</b>`;
@@ -60,12 +69,12 @@ async function openGroup(id) {
   document.querySelectorAll('.gp-item').forEach((b) => b.classList.toggle('sel', Number(b.dataset.id) === id));
   $('#groups').classList.add('has-chat');
   const r = await api(`/api/groups/${id}/messages`);
-  state.msgs = r.items; state.canSend = r.group.can_send;
+  state.msgs = r.items; state.canSend = r.group.can_send; state.group = r.group;
   const pending = r.items.filter((m) => m.mention && !m.handled).length;
   $('#gp-chat').innerHTML = `
     <header class="gp-head">
       <button type="button" class="link gp-back" aria-label="Voltar para a lista">‹</button>
-      <div><b>${esc(r.group.name)}</b><small class="meta">Grupo · não abre atendimento</small></div>
+      <div><b>${esc(r.group.name)}</b><small class="meta">Grupo · não abre atendimento${r.group.erp_on ? ` · <button type="button" class="link" id="gp-condo">${r.group.condominium ? '🏢 ' + esc(r.group.condominium.name) : 'Escolher o condomínio'}</button>` : ''}</small></div>
       <div class="gp-actions">
         ${pending ? `<button type="button" id="gp-handled" title="Dar as marcações por vistas sem responder">Já vi (${pending})</button>` : ''}
         ${state.canSend ? '<button type="button" id="gp-poll">📊 Enquete</button>' : ''}
@@ -114,16 +123,54 @@ function optRow(v = '') {
 $('#poll-add').addEventListener('click', () => { if ($('#poll-opts').children.length < 12) optRow(); });
 function openPoll() {
   $('#poll-q').value = ''; $('#poll-opts').innerHTML = ''; $('#poll-multi').checked = false; $('#poll-error').hidden = true;
+  $('#poll-erp').hidden = !state.group?.erp_on; $('#poll-erp-on').checked = false; $('#poll-erp-box').hidden = true;
   optRow(); optRow(); dlg.showModal(); $('#poll-q').focus();
 }
+function fillItems() {
+  const a = state.assemblies.find((x) => String(x.id) === $('#poll-assembly').value);
+  $('#poll-item').innerHTML = '<option value="">Sem item: a assembleia toda</option>' + (a?.items || []).map((i) => `<option value="${i.id}">${i.position}. ${esc(i.title)}</option>`).join('');
+}
+const ASM_ST = { draft: 'rascunho', convened: 'convocada', open: 'em andamento' };
+$('#poll-erp-on').addEventListener('change', async (e) => {
+  const box = $('#poll-erp-box'); const msg = $('#poll-erp-msg');
+  box.hidden = !e.target.checked; if (!e.target.checked) return;
+  msg.hidden = true; $('#poll-assembly').innerHTML = '<option value="">Carregando…</option>';
+  if (!state.group?.condominium) { msg.hidden = false; msg.textContent = 'Escolha primeiro o condomínio deste grupo (no topo da conversa).'; $('#poll-assembly').innerHTML = ''; return; }
+  try {
+    state.assemblies = (await api(`/api/groups/${state.current}/assemblies`)).items;
+    if (!state.assemblies.length) { msg.hidden = false; msg.textContent = 'Nenhuma assembleia em rascunho, convocada ou em andamento neste condomínio. Crie no ERP em Assembleia Virtual.'; }
+    $('#poll-assembly').innerHTML = state.assemblies.map((a) => `<option value="${a.id}">${esc(a.title)} · ${new Date(a.first_call_at.replace(' ', 'T')).toLocaleDateString('pt-BR')} (${ASM_ST[a.status] || a.status})</option>`).join('');
+    fillItems();
+  } catch (err) { msg.hidden = false; msg.textContent = err.message; $('#poll-assembly').innerHTML = ''; }
+});
+$('#poll-assembly').addEventListener('change', fillItems);
 dlg.addEventListener('close', async () => {
   if (dlg.returnValue !== 'ok') return;
   const question = $('#poll-q').value.trim();
   const options = [...$('#poll-opts').querySelectorAll('input')].map((i) => i.value.trim()).filter(Boolean);
   try {
-    await api(`/api/groups/${state.current}/poll`, { method: 'POST', body: { question, options, multiple: $('#poll-multi').checked } });
+    const erp = $('#poll-erp-on').checked && $('#poll-assembly').value ? { assembly_id: Number($('#poll-assembly').value), item_id: $('#poll-item').value ? Number($('#poll-item').value) : null } : {};
+    if ($('#poll-erp-on').checked && !erp.assembly_id) { aviso('Escolha a assembleia ou desmarque "Guardar os votos no ERP".', { erro: true }); return; }
+    await api(`/api/groups/${state.current}/poll`, { method: 'POST', body: { question, options, multiple: $('#poll-multi').checked, ...erp } });
     await openGroup(state.current);
   } catch (err) { aviso(err.message, { erro: true }); }
+});
+
+// ---- condomínio do grupo (modal interno)
+const cdlg = $('#condo-dialog');
+async function openCondo() {
+  const sel = $('#condo-select');
+  sel.innerHTML = '<option value="">Carregando…</option>'; cdlg.showModal();
+  try {
+    const r = await api('/api/erp/condominios');
+    sel.innerHTML = '<option value="">Nenhum</option>' + r.items.map((c) => `<option value="${c.id}"${state.group?.condominium?.id === c.id ? ' selected' : ''}>${esc(c.name)}</option>`).join('');
+  } catch (err) { cdlg.close(); aviso(err.message, { erro: true }); }
+}
+cdlg.addEventListener('close', async () => {
+  if (cdlg.returnValue !== 'ok') return;
+  const sel = $('#condo-select');
+  try { await api(`/api/groups/${state.current}/condominium`, { method: 'POST', body: { id: sel.value ? Number(sel.value) : null, name: sel.selectedOptions[0]?.textContent || '' } }); await openGroup(state.current); }
+  catch (err) { aviso(err.message, { erro: true }); }
 });
 
 // ---- eventos
@@ -133,6 +180,7 @@ $('#gp-chat').addEventListener('click', async (e) => {
   const r = e.target.closest('[data-reply]'); if (r) { setReply(Number(r.dataset.reply)); return; }
   if (e.target.closest('#gp-unreply')) { setReply(null); return; }
   if (e.target.closest('#gp-poll')) { openPoll(); return; }
+  if (e.target.closest('#gp-condo')) { openCondo(); return; }
   if (e.target.closest('#gp-handled')) {
     if (!(await confirmar('As marcações deste grupo ficam como vistas, sem mandar resposta no grupo.', { titulo: 'Dar por visto?', ok: 'Já vi' }))) return;
     try { await api(`/api/groups/${state.current}/handled`, { method: 'POST' }); await openGroup(state.current); window.talkCheck?.(); }

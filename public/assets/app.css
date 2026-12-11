@@ -727,3 +727,8 @@ dialog.tk-modal::backdrop{background:rgba(17,21,18,.38)}
 .gp-off{padding:12px;margin:0;background:var(--panel);border-top:1px solid var(--line)}
 .gp-poll .gp-opt span{display:flex;gap:6px;align-items:center}.gp-poll .gp-opt input{flex:1}
 @media (max-width:900px){.groups{grid-template-columns:1fr;padding:0 10px 10px}.groups .gp-chat{display:none}.groups.has-chat .gp-list{display:none}.groups.has-chat .gp-chat{display:flex}.gp-back{display:inline-block}}
+.gp-tally{list-style:none;margin:6px 0 4px;padding:0;display:grid;gap:4px;min-width:220px}.gp-tally li{display:grid;grid-template-columns:minmax(80px,auto) 1fr auto;gap:8px;align-items:center;font-size:13px}
+.gp-tally i{display:block;height:8px;border-radius:4px;background:#dfe9e3;position:relative;overflow:hidden}.gp-tally i::after{content:"";position:absolute;inset:0 auto 0 0;width:var(--w);background:#12804A;border-radius:4px}
+.gp-erp-tag{display:block;margin-top:4px;font-size:11.5px;color:#0B5C34}.gp-erp-tag.st-failed{color:var(--danger)}.gp-erp-tag.st-pending{color:var(--muted)}
+.gp-erp{border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin:8px 0}.gp-erp select{width:100%}
+.gp-head .link{font-size:inherit;padding:0}

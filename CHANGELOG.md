@@ -11,7 +11,15 @@ responder quando marcarem a Connect; enquete só dentro de grupos. Decisão na A
   mensagem fica com o selo "Marcou a Connect", o grupo ganha "@ n" na lista, o menu ganha a bolinha e o sino avisa, até
   alguém responder pelo Talk ou pelo celular.
 - **Enquete no grupo** (botão 📊 Enquete): pergunta, 2 a 12 opções, uma ou várias escolhas; sai pela Evolution
-  (`sendPoll`). Os votos são vistos no WhatsApp por enquanto.
+  (`sendPoll`). A conversa do grupo mostra o placar (último voto de cada pessoa).
+- **Enquete ligada à votação do ERP** (pedido de 11/12; escolha do Djalma: "Registro de prova no ERP"): o grupo ganha o
+  condomínio do ERP (botão do condomínio no topo do grupo) e, ao criar a enquete, **Ligar à votação no ERP** escolhe a
+  assembleia não encerrada e, se quiser, o item da pauta. O worker manda a enquete e cada voto (quem, telefone, opções,
+  hora) ao ERP, que guarda como prova na assembleia, sem entrar na apuração oficial. ERP fora do ar: tenta de novo a cada
+  30 s; depois de 5 falhas a enquete mostra "falhou" com o motivo. Migração 037 (`talk_group_poll_votes` e os campos do
+  ERP). Precisa do ERP 1.12.0 e do escopo **polls.write** no token do Talk (ERP › Configurações › Integrações).
+- **Evolution 2.3.7** no Pi e no lab, com `DATABASE_SAVE_DATA_NEW_MESSAGE=true`: é a versão que decifra o voto da
+  enquete (guarda a enquete criada para isso). Enquete enviada antes da troca não tem os votos lidos.
 ### Mudado
 - Mensagem de grupo deixava de ser descartada em silêncio: agora vai só para a tela Grupos. A API oficial ignora grupo.
 - O que a Connect escreve no grupo pelo celular também aparece na conversa do grupo.

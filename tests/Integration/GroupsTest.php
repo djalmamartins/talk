@@ -4,6 +4,9 @@ declare(strict_types=1);
 namespace ConnectTalk\Tests\Integration;
 
 use ConnectTalk\Domain\StaffMember;
+use ConnectTalk\Erp\ErpApi;
+use ConnectTalk\Erp\ErpRegistry;
+use ConnectTalk\Tests\Fixtures\FakeHttpClient;
 use ConnectTalk\Realtime\EventBus;
 use ConnectTalk\Realtime\SseStream;
 use ConnectTalk\Service\AccessPolicy;
@@ -160,5 +163,119 @@ final class GroupsTest extends DbTestCase
         $this->assertFalse($this->groups->messages($gid)['group']['can_send']);
         $this->expectException(DomainError::class);
         $this->groups->reply(new StaffMember($this->ana), $gid, 'Olá');
+    }
+
+    private function erpGroups(FakeHttpClient $erpHttp): GroupService
+    {
+        $g = new GroupService($this->db, $this->gateways(), new EventBus($this->db), new ErpRegistry(new ErpApi($erpHttp, 'https://erp.test/api/v1', 'ctk_x')));
+        $this->webhook = new WebhookHandler($this->gateways(), $this->svc, $g);
+        return $g;
+    }
+
+    private static function assemblyList(): array
+    {
+        return ['status' => 200, 'body' => (string) json_encode(['data' => [['id' => 9, 'title' => 'AGO 2026', 'status' => 'open',
+            'items' => [['id' => 31, 'position' => 1, 'title' => 'Aprovação das contas'], ['id' => 32, 'position' => 2, 'title' => 'Obra do portão']]]]])];
+    }
+
+    public function test_enquete_ligada_a_assembleia_guarda_votos_como_prova_no_erp(): void
+    {
+        $erpHttp = new FakeHttpClient();
+        $groups = $this->erpGroups($erpHttp);
+        $this->hook(['id' => 'G1', 'participant' => '5531988887777@s.whatsapp.net'], ['conversation' => 'oi']);
+        $gid = $groups->list()[0]['id'];
+        $me = new StaffMember($this->ana);
+
+        // sem condomínio escolhido não liga
+        try {
+            $groups->poll($me, $gid, 'Aprova a obra?', ['Sim', 'Não'], false, ['assembly_id' => 9]);
+            $this->fail('deveria pedir o condomínio');
+        } catch (DomainError $e) {
+            $this->assertStringContainsString('condomínio', $e->getMessage());
+        }
+        $this->assertSame(0, $this->rows('talk_group_polls'));
+
+        $groups->setCondominium($gid, 4, 'Residencial Jardins');
+        $erpHttp->responses[] = self::assemblyList();
+        try {
+            $groups->poll($me, $gid, 'Aprova a obra?', ['Sim', 'Não'], false, ['assembly_id' => 9, 'item_id' => 99]);
+            $this->fail('item fora da pauta');
+        } catch (DomainError) {
+            $this->addToAssertionCount(1);
+        }
+        $erpHttp->responses[] = self::assemblyList();
+        $groups->poll($me, $gid, 'Aprova a obra?', ['Sim', 'Não'], false, ['assembly_id' => 9, 'item_id' => 32]);
+        $this->assertStringEndsWith('/talk/condominiums/4/assemblies', end($erpHttp->calls)['url']);
+        $poll = $this->db->one('SELECT * FROM talk_group_polls');
+        $this->assertSame('pending', $poll['erp_status']);
+        $this->assertSame('2. Obra do portão', $poll['erp_item_title']);
+        $pollMsg = (string) $this->db->one("SELECT provider_message_id FROM talk_group_messages WHERE type = 'poll'")['provider_message_id'];
+
+        // votos (a Evolution 2.3.7 manda a opção pelo nome); a pessoa mudou de ideia; opção estranha é ignorada
+        $vote = fn (string $id, string $who, array $opts) => $this->hook(['id' => $id, 'participant' => $who],
+            ['pollUpdateMessage' => ['pollCreationMessageKey' => ['id' => $pollMsg], 'vote' => ['selectedOptions' => $opts]]]);
+        $vote('V1', '5531988887777@s.whatsapp.net', ['Não']);
+        $vote('V2', '5531988887777@s.whatsapp.net', ['Sim']);
+        $vote('V2', '5531988887777@s.whatsapp.net', ['Sim']); // reenvio
+        $vote('V3', '99887766@lid', ['Sim', 'Talvez']);
+        // voto em enquete que o Talk não criou fica de fora
+        $this->hook(['id' => 'V4', 'participant' => '5531977776666@s.whatsapp.net'],
+            ['pollUpdateMessage' => ['pollCreationMessageKey' => ['id' => 'CELULAR'], 'vote' => ['selectedOptions' => ['A']]]]);
+        $this->assertSame(3, $this->rows('talk_group_poll_votes'));
+        $this->assertSame(0, $this->rows('talk_conversations'));
+
+        $item = array_values(array_filter($groups->messages($gid)['items'], static fn ($m) => $m['type'] === 'poll'))[0];
+        $this->assertSame([['option' => 'Sim', 'votes' => 2], ['option' => 'Não', 'votes' => 0]], $item['poll']['tally']);
+        $this->assertSame(2, $item['poll']['voters']);
+        $this->assertSame('pending', $item['poll']['erp']['status']);
+
+        // worker: registra a enquete e manda os votos, cada um com o id do Talk (idempotente no ERP)
+        $erpHttp->responses[] = ['status' => 201, 'body' => '{"data":{"id":77}}'];
+        $erpHttp->responses[] = ['status' => 200, 'body' => '{"data":{"received":3,"duplicates":0}}'];
+        $this->assertSame(['polls' => 1, 'votes' => 3], $groups->syncErp());
+        [$reg, $votes] = array_slice($erpHttp->calls, -2);
+        $this->assertStringEndsWith('/talk/polls', $reg['url']);
+        $this->assertSame(['talk_poll_id' => (int) $poll['id'], 'condominium_id' => 4, 'assembly_id' => 9, 'item_id' => 32],
+            array_intersect_key($reg['body'], array_flip(['talk_poll_id', 'condominium_id', 'assembly_id', 'item_id'])));
+        $this->assertSame(['Sim', 'Não'], $reg['body']['options']);
+        $this->assertStringEndsWith('/talk/polls/' . $poll['id'] . '/votes', $votes['url']);
+        $this->assertSame(['5531988887777', '5531988887777', null], array_column($votes['body']['votes'], 'voter_phone'));
+        $this->assertSame(['Sim'], $votes['body']['votes'][2]['options'], 'opção que não existe não vai');
+        $this->assertSame(['polls' => 0, 'votes' => 0], $groups->syncErp(), 'nada repetido');
+
+        $vote('V5', '5531977776666@s.whatsapp.net', ['Não']);
+        $erpHttp->responses[] = ['status' => 200, 'body' => '{"data":{"received":1,"duplicates":0}}'];
+        $this->assertSame(['polls' => 0, 'votes' => 1], $groups->syncErp());
+    }
+
+    public function test_erp_fora_do_ar_tenta_de_novo_e_depois_avisa(): void
+    {
+        $erpHttp = new FakeHttpClient();
+        $groups = $this->erpGroups($erpHttp);
+        $this->hook(['id' => 'G1', 'participant' => '5531988887777@s.whatsapp.net'], ['conversation' => 'oi']);
+        $gid = $groups->list()[0]['id'];
+        $groups->setCondominium($gid, 4, 'Residencial Jardins');
+        $erpHttp->responses[] = self::assemblyList();
+        $groups->poll(new StaffMember($this->ana), $gid, 'Aprova?', ['Sim', 'Não'], false, ['assembly_id' => 9]);
+
+        for ($i = 1; $i <= 5; $i++) {
+            $erpHttp->responses[] = ['status' => 503, 'body' => '{"error":{"message":"manutenção"}}'];
+            $this->assertSame(['polls' => 0, 'votes' => 0], $groups->syncErp());
+        }
+        $poll = $this->db->one('SELECT * FROM talk_group_polls');
+        $this->assertSame('failed', $poll['erp_status']);
+        $this->assertStringContainsString('manutenção', (string) $poll['erp_error']);
+        $calls = count($erpHttp->calls);
+        $groups->syncErp();
+        $this->assertCount($calls, $erpHttp->calls, 'depois de falhar de vez, não insiste');
+
+        // token sem o escopo: mensagem clara
+        $erpHttp->responses[] = ['status' => 403, 'body' => '{"error":{"code":"forbidden"}}'];
+        try {
+            $groups->assemblies($gid);
+            $this->fail('deveria avisar do escopo');
+        } catch (DomainError $e) {
+            $this->assertStringContainsString('polls.write', $e->getMessage());
+        }
     }
 }

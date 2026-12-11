@@ -42,6 +42,7 @@ $lastSac = 0;
 $sacEvery = max(5, (int) $app['env']('SAC_SYNC_SECONDS', '15')); // respostas do SAC e mensagens para o chamado
 $lastPush = 0;
 $lastBoletos = 0;
+$lastPolls = 0; // enquetes dos grupos e votos para o ERP, como prova da assembleia (1.12.0)
 $boletosEvery = max(30, (int) $app['env']('BOLETOS_SYNC_SECONDS', '60')); // boletos do mês agendados no ERP (ADR 0010)
 $lastBeat = 0;
 $errors = 0;
@@ -74,6 +75,10 @@ while (!$stop) {
         if ($app['boletos_erp']->enabled() && time() - $lastBoletos >= $boletosEvery) {
             $lastBoletos = time();
             $app['boletos_erp']->run();
+        }
+        if (time() - $lastPolls >= 30) {
+            $lastPolls = time();
+            $app['groups']->syncErp();
         }
         $sent = $worker->runOnce() + $worker->fetchMedia() + $app['campaigns']->runDue(); // envio em massa no ritmo de cada campanha
         $errors = 0;

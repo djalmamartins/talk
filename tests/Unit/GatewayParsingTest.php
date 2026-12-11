@@ -113,6 +113,14 @@ final class GatewayParsingTest extends TestCase
         $this->assertSame('poll', $poll->type);
         $this->assertTrue($poll->fromMe);
         $this->assertSame("📊 Melhor dia?\n◯ Sábado\n◯ Domingo", $poll->body);
+        // voto (Evolution 2.3.7+ decifra e manda o nome da opção); voto ainda cifrado vem sem opção
+        $vote = fn (array $sel) => $gw->parseWebhook(json_encode(['event' => 'messages.upsert', 'data' => [
+            'key' => ['remoteJid' => '120363@g.us', 'fromMe' => false, 'id' => 'V1', 'participant' => '5531988887777@s.whatsapp.net'], 'pushName' => 'Ana',
+            'message' => ['pollUpdateMessage' => ['pollCreationMessageKey' => ['id' => 'P1'], 'vote' => ['selectedOptions' => $sel]]]]]))[0];
+        $v = $vote(['Sábado']);
+        $this->assertInstanceOf(\ConnectTalk\Domain\GroupPollVote::class, $v);
+        $this->assertSame(['P1', 'V1', '5531988887777@s.whatsapp.net', 'Ana', ['Sábado']], [$v->pollProviderId, $v->providerMessageId, $v->voterJid, $v->voterName, $v->options]);
+        $this->assertSame([], $vote([['type' => 'Buffer', 'data' => [1, 2]]])->options);
     }
 
     public function test_evolution_responde_no_grupo_citando_e_cria_enquete(): void

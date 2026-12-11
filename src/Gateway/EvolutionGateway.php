@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace ConnectTalk\Gateway;
 
 use ConnectTalk\Domain\GroupMessage;
+use ConnectTalk\Domain\GroupPollVote;
 use ConnectTalk\Domain\InboundMessage;
 use ConnectTalk\Domain\SendResult;
 use ConnectTalk\Domain\StatusUpdate;
@@ -253,7 +254,7 @@ final class EvolutionGateway implements WhatsAppGateway, GroupMessenger
     }
 
     /** Mensagem de grupo: quem escreveu, o texto, quem foi marcado e a qual mensagem respondeu. */
-    private static function groupMessage(string $groupJid, array $key, array $d): GroupMessage
+    private static function groupMessage(string $groupJid, array $key, array $d): GroupMessage|GroupPollVote
     {
         // remetente: participant (pode ser LID) e, ao lado, o telefone de verdade quando a Evolution manda
         $sender = (string) ($key['participant'] ?? $d['participant'] ?? '');
@@ -265,6 +266,20 @@ final class EvolutionGateway implements WhatsAppGateway, GroupMessenger
         }
         $raw = is_array($d['message'] ?? null) ? $d['message'] : [];
         $msg = self::unwrap($raw);
+        if (is_array($msg['pollUpdateMessage'] ?? null)) {
+            // voto na enquete: a Evolution 2.3.7+ já manda as opções pelo nome (sem decifrar, vem vazio ou em bytes)
+            $upd = $msg['pollUpdateMessage'];
+            $names = array_values(array_filter((array) ($upd['vote']['selectedOptions'] ?? []), static fn ($o) => is_string($o) && $o !== ''));
+            return new GroupPollVote(
+                groupJid: $groupJid,
+                providerMessageId: (string) $key['id'],
+                pollProviderId: (string) ($upd['pollCreationMessageKey']['id'] ?? ''),
+                voterJid: $sender !== '' ? $sender : (string) ($key['participant'] ?? ''),
+                voterName: isset($d['pushName']) && $d['pushName'] !== '' ? (string) $d['pushName'] : null,
+                options: $names,
+                fromMe: (bool) ($key['fromMe'] ?? false),
+            );
+        }
         $poll = $msg['pollCreationMessageV3'] ?? $msg['pollCreationMessageV2'] ?? $msg['pollCreationMessage'] ?? null;
         [$type, $body] = match (true) {
             isset($msg['conversation']) => ['text', $msg['conversation']],

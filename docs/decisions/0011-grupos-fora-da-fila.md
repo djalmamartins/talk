@@ -25,12 +25,17 @@ aparecia em lugar nenhum, e ninguém via quando um morador marcava a Connect no 
    pelo Talk ou pelo celular, entra no sino e na bolinha do menu.
 5. **Enquete só em grupo** (`POST /message/sendPoll` da Evolution): pergunta, 2 a 12 opções, uma ou várias escolhas.
 6. Envio na hora (sem a `talk_outbox`): quem responde vê o erro na tela se o número estiver fora.
+7. **Votos da enquete como prova no ERP** (escolha do Djalma em 11/12/2026: "Registro de prova no ERP"). O grupo é ligado
+   a um condomínio do ERP; a enquete pode ser ligada a uma assembleia não encerrada (e a um item da pauta). Os votos
+   (`pollUpdateMessage`, decifrado pela Evolution 2.3.7+) ficam em `talk_group_poll_votes` (migração 037), só para
+   enquetes criadas pelo Talk e só com opções da enquete. O worker registra a enquete (`POST /talk/polls`) e manda os
+   votos (`POST /talk/polls/{id}/votes`), idempotente pelo id do Talk. No ERP é prova anexada à assembleia (ADR 0825 do
+   ERP), **não** voto oficial: a apuração da assembleia não muda. Escopo do token: `polls.write`.
 
 ## Pendente
 
-- **Votos da enquete** e a ligação com a votação da assembleia no ERP: os votos do WhatsApp chegam cifrados e a
-  Evolution só passou a decifrá-los numa versão posterior à que usamos; decisão do Djalma sobre como o voto vale no ERP
-  pedida em 11/12/2026. `talk_group_polls` já guarda a enquete para ligar depois.
+- Enquete enviada antes da Evolution 2.3.7 não tem os votos lidos (a Evolution não guardava a enquete criada).
+- Quem vota por um número com LID sem telefone vai ao ERP sem unidade; o ERP liga pelo telefone quando há.
 - Mídia de grupo (foto, áudio, arquivo) aparece só como "📷 Foto"/"🎤 Áudio"; ver no celular da Connect.
 - Nome do grupo vem da Evolution (`/group/findGroupInfos`) na primeira vez que a lista abre.
 - O app do celular ainda não tem a tela Grupos.

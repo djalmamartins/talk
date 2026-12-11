@@ -71,7 +71,7 @@ services:
   # motor do WhatsApp por QR Code (Evolution API, que usa o Baileys como o Atendechat).
   # Fica só na rede interna: o Talk cria a sessão de cada número e recebe as mensagens por webhook.
   whatsapp:
-    image: evoapicloud/evolution-api:v2.3.6
+    image: evoapicloud/evolution-api:v2.3.7
     restart: unless-stopped
     <<: *logs
     environment:
@@ -80,7 +80,7 @@ services:
       DATABASE_PROVIDER: postgresql
       DATABASE_CONNECTION_URI: postgresql://evolution:${DB_PASSWORD}@whatsapp-db:5432/evolution?schema=public
       DATABASE_SAVE_DATA_INSTANCE: "true"
-      DATABASE_SAVE_DATA_NEW_MESSAGE: "false"
+      DATABASE_SAVE_DATA_NEW_MESSAGE: "true"   # 2.3.7: a enquete criada fica guardada para decifrar os votos
       DATABASE_SAVE_MESSAGE_UPDATE: "false"
       DATABASE_SAVE_DATA_CONTACTS: "false"
       DATABASE_SAVE_DATA_CHATS: "false"
