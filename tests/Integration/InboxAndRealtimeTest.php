@@ -86,6 +86,26 @@ final class InboxAndRealtimeTest extends DbTestCase
         $this->assertContains('conversation.updated', array_column($sse->fetch($beto, $last), 'type'));
     }
 
+    public function test_sse_diz_se_a_mensagem_e_de_conversa_minha_ou_da_fila_para_tocar_o_som(): void
+    {
+        $sse = new SseStream($this->db, new AccessPolicy());
+        $ana = $this->agent(10, 'Financeiro');
+        $id = $this->routed('segunda via do boleto');
+        $this->svc->accept($id, $ana);
+
+        $last = (int) $this->db->one('SELECT MAX(id) m FROM talk_events')['m'];
+        $this->inbound('alô, ainda está aí?');
+        $msg = array_values(array_filter($sse->fetch($ana, $last), fn ($e) => $e['type'] === 'message.created'))[0]['data'];
+        $this->assertSame('in', $msg['direction']);
+        $this->assertTrue($msg['mine'], 'conversa atribuída à Ana: toca o som');
+        $this->assertFalse($msg['queued']);
+        $this->assertNotSame('', $msg['contact'], 'nome ou telefone para o aviso');
+
+        $sup = new StaffMember(1, true);
+        $this->assertFalse(array_values(array_filter($sse->fetch($sup, $last), fn ($e) => $e['type'] === 'message.created'))[0]['data']['mine'],
+            'supervisor vê, mas não é dele: não apita a cada mensagem dos outros');
+    }
+
     public function test_jaqueline_mostra_digitando_antes_de_enviar(): void
     {
         $this->routed('quero a segunda via do boleto');

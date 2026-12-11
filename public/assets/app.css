@@ -694,3 +694,11 @@ dialog.tk-modal::backdrop{background:rgba(17,21,18,.38)}
 .tk-modal.is-error h3{color:#B42318}
 .tk-modal-field{display:block;margin-top:12px}.tk-modal-field input,.tk-modal-field textarea{width:100%;box-sizing:border-box}
 .tk-modal menu{flex-wrap:wrap}
+/* som e avisos (1.10.2): botão "Ativar som" enquanto o navegador não deixa tocar; bolinha no menu recolhido */
+.tb-unlock{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 12px;border-radius:999px;border:1px solid var(--primary);background:#e8f3ec;color:var(--primary-dark);font:inherit;font-size:13px;font-weight:600;cursor:pointer;animation:tb-pulse 2s ease-in-out infinite}
+.tb-unlock svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.tb-unlock[hidden]{display:none}
+@keyframes tb-pulse{50%{box-shadow:0 0 0 4px rgba(18,128,74,.15)}}
+@media (prefers-reduced-motion:reduce){.tb-unlock{animation:none}}
+.nav{position:relative}
+.shell.is-collapsed .nav b:not(:empty){display:block;position:absolute;top:4px;right:4px;min-width:18px;height:18px;padding:0 5px;font-size:11px;line-height:18px;text-align:center}

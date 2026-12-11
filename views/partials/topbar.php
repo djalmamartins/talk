@@ -12,6 +12,7 @@ $onInbox = ($active ?? '') === 'inbox';
     <kbd title="Atalho">Ctrl K</kbd>
   </form>
   <div class="tb-actions">
+    <button type="button" class="tb-unlock" id="sound-unlock" hidden title="O navegador só deixa o Talk tocar som depois de um clique na página"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4h4l5 4V6L8 10zM16 9a4 4 0 010 6"/></svg>Ativar som</button>
     <details class="tb-drop" id="tb-notif">
       <summary class="tb-icon" aria-label="Notificações" title="Notificações"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 1112 0v5l1.5 2h-15zM10 20a2 2 0 004 0"/></svg><span class="tb-count" id="tb-notif-n" hidden></span></summary>
       <div class="tb-panel wide" role="region" aria-label="Notificações">
@@ -27,6 +28,7 @@ $onInbox = ($active ?? '') === 'inbox';
         <button type="button" class="tb-item" id="my-password"><svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/></svg><span>Trocar senha</span></button>
         <?php endif ?>
         <button type="button" class="tb-item" id="sound-toggle" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M4 10v4h4l5 4V6L8 10zM16 9a4 4 0 010 6M18.5 6.5a7.5 7.5 0 010 11"/></svg><span><b>Som de alerta</b><small id="sound-state">Ligado: toca quando chega mensagem</small></span></button>
+        <button type="button" class="tb-item" id="notify-toggle" aria-pressed="false" hidden><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg><span><b>Avisos na área de trabalho</b><small id="notify-state">Desligado: clique para ligar</small></span></button>
         <div class="tb-sep"></div>
         <form method="post" action="/logout"><input type="hidden" name="csrf" value="<?= htmlspecialchars($csrf) ?>"><button class="tb-item"><svg viewBox="0 0 24 24"><path d="M10 5H5v14h5M14 8l4 4-4 4M18 12H9"/></svg><span>Sair</span></button></form>
       </div>

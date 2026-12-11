@@ -111,7 +111,8 @@ async function openConversation(id) {
   if (state.attach && $('#reply')) { const f = state.attach; pickAttach(f, draft ? !draft.focus : true); }
   renderContact(contact, c);
   state.ctx = { nome: contact.name || '', protocolo: proto(c.helpdesk_protocol || c.protocol), setor: sectorName(c.sector_id), atendente: (state.me.name || '').split(' (')[0] };
-  if ((c.unread > 0 || Number(c.transfer_pending)) && can_act) api(`/api/conversations/${id}/read`, { method: 'POST' }).catch(() => {});
+  state.readLater = (c.unread > 0 || Number(c.transfer_pending)) && can_act && document.hidden ? id : null;
+  if ((c.unread > 0 || Number(c.transfer_pending)) && can_act && !document.hidden) api(`/api/conversations/${id}/read`, { method: 'POST' }).catch(() => {});
   document.querySelectorAll('#conversations li').forEach((li) => li.classList.toggle('active', li.dataset.id == id));
 }
 
@@ -630,16 +631,16 @@ function connect() {
   ['conversation.created', 'conversation.updated', 'conversation.transferred', 'message.created', 'message.ack', 'message.media'].forEach((t) =>
     es.addEventListener(t, (ev) => {
       const d = JSON.parse(ev.data);
-      if (t === 'message.created' && d.direction === 'in') {
-        window.talkAlert?.();
-        if (document.hidden) document.title = '(nova) Connect Talk';
-      }
-      if (t === 'conversation.created') window.talkAlert?.();
-      if (t.startsWith('conversation.')) window.talkCheck?.(); // fila, transferência: o sino confere na hora
+      window.talkEvent?.(t, d); // som, aviso na área de trabalho e sino (topbar.js)
       scheduleRefresh(d.conversation_id);
     }));
 }
-document.addEventListener('visibilitychange', () => { if (!document.hidden) document.title = 'Connect Talk'; });
+// voltou para o Talk: a conversa aberta conta como lida agora (com a aba escondida ela fica "não lida")
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && state.readLater && state.readLater == state.current) { const id = state.readLater; state.readLater = null; api(`/api/conversations/${id}/read`, { method: 'POST' }).then(() => { loadList(); window.talkCheck?.(); }).catch(() => {}); }
+});
+// clique no aviso da área de trabalho: abre a conversa aqui mesmo
+window.talkOpen = (id) => openConversation(Number(id)).catch((err) => toast(err.message));
 
 // ------------------------------------------------------------ início
 (async function init() {

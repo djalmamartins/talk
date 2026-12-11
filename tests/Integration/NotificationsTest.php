@@ -37,6 +37,7 @@ final class NotificationsTest extends DbTestCase
         $this->assertSame(['unread' => 1], $kinds($b));
         $this->assertSame('2 mensagens novas nos seus atendimentos.', $b['items'][0]['text']);
         $this->assertSame('/?aba=mine', $b['items'][0]['href']);
+        $this->assertSame(2, $b['items'][0]['msgs'], 'quantidade de mensagens para a bolinha de Atendimentos');
 
         // agendamento que falhou (setor Financeiro) e número desconectado (só o supervisor vê)
         $conv = $this->conv($c);
