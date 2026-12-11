@@ -879,7 +879,8 @@ try {
                 case 'attach':
                     [$bytes, $mime, $fname] = $upload();
                     $json(['message_id' => $svc->sendFile($id, $me, $bytes, $mime, $fname, isset($_POST['caption']) ? (string) $_POST['caption'] : null,
-                        ($_POST['sign'] ?? '1') !== '0' ? explode(' (', (string) ($_SESSION['user_name'] ?? ''))[0] : null)]);
+                        ($_POST['sign'] ?? '1') !== '0' ? explode(' (', (string) ($_SESSION['user_name'] ?? ''))[0] : null,
+                        ($_POST['voice'] ?? '') === '1')]);
                 case 'reply':
                     $json(['message_id' => $svc->reply($id, $me, (string) ($b['text'] ?? ''), ($b['sign'] ?? true) ? explode(' (', (string) ($_SESSION['user_name'] ?? ''))[0] : null)]);
                 case 'transfer':

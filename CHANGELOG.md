@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.11.0] — 2026-12-11 — gravar e enviar áudio de voz
+Pedido do Djalma em 11/12/2026: "agora eu preciso enviar audio". Vem depois da 1.10.4.
+### Adicionado
+- **Microfone no campo de resposta** da conversa (ao lado do clipe e dos emojis): toque para gravar; a barra mostra o
+  tempo, **Parar** (para ouvir antes) e **Descartar**. **Enviar** (ou Enter) manda o áudio; Esc descarta. Funciona no
+  computador, no tablet e no navegador do celular (Chrome, Edge, Firefox e Safari). Para em 10 minutos.
+- O cliente recebe como **áudio de voz** do WhatsApp (a mensagem com microfone, não um arquivo): o Talk converte a
+  gravação do navegador (WebM no Chrome, MP4 no Safari) para Ogg/Opus com o ffmpeg que já vem na imagem do Pi, e a
+  Evolution envia como PTT. Pela API oficial vai o mesmo Ogg/Opus. Sem ffmpeg, vai o original e a Evolution converte.
+- Avisos em janela do Talk quando o navegador não libera o microfone (permissão negada, sem microfone ou endereço sem
+  https).
+### Limite
+- O navegador só libera o microfone com o Talk em **https** (produção já é https). O app do celular (Expo) ainda não
+  grava áudio; isso fica para uma versão do app.
+
 ## [1.10.4] — 2026-12-11 — número dos boletos só envia
 Pedidos do Djalma em 08/12 ("qual número envia os boletos") e 11/12/2026 (bloquear o número do financeiro para não
 responder por ele, com um aviso e a conversa seguindo pela central de atendimento, sem custo alto da Meta).
