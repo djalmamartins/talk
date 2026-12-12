@@ -86,6 +86,7 @@ async function openGroup(id) {
       <div><b>${esc(r.group.name)}</b><small class="meta">Grupo · não abre atendimento${r.group.erp_on ? ` · <button type="button" class="link" id="gp-condo">${r.group.condominium ? '🏢 ' + esc(r.group.condominium.name) : 'Escolher o condomínio'}</button>` : ''}</small></div>
       <div class="gp-actions">
         ${pending ? `<button type="button" id="gp-handled" title="Dar as marcações por vistas sem responder">Já vi (${pending})</button>` : ''}
+        ${state.canSend ? '<button type="button" id="gp-invite" title="Mandar no privado de alguém o link para entrar neste grupo">✉️ Enviar convite</button>' : ''}
         ${state.canSend ? '<button type="button" id="gp-poll">📊 Enquete</button>' : ''}
       </div>
     </header>
@@ -213,6 +214,83 @@ rdlg.addEventListener('click', (e) => {
   if (e.target.closest('#pr-reload')) openResult(rdlg.dataset.poll);
 });
 
+// ---- convite para entrar no grupo (12/12/2026): escolhe um contato (cadastro do ERP) ou digita o número; a pessoa
+// recebe no privado o link do grupo e entra se quiser. Só com a Connect administradora do grupo.
+const idlg = $('#invite-dialog');
+const inv = { contact: null, phone: '', edited: false, group: '', timer: null };
+const firstName = (n) => String(n || '').trim().split(/\s+/)[0] || '';
+const inviteText = (name) => `Olá${firstName(name) ? ' ' + firstName(name) : ''}! Aqui é da Connect Condomínios. Você está convidado(a) para entrar no grupo *${inv.group}* no WhatsApp. Para entrar, é só tocar no link abaixo e depois em "Entrar no grupo".`;
+const onlyDigits = (s) => String(s || '').replace(/\D+/g, '');
+const INV_ST = { sent: 'enviado', failed: 'não saiu' };
+function invHistory(list) {
+  $('#inv-history').hidden = !list.length;
+  $('#inv-list').innerHTML = list.map((i) => `<li><b>${esc(i.name || fmtPhone(i.phone))}</b>${i.name ? ` <small class="meta">${esc(fmtPhone(i.phone))}</small>` : ''}
+    <small class="meta"> · ${esc(stamp(i.created_at))}${i.by ? ' · ' + esc(i.by) : ''}</small> <span class="inv-st st-${esc(i.status)}" title="${esc(i.error || '')}">${INV_ST[i.status] || ''}</span></li>`).join('');
+}
+function invChoose(c) {
+  inv.contact = c; inv.phone = c ? c.phone : onlyDigits($('#inv-q').value);
+  const el = $('#inv-chosen');
+  el.hidden = !c;
+  el.innerHTML = c ? `Vai para <b>${esc(c.name || 'Sem nome')}</b> · ${esc(fmtPhone(c.phone))} <button type="button" class="link" id="inv-clear" aria-label="Trocar">trocar</button>` : '';
+  $('#inv-results').hidden = true;
+  if (!inv.edited) $('#inv-text').value = inviteText(c?.name);
+}
+async function invSearch() {
+  const q = $('#inv-q').value.trim(); const ul = $('#inv-results');
+  inv.contact = null; inv.phone = onlyDigits(q); $('#inv-chosen').hidden = true;
+  if (!inv.edited) $('#inv-text').value = inviteText(null);
+  if (q.length < 2) { ul.hidden = true; return; }
+  try {
+    const r = await api(`/api/contacts?${new URLSearchParams({ q })}`);
+    const items = r.items.filter((c) => c.phone).slice(0, 8);
+    const typed = onlyDigits(q).length >= 10 ? `<li><button type="button" role="option" data-typed="1">Enviar para o número digitado <b>${esc(fmtPhone(onlyDigits(q).length <= 11 ? '55' + onlyDigits(q) : onlyDigits(q)))}</b></button></li>` : '';
+    ul.innerHTML = items.map((c, i) => {
+      const d = (() => { try { return JSON.parse(c.erp_snapshot || 'null') || {}; } catch { return {}; } })();
+      return `<li><button type="button" role="option" data-i="${i}"><b>${esc(c.name || 'Sem nome')}</b> <small class="meta">${esc(fmtPhone(c.phone))}${d.condominio ? ' · ' + esc(d.condominio) + (d.unidade ? ' ' + esc(d.unidade) : '') : ''}</small></button></li>`;
+    }).join('') + typed || '<li class="meta">Nenhum contato. Digite o número com DDD.</li>';
+    ul.hidden = false; ul.items = items;
+  } catch (err) { ul.hidden = false; ul.innerHTML = `<li class="meta">${esc(err.message)}</li>`; }
+}
+async function openInvite() {
+  inv.contact = null; inv.phone = ''; inv.edited = false; inv.group = state.group?.name || 'do condomínio';
+  $('#inv-group').textContent = inv.group; $('#inv-q').value = ''; $('#inv-results').hidden = true; $('#inv-chosen').hidden = true;
+  $('#inv-error').hidden = true; $('#inv-block').hidden = true; $('#inv-body').hidden = false; $('#inv-send').disabled = true;
+  $('#inv-text').value = inviteText(null); invHistory([]);
+  idlg.showModal(); $('#inv-q').focus();
+  try {
+    const r = await api(`/api/groups/${state.current}/invite`);
+    invHistory(r.invites);
+    if (!r.can_invite) { $('#inv-block').hidden = false; $('#inv-block').textContent = r.reason; $('#inv-body').hidden = true; return; }
+    $('#inv-send').disabled = false;
+  } catch (err) { $('#inv-block').hidden = false; $('#inv-block').textContent = err.message; $('#inv-body').hidden = true; }
+}
+$('#inv-q').addEventListener('input', () => { clearTimeout(inv.timer); inv.timer = setTimeout(invSearch, 250); });
+$('#inv-text').addEventListener('input', () => { inv.edited = true; });
+$('#inv-results').addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.typed) { invChoose(null); $('#inv-chosen').hidden = false; $('#inv-chosen').innerHTML = `Vai para o número <b>${esc(fmtPhone(onlyDigits($('#inv-q').value).length <= 11 ? '55' + onlyDigits($('#inv-q').value) : onlyDigits($('#inv-q').value)))}</b>`; return; }
+  invChoose($('#inv-results').items[Number(b.dataset.i)]);
+});
+$('#inv-chosen').addEventListener('click', (e) => { if (e.target.closest('#inv-clear')) { invChoose(null); $('#inv-q').value = ''; $('#inv-q').focus(); } });
+// Enter na busca escolhe o primeiro da lista (e não fecha o modal, que é o padrão do formulário)
+$('#inv-q').addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter') return;
+  e.preventDefault();
+  const first = $('#inv-results').hidden ? null : $('#inv-results button'); if (first) first.click();
+});
+$('#inv-send').addEventListener('click', async () => {
+  const err = $('#inv-error'); err.hidden = true;
+  const phone = inv.contact ? null : onlyDigits($('#inv-q').value);
+  if (!inv.contact && (!phone || phone.length < 10)) { err.hidden = false; err.textContent = 'Escolha um contato da lista ou digite o número com DDD.'; return; }
+  const btn = $('#inv-send'); btn.disabled = true; btn.textContent = 'Enviando…';
+  try {
+    const r = await api(`/api/groups/${state.current}/invite`, { method: 'POST', body: { contact_id: inv.contact?.id ?? null, phone, text: $('#inv-text').value } });
+    idlg.close();
+    aviso(`Convite enviado para ${r.name || fmtPhone(r.phone)}. Quando a pessoa tocar no link, ela entra no grupo.`, { titulo: 'Convite enviado' });
+  } catch (e2) { err.hidden = false; err.textContent = e2.message; }
+  finally { btn.disabled = false; btn.textContent = 'Enviar convite'; }
+});
+
 // ---- condomínio do grupo (modal interno)
 const cdlg = $('#condo-dialog');
 async function openCondo() {
@@ -237,6 +315,7 @@ $('#gp-chat').addEventListener('click', async (e) => {
   const r = e.target.closest('[data-reply]'); if (r) { setReply(Number(r.dataset.reply)); return; }
   if (e.target.closest('#gp-unreply')) { setReply(null); return; }
   if (e.target.closest('#gp-poll')) { openPoll(); return; }
+  if (e.target.closest('#gp-invite')) { openInvite(); return; }
   const pr = e.target.closest('[data-poll]'); if (pr) { openResult(Number(pr.dataset.poll)); return; }
   if (e.target.closest('#gp-condo')) { openCondo(); return; }
   if (e.target.closest('#gp-handled')) {

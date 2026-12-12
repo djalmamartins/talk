@@ -389,6 +389,24 @@ final class EvolutionGateway implements WhatsAppGateway, GroupMessenger
         return $out;
     }
 
+    /** GET /group/inviteCode: { inviteUrl, inviteCode }. Sem ser admin, o WhatsApp recusa (not-authorized). */
+    public function groupInviteLink(string $groupJid): string
+    {
+        $url = rtrim((string) $this->config['base_url'], '/') . '/group/inviteCode/' . rawurlencode((string) $this->config['instance'])
+            . '?groupJid=' . rawurlencode($groupJid);
+        $r = $this->http->request('GET', $url, null, ['apikey' => (string) $this->config['api_key']]);
+        $data = json_decode($r['body'], true) ?: [];
+        $link = (string) ($data['inviteUrl'] ?? '');
+        if ($link === '' && !empty($data['inviteCode'])) {
+            $link = 'https://chat.whatsapp.com/' . $data['inviteCode'];
+        }
+        if ($r['status'] >= 300 || !str_starts_with($link, 'https://chat.whatsapp.com/')) {
+            $msg = $data['response']['message'] ?? $data['message'] ?? "HTTP {$r['status']}";
+            throw new GatewayException('Evolution: ' . (is_array($msg) ? (string) ($msg[0] ?? '') : (string) $msg));
+        }
+        return $link;
+    }
+
     private function sent(array $r): SendResult
     {
         $data = json_decode($r['body'], true) ?: [];

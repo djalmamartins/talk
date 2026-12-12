@@ -872,6 +872,15 @@ try {
             $app['groups']->setCondominium($gid, !empty($b['id']) ? (int) $b['id'] : null, (string) ($b['name'] ?? ''));
             $json(['ok' => true]);
         }
+        // convite para entrar no grupo (só com a Connect administradora): GET diz se dá e mostra os últimos, POST manda
+        if (preg_match('#^/api/groups/(\d+)/invite$#', $path, $m)) {
+            if ($method === 'GET') {
+                $json($app['groups']->inviteInfo((int) $m[1]));
+            }
+            $b = $body();
+            $json($app['groups']->invite($me, (int) $m[1], !empty($b['contact_id']) ? (int) $b['contact_id'] : null,
+                isset($b['phone']) ? (string) $b['phone'] : null, isset($b['text']) ? (string) $b['text'] : null), 201);
+        }
         if (preg_match('#^/api/group-polls/(\d+)$#', $path, $m) && $method === 'GET') {
             $json($app['groups']->pollResult((int) $m[1]));
         }

@@ -23,4 +23,10 @@ interface GroupMessenger
      * @return list<array{jid:string, phone:?string, lid:?string, name:?string, admin:bool}>
      */
     public function groupParticipants(string $groupJid): array;
+
+    /**
+     * Link de convite do grupo (https://chat.whatsapp.com/…). O WhatsApp só entrega para administrador do grupo:
+     * sem ser admin, lança GatewayException.
+     */
+    public function groupInviteLink(string $groupJid): string;
 }

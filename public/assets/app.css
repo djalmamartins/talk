@@ -774,3 +774,14 @@ dialog.pr-dialog{width:min(620px,94vw);max-height:88vh;overflow-x:hidden;overflo
 .pl-bar::after{content:"";position:absolute;inset:0 auto 0 0;width:var(--w);background:#12804A;border-radius:4px}
 .pl-show{display:block;width:calc(100% + 20px);margin:8px -10px -8px;padding:10px;border:0;border-top:1px solid rgba(0,0,0,.08);border-radius:0 0 10px 10px;background:none;color:#0B5C34;font-weight:600}
 .pl-show:hover{background:rgba(18,128,74,.06)}
+/* convite para o grupo (1.13.x) */
+dialog.inv-dialog{width:min(520px,94vw);padding:24px}
+.gp-invite textarea{width:100%;resize:vertical;font:inherit}
+.inv-results{list-style:none;margin:-4px 0 8px;padding:4px;border:1px solid var(--line);border-radius:8px;max-height:220px;overflow:auto}
+.inv-results button{display:block;width:100%;text-align:left;background:none;border:0;padding:8px;border-radius:6px;cursor:pointer;font:inherit}
+.inv-results button:hover,.inv-results button:focus-visible{background:var(--soft,#eef5f0)}
+.inv-chosen{background:var(--soft,#eef5f0);padding:8px 10px;border-radius:8px}
+.inv-block{background:#fff5e6;border:1px solid #f0c98a;color:#7a4b00;padding:10px 12px;border-radius:8px}
+.inv-history{margin-top:10px;font-size:13px}.inv-history ul{list-style:none;padding:0;margin:6px 0 0;max-height:160px;overflow:auto}
+.inv-history li{padding:4px 0;border-bottom:1px solid var(--line)}
+.inv-st{font-size:12px}.inv-st.st-sent{color:#12804A}.inv-st.st-failed{color:#b42318}
