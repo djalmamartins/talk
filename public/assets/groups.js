@@ -40,12 +40,21 @@ async function loadList() {
 }
 
 const ERP_ST = { pending: 'enviando ao ERP', synced: 'guardada no ERP', failed: 'não foi ao ERP', none: '' };
+// enquete no jeito do WhatsApp (pedido do Djalma em 12/12/2026): opção, rostinhos de quem votou, total e barra
+const initials = (n) => { const w = String(n || '?').replace(/[^\p{L}\p{N} ]/gu, '').trim().split(/\s+/); return ((w[0]?.[0] || '?') + (w.length > 1 ? w[w.length - 1][0] : '')).toUpperCase(); };
+const hue = (n) => [...String(n || '')].reduce((a, c) => (a * 31 + c.codePointAt(0)) % 360, 7);
+const faces = (list) => list.map((n) => `<span class="pl-face" style="--h:${hue(n)}" title="${esc(n)}">${esc(initials(n))}</span>`).join('');
 function pollBody(p) {
-  const max = Math.max(1, ...p.tally.map((t) => t.votes));
-  return `<b>📊 ${esc(p.question)}</b>${p.multiple ? ' <small class="meta">(várias escolhas)</small>' : ''}
-    <ul class="gp-tally">${p.tally.map((t) => `<li><span>${esc(t.option)}</span><i style="--w:${Math.round((t.votes / max) * 100)}%"></i><b>${t.votes}</b></li>`).join('')}</ul>
-    <small class="meta">${p.voters} pessoa${p.voters === 1 ? '' : 's'} votou${p.voters === 1 ? '' : 'aram'}</small>
-    ${p.erp ? `<small class="gp-erp-tag st-${esc(p.erp.status)}" title="${esc(p.erp.error || '')}">ERP: ${esc(p.erp.assembly || '')}${p.erp.item ? ' · ' + esc(p.erp.item) : ''} · ${ERP_ST[p.erp.status] || ''}</small>` : ''}`;
+  const total = Math.max(1, p.voters);
+  return `<b class="pl-q">${esc(p.question)}</b>
+    <small class="pl-hint">${p.multiple ? 'Selecione uma ou mais opções' : 'Selecione uma opção'}</small>
+    <ul class="pl-opts">${p.tally.map((t) => `<li>
+      <span class="pl-radio${p.multiple ? ' sq' : ''}" aria-hidden="true"></span>
+      <span class="pl-name">${esc(t.option)}</span>
+      <span class="pl-who">${faces(t.faces || [])}<b>${t.votes}</b></span>
+      <i class="pl-bar" style="--w:${Math.round((t.votes / total) * 100)}%"></i></li>`).join('')}</ul>
+    ${p.erp ? `<small class="gp-erp-tag st-${esc(p.erp.status)}" title="${esc(p.erp.error || '')}">ERP: ${esc(p.erp.assembly || '')}${p.erp.item ? ' · ' + esc(p.erp.item) : ''} · ${ERP_ST[p.erp.status] || ''}</small>` : ''}
+    <button type="button" class="pl-show gp-result-btn" data-poll="${p.id}">Mostrar votos${p.voters ? ` (${p.voters})` : ''}</button>`;
 }
 
 function bubble(m) {
@@ -156,6 +165,54 @@ dlg.addEventListener('close', async () => {
   } catch (err) { aviso(err.message, { erro: true }); }
 });
 
+// ---- resultado da enquete (modal interno): placar, quem votou em quê e quem do grupo ainda não votou
+const rdlg = $('#poll-result');
+const stamp = (d) => { const t = time(d); return t.toDateString() === new Date().toDateString() ? hhmm(d) : `${when(d)} ${hhmm(d)}`; };
+const person = (x) => `<b>${esc(x.name || fmtPhone(x.phone) || 'Sem nome')}</b>${x.name && x.phone ? ` <small class="meta">${esc(fmtPhone(x.phone))}</small>` : ''}`;
+function resultHtml(r) {
+  const max = Math.max(1, ...r.tally.map((t) => t.votes));
+  const pend = r.pending;
+  return `<h3>📊 ${esc(r.question)}</h3>
+    <p class="meta">${esc(r.group)} · enviada ${esc(new Date(r.sent_at.replace(' ', 'T')).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }))}${r.created_by ? ' por ' + esc(r.created_by) : ''}${r.multiple ? ' · várias escolhas' : ''}</p>
+    ${r.erp ? `<p class="gp-erp-tag st-${esc(r.erp.status)}">ERP: ${esc(r.erp.assembly || '')}${r.erp.item ? ' · ' + esc(r.erp.item) : ''} · ${ERP_ST[r.erp.status] || ''}${r.erp.error ? ' (' + esc(r.erp.error) + ')' : ''}</p>` : ''}
+    <div class="pr-sum">
+      <span><b>${r.voters}</b> votaram</span>
+      ${pend ? `<span><b>${pend.length}</b> não votaram</span><span><b>${r.members}</b> no grupo</span>` : ''}
+    </div>
+    <ul class="gp-tally pr-tally">${r.tally.map((t) => `<li><span>${esc(t.option)}</span><i style="--w:${Math.round((t.votes / max) * 100)}%"></i><b>${t.votes} <small class="meta">· ${t.percent}%</small></b></li>`).join('')}</ul>
+    <div class="pr-tabs" role="tablist">
+      <button type="button" role="tab" class="sel" data-tab="voted" aria-selected="true">Votaram (${r.voters})</button>
+      <button type="button" role="tab" data-tab="pending" aria-selected="false">Não votaram${pend ? ` (${pend.length})` : ''}</button>
+    </div>
+    <div class="pr-list" data-list="voted">${r.voters ? r.tally.map((t) => {
+      const who = r.voted.filter((v) => v.options.includes(t.option));
+      return `<section class="pr-opt"><h4>${esc(t.option)} <small class="meta">${t.votes} voto${t.votes === 1 ? '' : 's'}</small></h4>
+        <ul>${who.map((v) => `<li>${faces([v.name || fmtPhone(v.phone)])}${person(v)}${v.changed ? '<small class="meta" title="Mudou o voto; vale o último">mudou o voto</small>' : ''}<time class="meta">${esc(stamp(v.voted_at))}</time></li>`).join('') || '<li class="meta">Ninguém escolheu.</li>'}</ul></section>`;
+    }).join('') : '<p class="meta">Ninguém votou ainda.</p>'}</div>
+    <ul class="pr-list" data-list="pending" hidden>${pend ? (pend.map((x) => `<li>${faces([x.name || fmtPhone(x.phone) || '?'])}${person(x)}${x.admin ? '<small class="meta">admin do grupo</small>' : ''}</li>`).join('') || '<li class="meta">Todo mundo do grupo já votou.</li>')
+      : `<li class="meta">${esc(r.members_error || 'Lista de membros indisponível.')}</li>`}</ul>
+    <p class="meta pr-note">Vale o último voto de cada pessoa. No WhatsApp, todos do grupo veem os votos.</p>
+    <menu><button type="button" id="pr-reload">Atualizar</button><button value="ok" class="primary">Fechar</button></menu>`;
+}
+async function openResult(id) {
+  rdlg.dataset.poll = id;
+  const f = $('form', rdlg);
+  if (!rdlg.open) { f.innerHTML = '<p class="meta">Carregando…</p>'; rdlg.showModal(); }
+  try {
+    const tab = $('.pr-tabs .sel', rdlg)?.dataset.tab || 'voted';
+    f.innerHTML = resultHtml(await api(`/api/group-polls/${id}`));
+    showTab(tab);
+  } catch (err) { rdlg.close(); aviso(err.message, { erro: true }); }
+}
+function showTab(tab) {
+  rdlg.querySelectorAll('.pr-tabs [data-tab]').forEach((b) => { const on = b.dataset.tab === tab; b.classList.toggle('sel', on); b.setAttribute('aria-selected', on ? 'true' : 'false'); });
+  rdlg.querySelectorAll('.pr-list').forEach((l) => { l.hidden = l.dataset.list !== tab; });
+}
+rdlg.addEventListener('click', (e) => {
+  const t = e.target.closest('[data-tab]'); if (t) { showTab(t.dataset.tab); return; }
+  if (e.target.closest('#pr-reload')) openResult(rdlg.dataset.poll);
+});
+
 // ---- condomínio do grupo (modal interno)
 const cdlg = $('#condo-dialog');
 async function openCondo() {
@@ -180,6 +237,7 @@ $('#gp-chat').addEventListener('click', async (e) => {
   const r = e.target.closest('[data-reply]'); if (r) { setReply(Number(r.dataset.reply)); return; }
   if (e.target.closest('#gp-unreply')) { setReply(null); return; }
   if (e.target.closest('#gp-poll')) { openPoll(); return; }
+  const pr = e.target.closest('[data-poll]'); if (pr) { openResult(Number(pr.dataset.poll)); return; }
   if (e.target.closest('#gp-condo')) { openCondo(); return; }
   if (e.target.closest('#gp-handled')) {
     if (!(await confirmar('As marcações deste grupo ficam como vistas, sem mandar resposta no grupo.', { titulo: 'Dar por visto?', ok: 'Já vi' }))) return;
@@ -208,6 +266,7 @@ function connect() {
       if (d.group_id === state.current && !typing) openGroup(state.current).catch(() => {});
       else if (d.group_id === state.current) { api(`/api/groups/${state.current}/messages`).then((r) => { state.msgs = r.items; const box = $('#gp-msgs'); const end = box.scrollHeight - box.scrollTop - box.clientHeight < 40; box.innerHTML = r.items.map(bubble).join(''); if (end) box.scrollTop = box.scrollHeight; }).catch(() => {}); loadList().catch(() => {}); }
       else loadList().catch(() => {});
+      if (d.poll_id && rdlg.open && Number(rdlg.dataset.poll) === d.poll_id) openResult(d.poll_id);
       if (d.mention) window.talkCheck?.();
     }, 400);
   });

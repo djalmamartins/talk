@@ -23,6 +23,12 @@ final class LabGateway implements WhatsAppGateway, GroupMessenger
         return null;
     }
 
+    /** Laboratório: o simulador não tem grupo de verdade, então não há lista de membros. */
+    public function groupParticipants(string $groupJid): array
+    {
+        throw new GatewayException('Laboratório: sem lista de membros do grupo.');
+    }
+
     public function sendText(string $toPhone, string $text): SendResult
     {
         return new SendResult('LAB-' . bin2hex(random_bytes(8)));
