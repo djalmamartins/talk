@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.14.1] — 2026-12-12 — ícones de traço nos grupos
+Pedido do Djalma em 12/12/2026: "coloca a lupa só em ícone".
+### Alterado
+- Lupa, menu ⋯ e os itens do menu e de "Dados do grupo" passam a usar ícones de traço iguais aos do resto do Talk,
+  no lugar dos emojis coloridos.
+
 ## [1.14.0] — 2026-12-12 — grupos como no WhatsApp e convite para entrar no grupo
 Pedido do Djalma em 12/12/2026: "um botão enviar convite para entrar no grupo... seleciona o número... vai ser mais
 educado" e "aparecer a imagem do grupo com o nome do prédio" como no WhatsApp. Inclui a 1.12.1 (#27) e a 1.13.0 (#26).
