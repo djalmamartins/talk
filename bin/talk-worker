@@ -90,7 +90,7 @@ while (!$stop) {
             $lastPhotos = time();
             $app['photos']->run();
         }
-        $sent = $worker->runOnce() + $worker->fetchMedia() + $app['campaigns']->runDue(); // envio em massa no ritmo de cada campanha
+        $sent = $worker->runOnce() + $worker->fetchMedia() + $app['groups']->fetchMedia() + $app['campaigns']->runDue(); // envio em massa no ritmo de cada campanha
         $errors = 0;
         if ($sent === 0) {
             usleep(500_000);

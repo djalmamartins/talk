@@ -356,6 +356,13 @@ final class EvolutionGateway implements WhatsAppGateway, GroupMessenger, Profile
             }
         }
         $mentioned = array_values(array_filter(array_map('strval', (array) ($ctx['mentionedJid'] ?? []))));
+        $media = null;
+        foreach (['imageMessage', 'stickerMessage', 'audioMessage', 'videoMessage', 'ptvMessage', 'documentMessage'] as $mk) {
+            if (is_array($msg[$mk] ?? null)) {
+                $media = $msg[$mk] + ($mk === 'stickerMessage' ? ['mimetype' => 'image/webp'] : []);
+                break;
+            }
+        }
         return new GroupMessage(
             groupJid: $groupJid,
             providerMessageId: (string) $key['id'],
@@ -367,6 +374,8 @@ final class EvolutionGateway implements WhatsAppGateway, GroupMessenger, Profile
             mentioned: $mentioned,
             quotedId: !empty($ctx['stanzaId']) ? (string) $ctx['stanzaId'] : null,
             quotedParticipant: !empty($ctx['participant']) ? (string) $ctx['participant'] : null,
+            mediaMime: $media ? (string) ($media['mimetype'] ?? '') ?: null : null,
+            mediaSource: $media && !empty($key['id']) ? ['key' => $key, 'message' => self::slim($raw)] : null,
         );
     }
 
@@ -395,6 +404,12 @@ final class EvolutionGateway implements WhatsAppGateway, GroupMessenger, Profile
             'number' => $remoteJid, 'text' => $text,
             'quoted' => ['key' => $key, 'message' => ['conversation' => (string) ($quoted['text'] ?? '')]],
         ], ['apikey' => (string) $this->config['api_key']]));
+    }
+
+    public function sendContact(string $remoteJid, string $name, string $phone): SendResult
+    {
+        return $this->sent($this->http->postJson($this->url('sendContact'), ['number' => $remoteJid,
+            'contact' => [['fullName' => $name, 'wuid' => $phone, 'phoneNumber' => '+' . $phone]]], ['apikey' => (string) $this->config['api_key']]));
     }
 
     public function react(string $remoteJid, string $messageId, bool $fromMe, ?string $participant, string $emoji): void

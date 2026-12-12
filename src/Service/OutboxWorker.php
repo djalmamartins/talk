@@ -51,6 +51,14 @@ final class OutboxWorker
                 // resposta citando uma mensagem (1.13.0): sai como "Responder" do WhatsApp; sem como citar, vai sem a citação
                 $controls = $job['q_pid'] !== null && $job['media_path'] === null && !\ConnectTalk\Support\Phone::isTest((string) $job['to_phone'])
                     ? $this->gateways->controlsFor((int) $job['channel_id']) : null;
+                if ($job['type'] === 'contact' && preg_match('/^👤 (.+)\n(\d{10,15})$/u', (string) $job['body'], $ct)) {
+                    // cartão de contato (1.13.0): só pelos números de QR Code
+                    $cc = \ConnectTalk\Support\Phone::isTest((string) $job['to_phone']) ? null : $this->gateways->controlsFor((int) $job['channel_id']);
+                    if ($cc === null) {
+                        throw new \RuntimeException('Este número não envia contato.');
+                    }
+                    $result = $cc->sendContact($job['to_phone'] . '@s.whatsapp.net', $ct[1], $ct[2]);
+                } else {
                 $result = $controls !== null
                     ? $controls->sendQuoted($job['to_phone'] . '@s.whatsapp.net', (string) $job['body'],
                         ['id' => (string) $job['q_pid'], 'fromMe' => $job['q_dir'] === 'out', 'participant' => null, 'text' => $job['q_body']])
@@ -58,6 +66,7 @@ final class OutboxWorker
                     ? $gw->sendMedia($job['to_phone'], (string) $job['type'], $this->media->absolute((string) $job['media_path']),
                         (string) $job['media_mime'], (string) $job['media_name'], $job['body'])
                     : $gw->sendText($job['to_phone'], (string) $job['body']));
+                }
                 $this->db->run("UPDATE talk_outbox SET status = 'sent', last_error = NULL WHERE id = ?", [$job['id']]);
                 $this->db->run("UPDATE talk_messages SET ack = 'sent', provider_message_id = ? WHERE id = ?", [$result->providerMessageId, $job['message_id']]);
                 $this->ack((int) $job['conversation_id'], (int) $job['message_id'], 'sent');

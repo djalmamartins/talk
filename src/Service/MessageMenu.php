@@ -98,6 +98,30 @@ final class MessageMenu
         return $n;
     }
 
+    /** Cartão de contato (nome e telefone) para o cliente: sai pela fila de envio. */
+    public function sendContact(StaffMember $u, int $convId, string $name, string $phone): int
+    {
+        [$name, $phone] = self::checkContact($name, $phone);
+        return $this->conversations->forwardInto($convId, $u, "👤 $name\n$phone", 'contact', null, false);
+    }
+
+    /** @return array{0:string, 1:string} nome e telefone (só dígitos, com DDI) */
+    public static function checkContact(string $name, string $phone): array
+    {
+        $name = trim(preg_replace('/\s+/u', ' ', $name) ?? '');
+        $phone = preg_replace('/\D+/', '', $phone) ?? '';
+        if (strlen($phone) === 10 || strlen($phone) === 11) {
+            $phone = '55' . $phone;
+        }
+        if ($name === '' || mb_strlen($name) > 80) {
+            throw new DomainError('Contato: escreva o nome (até 80 letras).');
+        }
+        if (strlen($phone) < 12 || strlen($phone) > 15) {
+            throw new DomainError('Contato: telefone inválido. Use DDD e número.');
+        }
+        return [$name, $phone];
+    }
+
     /** Reação, mensagem apagada ou editada que o cliente fez no WhatsApp. */
     public function applyEvent(int $channelId, MessageEvent $e): void
     {

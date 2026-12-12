@@ -20,6 +20,11 @@ final class LabGateway implements WhatsAppGateway, GroupMessenger, ProfilePictur
     {
     }
 
+    public function sendContact(string $remoteJid, string $name, string $phone): SendResult
+    {
+        return $this->sendText($remoteJid, $name);
+    }
+
     public function sendQuoted(string $remoteJid, string $text, array $quoted): SendResult
     {
         return $this->sendText($remoteJid, $text);

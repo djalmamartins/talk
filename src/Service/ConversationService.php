@@ -996,9 +996,9 @@ class ConversationService
      * Encaminhar (1.13.0): manda para esta conversa um texto ou um arquivo já guardado no Talk, marcado como
      * encaminhado. Mesma regra do responder: precisa poder atender e a conversa estar na fila ou em atendimento.
      */
-    public function forwardInto(int $convId, StaffMember $u, ?string $body, string $type, ?array $file): int
+    public function forwardInto(int $convId, StaffMember $u, ?string $body, string $type, ?array $file, bool $forwarded = true): int
     {
-        return $this->db->transaction(function () use ($convId, $u, $body, $type, $file) {
+        return $this->db->transaction(function () use ($convId, $u, $body, $type, $file, $forwarded) {
             $conv = $this->lock($convId);
             $this->authorize($u, $conv);
             if ($conv['status'] !== 'open' && $conv['status'] !== 'pending') {
@@ -1015,7 +1015,8 @@ class ConversationService
             if ($file === null && trim((string) $body) === '') {
                 throw new DomainError('Mensagem sem texto para encaminhar.');
             }
-            return $this->queueOutbound($conv, (string) ($body ?? ''), $u->userId, $file !== null ? (string) $file['type'] : 'text', 0, $file, forwarded: true);
+            $type = $file !== null ? (string) $file['type'] : ($type === 'contact' ? 'contact' : 'text');
+            return $this->queueOutbound($conv, (string) ($body ?? ''), $u->userId, $type, 0, $file, forwarded: $forwarded);
         });
     }
 

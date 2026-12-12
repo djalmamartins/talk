@@ -287,4 +287,40 @@ final class MessageMenuTest extends DbTestCase
         $this->expectExceptionMessage('telefone');
         $this->groups->privateTarget($this->groups->messages($gid)['items'][0]['id']);
     }
+
+    public function testMidiaQueChegaNoGrupoEBaixadaParaVerNoTalk(): void
+    {
+        $gid = $this->db->insert('talk_groups', ['channel_id' => $this->channelId, 'jid' => '120363001@g.us', 'name' => 'Aurora']);
+        $this->hook('messages.upsert', ['key' => ['id' => 'GA1', 'remoteJid' => '120363001@g.us', 'participant' => '5531988887777@s.whatsapp.net', 'fromMe' => false],
+            'pushName' => 'Bruno', 'message' => ['imageMessage' => ['mimetype' => 'image/png', 'url' => 'https://mmg.whatsapp.net/x', 'mediaKey' => 'k', 'caption' => 'portão']]]);
+        $m = $this->groups->messages($gid)['items'][0];
+        $this->assertSame('pending', $m['media']['state']);
+        $png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+        $this->http->responses[] = ['status' => 201, 'body' => json_encode(['base64' => $png, 'mimetype' => 'image/png'])];
+        $this->assertSame(1, $this->groups->fetchMedia());
+        $call = end($this->http->calls);
+        $this->assertStringEndsWith('/chat/getBase64FromMediaMessage/connect', $call['url']);
+        $this->assertSame('GA1', $call['body']['message']['key']['id']);
+        $m = $this->groups->messages($gid)['items'][0];
+        $this->assertSame('ok', $m['media']['state']);
+        $this->assertSame('image/png', $this->groups->mediaFor($m['id'])['media_mime']);
+        $this->assertSame('portão', $m['body']);
+    }
+
+    public function testCartaoDeContatoNoAtendimentoENoGrupo(): void
+    {
+        $cid = $this->openConv();
+        $this->menu->sendContact($this->me(), $cid, 'Portaria Aurora', '(31) 3333-4444');
+        (new OutboxWorker($this->db, $this->gateways(), new EventBus($this->db), $this->media))->runOnce();
+        $call = end($this->http->calls);
+        $this->assertStringEndsWith('/message/sendContact/connect', $call['url']);
+        $this->assertSame([['fullName' => 'Portaria Aurora', 'wuid' => '553133334444', 'phoneNumber' => '+553133334444']], $call['body']['contact']);
+        $this->assertSame('sent', $this->db->one("SELECT ack FROM talk_messages WHERE type = 'contact'")['ack']);
+
+        $gid = $this->db->insert('talk_groups', ['channel_id' => $this->channelId, 'jid' => '120363001@g.us', 'name' => 'Aurora']);
+        $this->groups->sendContact(new StaffMember($this->ana), $gid, 'Síndico', '5531988887777');
+        $this->assertSame('120363001@g.us', end($this->http->calls)['body']['number']);
+        $this->expectExceptionMessage('telefone inválido');
+        $this->groups->sendContact(new StaffMember($this->ana), $gid, 'X', '123');
+    }
 }

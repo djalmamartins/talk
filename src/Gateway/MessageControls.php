@@ -25,4 +25,7 @@ interface MessageControls
      * @param array{id:string, fromMe:bool, participant:?string, text:?string} $quoted
      */
     public function sendQuoted(string $remoteJid, string $text, array $quoted): SendResult;
+
+    /** Cartão de contato (nome e telefone), como o "Contato" do clipe do WhatsApp. */
+    public function sendContact(string $remoteJid, string $name, string $phone): SendResult;
 }

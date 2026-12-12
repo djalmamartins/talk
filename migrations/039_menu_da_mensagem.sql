@@ -20,3 +20,4 @@ ALTER TABLE talk_group_messages ADD COLUMN media_path VARCHAR(255) NULL;
 ALTER TABLE talk_group_messages ADD COLUMN media_mime VARCHAR(100) NULL;
 ALTER TABLE talk_group_messages ADD COLUMN media_name VARCHAR(255) NULL;
 ALTER TABLE talk_group_messages ADD COLUMN media_size INT UNSIGNED NULL;
+ALTER TABLE talk_group_messages ADD COLUMN media_source MEDIUMTEXT NULL;

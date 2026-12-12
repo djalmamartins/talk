@@ -918,6 +918,11 @@ try {
                 'protocol' => $c['protocol'], 'contact_id' => (int) $c['contact_id'], 'photo_at' => $c['contact_photo_at'], 'status' => $c['status']], array_slice($convs, 0, 40)),
                 'groups' => array_map(static fn ($g) => ['id' => $g['id'], 'name' => $g['name'], 'photo_at' => $g['photo_at']], array_slice($app['groups']->list($q !== '' ? $q : null), 0, 40))]);
         }
+        if (preg_match('#^/api/(conversations|groups)/(\d+)/contact$#', $path, $m) && $method === 'POST') { // cartão de contato (1.13.0)
+            $b = $body();
+            $json($m[1] === 'groups' ? $app['groups']->sendContact($me, (int) $m[2], (string) ($b['name'] ?? ''), (string) ($b['phone'] ?? ''))
+                : ['message_id' => $app['menu']->sendContact($me, (int) $m[2], (string) ($b['name'] ?? ''), (string) ($b['phone'] ?? ''))], 201);
+        }
         if (preg_match('#^/api/groups/(\d+)/attach$#', $path, $m) && $method === 'POST') {
             [$bytes, $mime, $fname] = $upload();
             $json($app['groups']->sendFile($me, (int) $m[1], $bytes, $mime, $fname, isset($_POST['caption']) ? (string) $_POST['caption'] : null, ($_POST['voice'] ?? '') === '1'), 201);

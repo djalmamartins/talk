@@ -68,6 +68,56 @@ final class GroupService
         $this->events->publish('group.message', null, null, $u->userId, ['group_id' => (int) $g['id'], 'message_id' => $messageId, 'mention' => false]);
     }
 
+    /** Baixa as fotos, áudios, vídeos e arquivos que chegaram nos grupos (até 3 tentativas cada). @return int baixados */
+    public function fetchMedia(int $limit = 5): int
+    {
+        if ($this->media === null) {
+            return 0;
+        }
+        $rows = $this->db->all("SELECT m.id, m.group_id, m.type, m.body, m.media_path, m.media_mime, m.media_source, g.channel_id
+                                  FROM talk_group_messages m JOIN talk_groups g ON g.id = m.group_id
+                                 WHERE m.media_path LIKE 'pending:%' ORDER BY m.id LIMIT " . (int) $limit);
+        $done = 0;
+        foreach ($rows as $r) {
+            $rest = substr((string) $r['media_path'], strlen('pending:'));
+            [$tries, $ref] = preg_match('/^(\d):(.+)$/s', $rest, $mm) ? [(int) $mm[1], $mm[2]] : [0, $rest];
+            if ($this->db->run('UPDATE talk_group_messages SET media_path = ? WHERE id = ? AND media_path = ?', [mb_substr('fetching:' . $ref, 0, 255), $r['id'], $r['media_path']])->rowCount() !== 1) {
+                continue; // outro worker pegou
+            }
+            try {
+                $source = $r['media_source'] !== null ? json_decode((string) $r['media_source'], true) : null;
+                $got = $this->gateways->forChannel((int) $r['channel_id'])->downloadMedia($ref, is_array($source) ? $source : null);
+                $file = $this->media->save($got['bytes'], $got['mime'] ?? $r['media_mime'], $r['type'] === 'document' ? $r['body'] : null);
+                $this->db->run('UPDATE talk_group_messages SET media_path = ?, media_mime = ?, media_name = ?, media_size = ?, media_source = NULL WHERE id = ?',
+                    [$file['path'], $file['mime'], $file['name'], $file['size'], $r['id']]);
+                $done++;
+            } catch (\Throwable $e) {
+                error_log('[talk] mídia do grupo ' . $r['id'] . ': ' . $e->getMessage());
+                $next = $tries + 1 >= 3 ? 'failed:' . $ref : 'pending:' . ($tries + 1) . ':' . $ref;
+                $this->db->run("UPDATE talk_group_messages SET media_path = ?, media_source = IF(? LIKE 'failed:%', NULL, media_source) WHERE id = ?", [mb_substr($next, 0, 255), $next, $r['id']]);
+                if (!str_starts_with($next, 'failed:')) {
+                    continue;
+                }
+            }
+            $this->events->publish('group.message', null, null, null, ['group_id' => (int) $r['group_id'], 'message_id' => (int) $r['id'], 'mention' => false]);
+        }
+        return $done;
+    }
+
+    /** Cartão de contato (nome e telefone) no grupo. */
+    public function sendContact(StaffMember $u, int $groupId, string $name, string $phone): array
+    {
+        [$name, $phone] = MessageMenu::checkContact($name, $phone);
+        $g = $this->find($groupId);
+        $c = $this->controls((int) $g['channel_id']);
+        $body = "👤 $name\n$phone";
+        $id = $this->db->insert('talk_group_messages', ['group_id' => $groupId, 'direction' => 'out', 'user_id' => $u->userId,
+            'type' => 'contact', 'body' => $body, 'status' => 'sending']);
+        $this->send($id, fn () => $c->sendContact((string) $g['jid'], $name, $phone));
+        $this->afterSend($u, $groupId, $id, self::preview('contact', $name));
+        return $this->one($id);
+    }
+
     /** Envia um arquivo (ou áudio gravado, $voice) no grupo. */
     public function sendFile(StaffMember $u, int $groupId, string $bytes, ?string $mime, ?string $name, ?string $caption, bool $voice = false): array
     {
@@ -135,12 +185,12 @@ final class GroupService
         if (!$m || $m['deleted_at'] !== null) {
             throw new DomainError('Mensagem não encontrada.', 404);
         }
-        if ($m['media_path'] !== null) {
+        if (str_starts_with((string) $m['media_path'], 'media/')) {
             return ['type' => $m['type'], 'body' => $m['body'], 'file' => ['path' => $m['media_path'], 'mime' => $m['media_mime'], 'name' => $m['media_name'],
                 'size' => $m['media_size'], 'type' => $m['type']]];
         }
         if (in_array($m['type'], ['image', 'audio', 'video', 'document'], true)) {
-            throw new DomainError('Este arquivo só está no celular da Connect: encaminhe por lá.');
+            throw new DomainError('O arquivo ainda não foi baixado do WhatsApp. Tente de novo daqui a pouco.');
         }
         if (trim((string) $m['body']) === '') {
             throw new DomainError('Mensagem sem texto para encaminhar.');
@@ -152,7 +202,7 @@ final class GroupService
     public function mediaFor(int $messageId): array
     {
         $m = $this->db->one('SELECT media_path, media_mime, media_name FROM talk_group_messages WHERE id = ? AND deleted_at IS NULL', [$messageId]);
-        if (!$m || $m['media_path'] === null) {
+        if (!$m || !str_starts_with((string) $m['media_path'], 'media/')) {
             throw new DomainError('Arquivo não encontrado.', 404);
         }
         return $m;
@@ -261,6 +311,10 @@ final class GroupService
             'mentions_us' => $mentions ? 1 : 0,
             'reply_to_id' => $m->quotedId !== null ? ($this->db->one('SELECT id FROM talk_group_messages WHERE group_id = ? AND provider_message_id = ?', [$group, $m->quotedId])['id'] ?? null) : null,
             'status' => $m->fromMe ? 'sent' : 'received',
+            // foto, áudio, vídeo ou arquivo: o worker baixa (1.13.0), como no atendimento
+            'media_path' => $m->mediaSource !== null ? 'pending:' . $m->providerMessageId : null,
+            'media_mime' => $m->mediaMime,
+            'media_source' => $m->mediaSource !== null ? json_encode($m->mediaSource, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE) : null,
         ]);
         if ($m->fromMe) {
             $this->db->run('UPDATE talk_group_messages SET handled_at = NOW() WHERE group_id = ? AND mentions_us = 1 AND handled_at IS NULL', [$group]);
@@ -331,7 +385,9 @@ final class GroupService
             'reactions' => array_count_values(array_values(json_decode((string) $r['reactions'], true) ?: [])),
             'reaction_out' => $r['reaction_out'], 'forwarded' => (bool) $r['forwarded'],
             'deleted' => $r['deleted_at'] !== null, 'edited' => $r['edited_at'] !== null,
-            'media' => $r['media_path'] !== null && $r['deleted_at'] === null ? ['url' => '/media/grupo/' . (int) $r['id'], 'mime' => $r['media_mime'], 'name' => $r['media_name'], 'size' => $r['media_size'] !== null ? (int) $r['media_size'] : null] : null,
+            'media' => $r['media_path'] !== null && $r['deleted_at'] === null ? [
+                'state' => str_starts_with((string) $r['media_path'], 'media/') ? 'ok' : (str_starts_with((string) $r['media_path'], 'failed:') ? 'failed' : 'pending'),
+                'url' => '/media/grupo/' . (int) $r['id'], 'mime' => $r['media_mime'], 'name' => $r['media_name'], 'size' => $r['media_size'] !== null ? (int) $r['media_size'] : null] : null,
         ], array_reverse($rows));
         foreach ($items as &$it) {
             if ($it['deleted']) {
