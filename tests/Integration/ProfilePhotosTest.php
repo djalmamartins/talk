@@ -41,7 +41,7 @@ final class ProfilePhotosTest extends DbTestCase
         $this->assertSame(1, $this->photos->run());
 
         $this->assertStringEndsWith('/chat/fetchProfilePictureUrl/connect', $this->http->calls[0]['url']);
-        $this->assertSame(['number' => '5531999998888'], $this->http->calls[0]['body']);
+        $this->assertSame(['number' => '5531999998888@s.whatsapp.net'], $this->http->calls[0]['body']); // JID inteiro: a Evolution não mexe no 9º dígito
         $this->assertSame('GET', $this->http->calls[1]['method']);
         $c = $this->contact();
         $this->assertSame('media/fotos/c' . $c['id'] . '.jpg', $c['photo_path']);
@@ -88,7 +88,10 @@ final class ProfilePhotosTest extends DbTestCase
         // a pessoa tirou a foto (ou escondeu): apaga a cópia
         $this->db->run('UPDATE talk_contacts SET photo_checked_at = NOW() - INTERVAL 2 DAY');
         $this->http->responses[] = ['status' => 200, 'body' => json_encode(['wuid' => 'x', 'profilePictureUrl' => null])];
+        $this->http->responses[] = ['status' => 200, 'body' => json_encode(['wuid' => 'x', 'profilePictureUrl' => null])];
+        $before = count($this->http->calls);
         $this->photos->run();
+        $this->assertSame('553199998888@s.whatsapp.net', $this->http->calls[$before + 1]['body']['number']); // tentou também sem o 9
         $this->assertNull($this->contact()['photo_path']);
         $this->assertNull($this->contact()['photo_at']);
         $this->assertFileDoesNotExist($abs);
@@ -137,5 +140,13 @@ final class ProfilePhotosTest extends DbTestCase
         $this->db->run("UPDATE talk_contacts SET photo_path = '../../etc/passwd' WHERE id = ?", [$id]);
         $this->expectException(DomainError::class);
         $this->photos->file('contato', $id);
+    }
+
+    public function testJidsDoContato(): void
+    {
+        $this->assertSame(['5531999998888@s.whatsapp.net', '553199998888@s.whatsapp.net'], ProfilePhotos::jids('5531999998888'));
+        $this->assertSame(['553188887777@s.whatsapp.net', '5531988887777@s.whatsapp.net'], ProfilePhotos::jids('553188887777'));
+        $this->assertSame(['12345@lid'], ProfilePhotos::jids('12345@lid'));
+        $this->assertSame(['14155550100@s.whatsapp.net'], ProfilePhotos::jids('14155550100'));
     }
 }
