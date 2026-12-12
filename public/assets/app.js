@@ -1,5 +1,5 @@
 import { aviso, confirmar, perguntar } from './dialog.js';
-import { avatar, photoUrl } from './avatar.js';
+import { avatar, initials, photoUrl } from './avatar.js';
 import { bindEmojiPicker, bindPlusMenu, closeMsgMenu, composerHtml, contactDialog, copyText, flash, forwardDialog,
   menuButton, openMsgMenu, reactionsHtml, recExt, syncComposer, voiceBubble, VoiceRecorder, wireVoice } from './chat-kit.js';
 // Connect Talk — caixa de entrada (JS puro, sem build)
@@ -185,7 +185,6 @@ const tagChips = (ids) => ids.map(tagById).filter(Boolean).map((t) => tagChip(t)
 const fmtPhone = (p) => { const m = String(p).match(/^55(\d{2})(\d{4,5})(\d{4})$/); return m ? `(${m[1]}) ${m[2]}-${m[3]}` : p; };
 const relLabel = { owner: 'Proprietário', tenant: 'Inquilino', resident: 'Morador', financial: 'Responsável financeiro' };
 const convStatus = { bot: 'Triagem', pending: 'Na fila', open: 'Em atendimento', closed: 'Encerrado' };
-const initials = (n) => (n || '?').trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
 
 async function renderContact(contact, c) {
   let d = {};
