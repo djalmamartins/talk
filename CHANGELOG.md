@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.15.2] — 2026-12-12 — emojis abrem do lado do rostinho
+Pedido do Djalma em 12/12/2026: "quando clica no rostinho, ela está abrindo do lado oposto".
+### Corrigido
+- O quadro de emojis abre à direita, em cima do rostinho (que fica dentro do campo), no Atendimento e nos Grupos,
+  sem passar da borda da tela.
+
 ## [1.15.1] — 2026-12-12 — balão de áudio alinhado
 Pedido do Djalma em 12/12/2026 ("ficou desalinhado", print do áudio enviado no grupo).
 ### Corrigido
