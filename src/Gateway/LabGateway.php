@@ -56,6 +56,18 @@ final class LabGateway implements WhatsAppGateway, GroupMessenger, ProfilePictur
         throw new GatewayException('Laboratório: sem lista de membros do grupo.');
     }
 
+    /** Laboratório: sem WhatsApp de verdade, não há dados do grupo. */
+    public function groupInfo(string $groupJid): ?array
+    {
+        return null;
+    }
+
+    /** Laboratório: link de mentira, sempre o mesmo para o grupo (o simulador "é admin" de tudo). */
+    public function groupInviteLink(string $groupJid): string
+    {
+        return 'https://chat.whatsapp.com/LAB' . strtoupper(substr(md5($groupJid), 0, 18));
+    }
+
     public function sendText(string $toPhone, string $text): SendResult
     {
         return new SendResult('LAB-' . bin2hex(random_bytes(8)));

@@ -59,6 +59,25 @@
     <menu><button value="cancel" formnovalidate>Cancelar</button><button value="ok" class="primary">Salvar</button></menu>
   </form>
 </dialog>
+<dialog id="invite-dialog" class="inv-dialog" aria-labelledby="inv-title">
+  <form method="dialog" class="gp-invite" id="inv-form">
+    <h3 id="inv-title">Enviar convite para o grupo</h3>
+    <p class="meta">A pessoa recebe no WhatsApp dela o link do grupo <b id="inv-group"></b> e entra só se quiser. É mais educado do que adicionar direto.</p>
+    <p class="inv-block" id="inv-block" role="alert" hidden></p>
+    <div id="inv-body">
+      <label>Para quem<input id="inv-q" type="search" autocomplete="off" placeholder="Nome, condomínio ou telefone do contato" aria-controls="inv-results"></label>
+      <ul class="inv-results" id="inv-results" role="listbox" aria-label="Contatos encontrados" hidden></ul>
+      <p class="meta inv-chosen" id="inv-chosen" hidden></p>
+      <label>Mensagem<textarea id="inv-text" rows="4" maxlength="1000"></textarea></label>
+      <p class="meta">O link do grupo vai no fim da mensagem, sozinho. Sai pelo mesmo número da Connect que está no grupo.</p>
+    </div>
+    <p class="form-error" id="inv-error" role="alert" hidden></p>
+    <details class="inv-history" id="inv-history" hidden><summary>Últimos convites deste grupo</summary><ul id="inv-list"></ul></details>
+    <menu><button value="cancel" formnovalidate>Cancelar</button><button type="button" class="primary" id="inv-send">Enviar convite</button></menu>
+  </form>
+</dialog>
+<dialog id="info-dialog" class="gi-dialog" aria-label="Dados do grupo"><form method="dialog"></form></dialog>
+<dialog id="media-dialog" class="pr-dialog" aria-label="Mídia, links e docs"><form method="dialog"></form></dialog>
 <dialog id="poll-result" class="pr-dialog" aria-label="Resultado da enquete">
   <form method="dialog"></form>
 </dialog>

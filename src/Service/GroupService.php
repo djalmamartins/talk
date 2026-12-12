@@ -463,6 +463,188 @@ final class GroupService
         return $this->one($id);
     }
 
+    /**
+     * "Dados do grupo" como no WhatsApp (12/12/2026, pedido do Djalma): foto, nome, quantos membros, descrição, membros
+     * com os administradores e quem é cada um no cadastro do ERP, contagem de mídia/links/arquivos e se a Connect é admin
+     * (só admin manda convite). O que vier do WhatsApp na hora; se ele não responder, o resto aparece e "error" diz o motivo.
+     */
+    public function details(int $groupId): array
+    {
+        $g = $this->find($groupId);
+        $out = ['id' => (int) $g['id'], 'name' => $g['name'] ?: 'Grupo sem nome', 'photo_at' => $g['photo_at'] ?? null,
+            'condominium' => $g['erp_condominium_id'] !== null ? ['id' => (int) $g['erp_condominium_id'], 'name' => $g['erp_condominium_name']] : null,
+            'description' => null, 'created_at' => null, 'only_admins' => false, 'size' => null, 'members' => null, 'connect_admin' => null, 'error' => null,
+            'media' => $this->mediaCounts($groupId)];
+        try {
+            $gw = $this->gateways->groupsFor((int) $g['channel_id']);
+            if ($gw === null) {
+                throw new DomainError('este número não lê grupos');
+            }
+            $info = $gw->groupInfo((string) $g['jid']);
+            if ($info !== null) {
+                $out['description'] = $info['description'];
+                $out['created_at'] = $info['created_at'] !== null ? date('Y-m-d H:i:s', $info['created_at']) : null;
+                $out['only_admins'] = $info['announce'];
+                $out['size'] = $info['size'];
+                if ($info['subject'] !== null && $info['subject'] !== $g['name']) {
+                    $this->db->run('UPDATE talk_groups SET name = ?, name_checked_at = NOW() WHERE id = ?', [mb_substr($info['subject'], 0, 150), $groupId]);
+                    $out['name'] = $info['subject'];
+                }
+            }
+            [$selfPhones, $selfLids] = $this->selfIds((int) $g['channel_id']);
+            $raw = $gw->groupParticipants((string) $g['jid']);
+            $known = [];
+            foreach ($this->db->all("SELECT sender_jid, sender_name FROM talk_group_messages WHERE group_id = ? AND direction = 'in' AND sender_name IS NOT NULL ORDER BY id", [$groupId]) as $r) {
+                $known[self::idKey((string) $r['sender_jid'])] = $r['sender_name'];
+            }
+            $erp = $this->contactsByPhone(array_values(array_filter(array_column($raw, 'phone'))));
+            $members = [];
+            foreach ($raw as $m) {
+                $me = ($m['phone'] !== null && in_array($m['phone'], $selfPhones, true)) || ($m['lid'] !== null && in_array($m['lid'], $selfLids, true));
+                if ($me) {
+                    $out['connect_admin'] = $m['admin'];
+                }
+                $c = $m['phone'] !== null ? ($erp[$m['phone']] ?? null) : null;
+                $snap = $c !== null ? (json_decode((string) ($c['erp_snapshot'] ?? ''), true) ?: []) : [];
+                $members[] = ['me' => $me, 'admin' => $m['admin'], 'phone' => $m['phone'],
+                    'name' => $me ? 'Você (Connect)' : ($c['name'] ?? $m['name'] ?? $known[self::idKey($m['jid'])] ?? ($m['phone'] !== null ? $known['p:' . $m['phone']] ?? null : null)
+                        ?? ($m['lid'] !== null ? $known['l:' . $m['lid']] ?? null : null)),
+                    'contact_id' => $c !== null ? (int) $c['id'] : null, 'photo_at' => $c['photo_at'] ?? null,
+                    'erp' => isset($snap['condominio']) ? trim($snap['condominio'] . ' ' . ($snap['unidade'] ?? '')) : null];
+            }
+            // como o WhatsApp: você primeiro, depois admins, depois por nome (sem nome por último)
+            usort($members, static fn ($a, $b) => [$b['me'], $b['admin'], $a['name'] === null, mb_strtolower((string) $a['name'])]
+                <=> [$a['me'], $a['admin'], $b['name'] === null, mb_strtolower((string) $b['name'])]);
+            $out['members'] = $members;
+            $out['size'] ??= count($members);
+            if ($out['connect_admin'] === null && $members !== []) {
+                $out['connect_admin'] = false; // a Connect não apareceu na lista (LID ainda não aprendido): o convite confere de novo
+            }
+        } catch (\Throwable $e) {
+            $out['error'] = 'O WhatsApp não respondeu agora (' . mb_substr($e->getMessage(), 0, 120) . ').';
+        }
+        return $out;
+    }
+
+    /**
+     * "Mídia, links e docs": o que chegou no grupo que não é texto (a foto/arquivo em si fica no celular da Connect) e
+     * as mensagens com link. @return array{media:list<array>, links:list<array>, docs:list<array>}
+     */
+    public function media(int $groupId): array
+    {
+        $this->find($groupId);
+        $map = static fn (array $r) => ['id' => (int) $r['id'], 'type' => $r['type'], 'body' => $r['body'], 'created_at' => $r['created_at'],
+            'sender' => $r['direction'] === 'out' ? ($r['user_name'] ?? 'Connect') : ($r['sender_name'] ?: self::phoneOf($r['sender_jid']))];
+        $q = static fn (string $where) => "SELECT m.id, m.type, m.body, m.created_at, m.direction, m.sender_name, m.sender_jid, u.name AS user_name
+            FROM talk_group_messages m LEFT JOIN talk_users u ON u.id = m.user_id WHERE m.group_id = ? AND $where ORDER BY m.id DESC LIMIT 100";
+        $links = [];
+        foreach ($this->db->all($q("m.body LIKE '%http%'"), [$groupId]) as $r) {
+            preg_match_all('~https?://[^\s<>"\']+~u', (string) $r['body'], $mm);
+            foreach ($mm[0] as $url) {
+                $links[] = ['url' => rtrim($url, '.,;)')] + $map($r);
+            }
+        }
+        return ['media' => array_map($map, $this->db->all($q("m.type IN ('image','video','audio')"), [$groupId])),
+            'links' => $links, 'docs' => array_map($map, $this->db->all($q("m.type = 'document'"), [$groupId]))];
+    }
+
+    /** Pesquisar no grupo: mensagens com o texto, mais novas primeiro (até 50). */
+    public function search(int $groupId, string $q): array
+    {
+        $this->find($groupId);
+        $q = trim($q);
+        if (mb_strlen($q) < 2) {
+            return [];
+        }
+        $rows = $this->db->all(
+            "SELECT m.id, m.direction, m.body, m.created_at, m.sender_name, m.sender_jid, u.name AS user_name FROM talk_group_messages m
+               LEFT JOIN talk_users u ON u.id = m.user_id WHERE m.group_id = ? AND m.body LIKE ? ORDER BY m.id DESC LIMIT 50",
+            [$groupId, '%' . addcslashes($q, '%_\\') . '%']
+        );
+        return array_map(static fn (array $r) => ['id' => (int) $r['id'], 'body' => $r['body'], 'created_at' => $r['created_at'],
+            'sender' => $r['direction'] === 'out' ? ($r['user_name'] ?? 'Connect') : ($r['sender_name'] ?: self::phoneOf($r['sender_jid']))], $rows);
+    }
+
+    /**
+     * Convite (12/12/2026, pedido do Djalma: "mais educado do que adicionar"): a tela abre o modal e pergunta se dá para
+     * convidar. Só dá quando o número da Connect é administrador do grupo, porque o WhatsApp só entrega o link ao admin.
+     * @return array{can_invite:bool, reason:?string, group:string, invites:list<array>}
+     */
+    public function inviteInfo(int $groupId): array
+    {
+        $g = $this->find($groupId);
+        $reason = null;
+        try {
+            $this->inviteLink($g);
+        } catch (DomainError $e) {
+            $reason = $e->getMessage();
+        }
+        return ['can_invite' => $reason === null, 'reason' => $reason, 'group' => $g['name'] ?: 'Grupo sem nome', 'invites' => $this->invites($groupId)];
+    }
+
+    /**
+     * Manda no privado da pessoa o link de convite do grupo; ela toca e entra se quiser. $contactId (contato do Talk, já
+     * com o cadastro do ERP) ou $phone digitado. $text é o recado que vai antes do link (vazio = o texto padrão).
+     */
+    public function invite(StaffMember $u, int $groupId, ?int $contactId, ?string $phone, ?string $text = null): array
+    {
+        $g = $this->find($groupId);
+        $name = null;
+        if ($contactId !== null) {
+            $c = $this->db->one('SELECT id, name, phone FROM talk_contacts WHERE id = ?', [$contactId]);
+            if (!$c) {
+                throw new DomainError('Contato não encontrado.');
+            }
+            $phone = (string) $c['phone'];
+            $name = $c['name'] ?: null;
+        }
+        $phone = Phone::normalize((string) $phone);
+        if (!preg_match('/^55\d{10,11}$/', $phone)) {
+            throw new DomainError('Número inválido. Digite com DDD, por exemplo (31) 99999-8888.');
+        }
+        if (Phone::isTest($phone)) {
+            throw new DomainError('Esse é um número de teste: convite não sai pelo WhatsApp.');
+        }
+        if ($contactId === null) {
+            $c = $this->db->one('SELECT id, name FROM talk_contacts WHERE phone IN (' . implode(',', array_fill(0, count(Phone::candidates($phone)), '?')) . ') ORDER BY erp_person_id IS NULL, id LIMIT 1',
+                Phone::candidates($phone));
+            $contactId = $c ? (int) $c['id'] : null;
+            $name = $c['name'] ?? null;
+        }
+        $text = trim((string) $text);
+        if (mb_strlen($text) > 1000) {
+            throw new DomainError('Recado longo demais (até 1.000 caracteres).');
+        }
+        $recent = $this->db->one("SELECT created_at FROM talk_group_invites WHERE group_id = ? AND phone = ? AND status = 'sent' AND created_at >= NOW() - INTERVAL 10 MINUTE",
+            [$groupId, $phone]);
+        if ($recent) {
+            throw new DomainError('Esse número acabou de receber o convite deste grupo. Espere alguns minutos para mandar de novo.');
+        }
+        if ($this->isMember($g, $phone)) {
+            throw new DomainError('Esse número já está no grupo.');
+        }
+        $link = $this->inviteLink($g);
+        $message = ($text !== '' ? $text : self::inviteText($name, (string) ($g['name'] ?: 'da Connect'))) . "\n\n" . $link;
+        $row = ['group_id' => $groupId, 'phone' => $phone, 'name' => $name !== null ? mb_substr($name, 0, 120) : null,
+            'contact_id' => $contactId, 'user_id' => $u->userId];
+        try {
+            $res = $this->gateways->forChannel((int) $g['channel_id'])->sendText($phone, $message);
+            $id = $this->db->insert('talk_group_invites', $row + ['status' => 'sent', 'provider_message_id' => $res->providerMessageId]);
+        } catch (\Throwable $e) {
+            $this->db->insert('talk_group_invites', $row + ['status' => 'failed', 'last_error' => mb_substr($e->getMessage(), 0, 255)]);
+            throw new DomainError('O convite não saiu pelo WhatsApp: ' . mb_substr($e->getMessage(), 0, 160) . '. Confira a conexão do número.');
+        }
+        return ['id' => $id, 'phone' => $phone, 'name' => $name, 'invites' => $this->invites($groupId)];
+    }
+
+    /** Texto padrão do convite (o atendente pode trocar no modal). */
+    public static function inviteText(?string $name, string $group): string
+    {
+        $first = $name !== null && trim($name) !== '' ? ' ' . explode(' ', trim($name))[0] : '';
+        return "Olá$first! Aqui é da Connect Condomínios. Você está convidado(a) para entrar no grupo *$group* no WhatsApp."
+            . ' Para entrar, é só tocar no link abaixo e depois em "Entrar no grupo".';
+    }
+
     /** "Já vi": dá as marcações do grupo por atendidas sem responder. */
     public function markHandled(StaffMember $u, int $groupId): int
     {
@@ -708,6 +890,74 @@ final class GroupService
                 'erp_condominium_id' => (int) $g['erp_condominium_id']];
         }
         throw new DomainError('Assembleia não encontrada (só valem as não encerradas do condomínio do grupo).');
+    }
+
+    /** @return array<string, array> contato do Talk (cadastro do ERP) de cada telefone, também sem/com o 9 */
+    private function contactsByPhone(array $phones): array
+    {
+        $cands = [];
+        foreach ($phones as $p) {
+            foreach (Phone::candidates($p) as $c) {
+                $cands[$c] = $p;
+            }
+        }
+        if ($cands === []) {
+            return [];
+        }
+        $out = [];
+        $rows = $this->db->all('SELECT * FROM talk_contacts WHERE phone IN (' . implode(',', array_fill(0, count($cands), '?')) . ') ORDER BY erp_person_id IS NULL, id',
+            array_map('strval', array_keys($cands)));
+        foreach ($rows as $r) {
+            $out[$cands[$r['phone']] ?? ''] ??= $r;
+        }
+        unset($out['']);
+        return $out;
+    }
+
+    /** @return array{media:int, links:int, docs:int} */
+    private function mediaCounts(int $groupId): array
+    {
+        $r = $this->db->one("SELECT SUM(type IN ('image','video','audio')) media, SUM(type = 'document') docs, SUM(body LIKE '%http%') links
+                               FROM talk_group_messages WHERE group_id = ?", [$groupId]);
+        return ['media' => (int) ($r['media'] ?? 0), 'links' => (int) ($r['links'] ?? 0), 'docs' => (int) ($r['docs'] ?? 0)];
+    }
+
+    /** Link de convite, ou DomainError explicando que a Connect precisa ser administradora. */
+    private function inviteLink(array $g): string
+    {
+        $gw = $this->messenger((int) $g['channel_id']);
+        try {
+            return $gw->groupInviteLink((string) $g['jid']);
+        } catch (\Throwable $e) {
+            error_log('[talk] link de convite do grupo ' . $g['id'] . ': ' . $e->getMessage());
+            throw new DomainError('Só dá para enviar convite quando o número da Connect é administrador do grupo. Peça a um administrador para tornar a Connect admin no WhatsApp e tente de novo.');
+        }
+    }
+
+    /** O número já está no grupo? Se não der para ler os membros agora, segue (o WhatsApp só mostra "Você já está no grupo"). */
+    private function isMember(array $g, string $phone): bool
+    {
+        try {
+            $members = $this->gateways->groupsFor((int) $g['channel_id'])?->groupParticipants((string) $g['jid']) ?? [];
+        } catch (\Throwable) {
+            return false;
+        }
+        $mine = Phone::candidates($phone);
+        foreach ($members as $m) {
+            if ($m['phone'] !== null && array_intersect(Phone::candidates($m['phone']), $mine) !== []) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Últimos convites do grupo, para o modal mostrar quem já foi convidado. */
+    private function invites(int $groupId): array
+    {
+        return array_map(static fn (array $r) => ['id' => (int) $r['id'], 'phone' => $r['phone'], 'name' => $r['name'], 'status' => $r['status'],
+            'error' => $r['last_error'], 'by' => $r['user_name'], 'created_at' => $r['created_at']],
+            $this->db->all('SELECT i.*, u.name AS user_name FROM talk_group_invites i LEFT JOIN talk_users u ON u.id = i.user_id
+                             WHERE i.group_id = ? ORDER BY i.id DESC LIMIT 15', [$groupId]));
     }
 
     /** Placar e ligação com o ERP das enquetes destas mensagens. @param list<int> $messageIds @return array<int, array> */

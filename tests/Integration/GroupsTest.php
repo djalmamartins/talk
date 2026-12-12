@@ -330,4 +330,133 @@ final class GroupsTest extends DbTestCase
             $this->addToAssertionCount(1);
         }
     }
+
+    private function participants(array $list): void
+    {
+        $this->http->responses[] = ['status' => 200, 'body' => (string) json_encode(['participants' => $list])];
+    }
+
+    public function test_convite_manda_o_link_do_grupo_no_privado_e_registra(): void
+    {
+        $this->hook(['id' => 'G1', 'participant' => '5531988887777@s.whatsapp.net'], ['conversation' => 'oi']);
+        $this->db->run('UPDATE talk_groups SET name = ?', ['Residencial Jardins']);
+        $gid = $this->groups->list()[0]['id'];
+        $cid = $this->db->insert('talk_contacts', ['name' => 'Marina Souza', 'phone' => '5531977001122', 'erp_person_id' => 42]);
+        $ana = new StaffMember($this->ana);
+
+        // a Connect é admin: o WhatsApp entrega o link
+        $this->http->responses[] = ['status' => 200, 'body' => '{"inviteUrl":"https://chat.whatsapp.com/AbC123","inviteCode":"AbC123"}'];
+        $info = $this->groups->inviteInfo($gid);
+        $this->assertTrue($info['can_invite']);
+        $this->assertStringContainsString('/group/inviteCode/', end($this->http->calls)['url']);
+
+        $this->participants([['id' => '5531900001111@s.whatsapp.net', 'admin' => 'superadmin'], ['id' => '5531988887777@s.whatsapp.net']]);
+        $this->http->responses[] = ['status' => 200, 'body' => '{"inviteUrl":"https://chat.whatsapp.com/AbC123"}'];
+        $r = $this->groups->invite($ana, $gid, $cid, null);
+        $sent = end($this->http->calls);
+        $this->assertStringContainsString('/message/sendText/', $sent['url']);
+        $this->assertSame('5531977001122', $sent['body']['number'], 'vai no privado da pessoa, não no grupo');
+        $this->assertStringContainsString('Olá Marina!', $sent['body']['text']);
+        $this->assertStringContainsString('*Residencial Jardins*', $sent['body']['text']);
+        $this->assertStringEndsWith("\n\nhttps://chat.whatsapp.com/AbC123", $sent['body']['text']);
+        $this->assertSame('Marina Souza', $r['name']);
+        $this->assertSame('sent', $r['invites'][0]['status']);
+        $this->assertSame('Ana Lima', $r['invites'][0]['by']);
+        $this->assertSame(0, $this->rows('talk_conversations'), 'convite não abre atendimento');
+
+        // logo de novo para o mesmo número: barra (clique duplo)
+        try {
+            $this->groups->invite($ana, $gid, null, '(31) 97700-1122');
+            $this->fail('repetido');
+        } catch (DomainError $e) {
+            $this->assertStringContainsString('acabou de receber', $e->getMessage());
+        }
+
+        // número digitado de quem já está no grupo (sem o 9 no WhatsApp)
+        $this->participants([['id' => '553188887777@s.whatsapp.net']]);
+        try {
+            $this->groups->invite($ana, $gid, null, '31 98888-7777');
+            $this->fail('já é membro');
+        } catch (DomainError $e) {
+            $this->assertSame('Esse número já está no grupo.', $e->getMessage());
+        }
+
+        // número digitado, recado próprio; número inválido; número de teste
+        $this->participants([]);
+        $this->http->responses[] = ['status' => 200, 'body' => '{"inviteUrl":"https://chat.whatsapp.com/AbC123"}'];
+        $r = $this->groups->invite($ana, $gid, null, '31 96666-0000', 'Oi! Segue o grupo do prédio.');
+        $this->assertSame("Oi! Segue o grupo do prédio.\n\nhttps://chat.whatsapp.com/AbC123", end($this->http->calls)['body']['text']);
+        $this->assertNull($r['name']);
+        foreach (['123', '5500911112222'] as $bad) {
+            try {
+                $this->groups->invite($ana, $gid, null, $bad);
+                $this->fail("número $bad");
+            } catch (DomainError) {
+                $this->addToAssertionCount(1);
+            }
+        }
+        $this->assertSame(2, $this->rows('talk_group_invites'));
+    }
+
+    public function test_sem_ser_admin_nao_convida_e_explica(): void
+    {
+        $this->hook(['id' => 'G1', 'participant' => '5531988887777@s.whatsapp.net'], ['conversation' => 'oi']);
+        $gid = $this->groups->list()[0]['id'];
+        $this->http->responses[] = ['status' => 400, 'body' => '{"status":400,"response":{"message":["not-authorized"]}}'];
+        $info = $this->groups->inviteInfo($gid);
+        $this->assertFalse($info['can_invite']);
+        $this->assertStringContainsString('administrador', (string) $info['reason']);
+
+        $this->participants([]);
+        $this->http->responses[] = ['status' => 400, 'body' => '{"status":400,"response":{"message":["not-authorized"]}}'];
+        try {
+            $this->groups->invite(new StaffMember($this->ana), $gid, null, '31 96666-0000');
+            $this->fail('sem admin');
+        } catch (DomainError $e) {
+            $this->assertStringContainsString('administrador', $e->getMessage());
+        }
+        $this->assertSame(0, $this->rows('talk_group_invites'), 'nada saiu');
+    }
+
+    public function test_dados_do_grupo_com_membros_admins_e_cadastro_do_erp(): void
+    {
+        $this->hook(['id' => 'G1', 'participant' => '5531988887777@s.whatsapp.net'], ['conversation' => 'Vejam https://exemplo.test/ata.pdf'], 'Bruno');
+        $this->hook(['id' => 'G2', 'participant' => '5531988887777@s.whatsapp.net'], ['imageMessage' => ['caption' => 'portão']], 'Bruno');
+        $gid = $this->groups->list()[0]['id'];
+        $this->db->insert('talk_contacts', ['name' => 'Carla Dias', 'phone' => '5531977776666', 'erp_person_id' => 7,
+            'erp_snapshot' => json_encode(['condominio' => 'Residencial Jardins', 'unidade' => 'Apto 101'])]);
+
+        $this->http->responses[] = ['status' => 200, 'body' => (string) json_encode(['id' => '120363001@g.us', 'subject' => 'Jardins - Moradores',
+            'desc' => 'Grupo oficial do condomínio', 'size' => 4, 'creation' => 1765000000, 'announce' => false])];
+        $this->participants([
+            ['id' => '111@lid', 'phoneNumber' => '5531988887777@s.whatsapp.net'],
+            ['id' => '5531977776666@s.whatsapp.net', 'admin' => 'admin'],
+            ['id' => '5531900001111@s.whatsapp.net', 'admin' => 'superadmin'],
+            ['id' => '222@lid'],
+        ]);
+        $d = $this->groups->details($gid);
+        $this->assertNull($d['error']);
+        $this->assertSame('Jardins - Moradores', $d['name'], 'o nome do WhatsApp atualiza o Talk');
+        $this->assertSame('Grupo oficial do condomínio', $d['description']);
+        $this->assertSame(4, $d['size']);
+        $this->assertTrue($d['connect_admin']);
+        $this->assertSame(['Você (Connect)', 'Carla Dias', 'Bruno', null], array_column($d['members'], 'name'), 'você, admins, nomes, sem nome');
+        $this->assertSame('Residencial Jardins Apto 101', $d['members'][1]['erp']);
+        $this->assertTrue($d['members'][1]['admin']);
+        $this->assertSame(['media' => 1, 'links' => 1, 'docs' => 0], $d['media']);
+
+        $m = $this->groups->media($gid);
+        $this->assertSame('https://exemplo.test/ata.pdf', $m['links'][0]['url']);
+        $this->assertSame('image', $m['media'][0]['type']);
+        $this->assertSame(['Vejam https://exemplo.test/ata.pdf'], array_column($this->groups->search($gid, 'ATA'), 'body'));
+        $this->assertSame([], $this->groups->search($gid, 'x'), 'busca com 1 letra não roda');
+
+        // WhatsApp fora: o resto aparece com o motivo
+        $this->http->responses[] = ['status' => 500, 'body' => '{}'];
+        $this->http->responses[] = ['status' => 500, 'body' => '{"message":"Connection Closed"}'];
+        $d = $this->groups->details($gid);
+        $this->assertNull($d['members']);
+        $this->assertStringContainsString('Connection Closed', (string) $d['error']);
+        $this->assertSame('Jardins - Moradores', $d['name']);
+    }
 }
