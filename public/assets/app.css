@@ -1057,3 +1057,9 @@ span.st-pill{padding-right:12px}
 /* mensagens seguidas da mesma pessoa ficam coladas, como no WhatsApp */
 .gp-msgs .msg.cont{margin-top:-4px}
 .gp-msgs .msg.in.cont{border-top-left-radius:8px}.gp-msgs .msg.out.cont{border-top-right-radius:8px}
+/* áudio recebido como no WhatsApp: play, onda e a foto à direita; reações embaixo do balão sem encostar no próximo */
+.msg.in .vb-av{order:3}
+.msg.in .vb-mic{right:auto;left:-4px}
+.msg:has(> .ck-reactions){margin-bottom:16px}
+.gp-msgs .msg.cont:has(> .ck-reactions){margin-bottom:16px}
+.msg.in.is-voice time{padding-right:58px}
