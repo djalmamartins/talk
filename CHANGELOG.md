@@ -15,6 +15,20 @@ transferir, encerrar, fazendo um menuzinho... com segunda via de boleto").
 - Coluna estreita (tablet com o painel, celular): Encerrar e Transferir entram no menu ⋯ e a pílula mostra só a cor.
 - **Celular**: botão voltar para a lista e "Dados do contato" abre por cima da conversa (com Fechar).
 
+## [1.15.2] — 2026-12-12 — emojis abrem do lado do rostinho
+Pedido do Djalma em 12/12/2026: "quando clica no rostinho, ela está abrindo do lado oposto".
+### Corrigido
+- O quadro de emojis abre à direita, em cima do rostinho (que fica dentro do campo), no Atendimento e nos Grupos,
+  sem passar da borda da tela.
+
+## [1.15.1] — 2026-12-12 — balão de áudio alinhado
+Pedido do Djalma em 12/12/2026 ("ficou desalinhado", print do áudio enviado no grupo).
+### Corrigido
+- Balão de áudio sem a sobra de espaço (quebras do texto pre-wrap), onda ocupando a largura e a hora na mesma linha
+  da duração, como no WhatsApp.
+- Nome de quem mandou no grupo não fica mais cortado nem embaixo da setinha do menu.
+- Os três pontinhos e a lupa do topo do grupo ficam no centro da bolinha (o botão tinha padding do tema).
+
 ## [1.15.1] — 2026-12-12 — ícones de traço nos grupos
 Pedido do Djalma em 12/12/2026: "coloca a lupa só em ícone".
 ### Alterado
