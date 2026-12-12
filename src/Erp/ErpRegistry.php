@@ -93,4 +93,14 @@ final class ErpRegistry
         }
         return ['received' => (int) ($r['data']['data']['received'] ?? 0), 'duplicates' => (int) ($r['data']['data']['duplicates'] ?? 0)];
     }
+
+    /**
+     * Pessoas cadastradas há pouco no condomínio, com telefone (ADR 0836 do ERP, escopo people.read), para sugerir o
+     * convite do grupo. @return list<array{id:int, name:string, phone:string, relationship:string, unit:?string, registered_at:string}>
+     */
+    public function newResidents(int $condominiumId, int $days = 30): array
+    {
+        $r = $this->api->call('GET', '/talk/condominiums/' . $condominiumId . '/new-residents?days=' . max(1, min(180, $days)));
+        return $r['status'] === 404 ? [] : array_values(array_filter((array) ($r['data']['data'] ?? []), 'is_array'));
+    }
 }

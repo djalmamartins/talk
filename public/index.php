@@ -939,6 +939,10 @@ try {
                 'search' => $json(['items' => $app['groups']->search($gid, (string) ($_GET['q'] ?? ''))]),
             };
         }
+        // cadastros novos do ERP sem convite (sugestão; a equipe confirma)
+        if (preg_match('#^/api/groups/(\d+)/suggestions$#', $path, $m) && $method === 'GET') {
+            $json($app['groups']->suggestions((int) $m[1], max(1, min(180, (int) ($_GET['dias'] ?? 30)))));
+        }
         // convite para entrar no grupo (só com a Connect administradora): GET diz se dá e mostra os últimos, POST manda
         if (preg_match('#^/api/groups/(\d+)/invite$#', $path, $m)) {
             if ($method === 'GET') {
@@ -946,7 +950,8 @@ try {
             }
             $b = $body();
             $json($app['groups']->invite($me, (int) $m[1], !empty($b['contact_id']) ? (int) $b['contact_id'] : null,
-                isset($b['phone']) ? (string) $b['phone'] : null, isset($b['text']) ? (string) $b['text'] : null), 201);
+                isset($b['phone']) ? (string) $b['phone'] : null, isset($b['text']) ? (string) $b['text'] : null,
+                isset($b['name']) ? (string) $b['name'] : null), 201);
         }
         if (preg_match('#^/api/group-polls/(\d+)$#', $path, $m) && $method === 'GET') {
             $json($app['groups']->pollResult((int) $m[1]));
