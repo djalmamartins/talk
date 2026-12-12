@@ -225,7 +225,7 @@ final class GroupsTest extends DbTestCase
         $this->assertSame(0, $this->rows('talk_conversations'));
 
         $item = array_values(array_filter($groups->messages($gid)['items'], static fn ($m) => $m['type'] === 'poll'))[0];
-        $this->assertSame([['option' => 'Sim', 'votes' => 2], ['option' => 'Não', 'votes' => 0]], $item['poll']['tally']);
+        $this->assertSame([['option' => 'Sim', 'votes' => 2, 'faces' => ['Bruno', 'Bruno']], ['option' => 'Não', 'votes' => 0, 'faces' => []]], $item['poll']['tally']);
         $this->assertSame(2, $item['poll']['voters']);
         $this->assertSame('pending', $item['poll']['erp']['status']);
 
@@ -276,6 +276,58 @@ final class GroupsTest extends DbTestCase
             $this->fail('deveria avisar do escopo');
         } catch (DomainError $e) {
             $this->assertStringContainsString('polls.write', $e->getMessage());
+        }
+    }
+
+    public function test_resultado_da_enquete_mostra_quem_votou_em_que_e_quem_nao_votou(): void
+    {
+        $this->hook(['id' => 'G1', 'participant' => '5531966665555@s.whatsapp.net'], ['conversation' => 'oi'], 'Dora');
+        $gid = $this->groups->list()[0]['id'];
+        $this->groups->poll(new StaffMember($this->ana), $gid, 'Aprova a obra?', ['Sim', 'Não'], false);
+        $poll = $this->db->one('SELECT p.id, m.provider_message_id FROM talk_group_polls p JOIN talk_group_messages m ON m.id = p.message_id');
+        $vote = fn (string $id, string $who, array $opts, string $name) => $this->hook(['id' => $id, 'participant' => $who],
+            ['pollUpdateMessage' => ['pollCreationMessageKey' => ['id' => $poll['provider_message_id']], 'vote' => ['selectedOptions' => $opts]]], $name);
+        $vote('V1', '5531988887777@s.whatsapp.net', ['Não'], 'Bruno');
+        $vote('V2', '5531988887777@s.whatsapp.net', ['Sim'], 'Bruno'); // mudou de ideia: vale o último
+        $vote('V3', '99887766@lid', ['Sim'], 'Carla');
+        $vote('V4', '5531955554444@s.whatsapp.net', ['Não'], 'Fábio');
+        $vote('V5', '5531955554444@s.whatsapp.net', [], 'Fábio'); // tirou o voto
+
+        // membros do grupo pela Evolution: id em LID com o telefone ao lado, só LID, só telefone, e a própria Connect
+        $this->http->responses[] = ['status' => 200, 'body' => (string) json_encode(['participants' => [
+            ['id' => '5531900001111@s.whatsapp.net', 'admin' => 'superadmin'],
+            ['id' => '111@lid', 'phoneNumber' => '5531988887777@s.whatsapp.net', 'admin' => null],
+            ['id' => '99887766@lid', 'admin' => null],
+            ['id' => '5531966665555@s.whatsapp.net', 'admin' => 'admin'],
+            ['id' => '222@lid', 'name' => 'Edu', 'admin' => null],
+            ['id' => '333@lid', 'phoneNumber' => '5531955554444@s.whatsapp.net'],
+        ]])];
+        $r = $this->groups->pollResult((int) $poll['id']);
+        $this->assertStringContainsString('/group/participants/', end($this->http->calls)['url']);
+        $this->assertSame([['option' => 'Sim', 'votes' => 2, 'percent' => 100], ['option' => 'Não', 'votes' => 0, 'percent' => 0]], $r['tally']);
+        $this->assertSame(2, $r['voters']);
+        $this->assertSame(5, $r['members'], 'a Connect não conta');
+        $this->assertSame(['Bruno', 'Carla'], array_column($r['voted'], 'name'));
+        $this->assertSame([['Sim'], ['Sim']], array_column($r['voted'], 'options'));
+        $this->assertTrue($r['voted'][0]['changed']);
+        $this->assertSame('5531988887777', $r['voted'][0]['phone']);
+        $this->assertSame([['name' => 'Dora', 'phone' => '5531966665555', 'admin' => true], ['name' => 'Edu', 'phone' => null, 'admin' => false],
+            ['name' => 'Fábio', 'phone' => '5531955554444', 'admin' => false]], $r['pending'], 'quem tirou o voto volta para os que não votaram');
+        $this->assertNull($r['members_error']);
+
+        // WhatsApp não respondeu: o placar e os votos aparecem, a lista de quem falta fica com o motivo
+        $this->http->responses[] = ['status' => 500, 'body' => '{"message":"Connection Closed"}'];
+        $r = $this->groups->pollResult((int) $poll['id']);
+        $this->assertNull($r['pending']);
+        $this->assertNull($r['members']);
+        $this->assertStringContainsString('Connection Closed', (string) $r['members_error']);
+        $this->assertCount(2, $r['voted']);
+
+        try {
+            $this->groups->pollResult(999);
+            $this->fail('enquete inexistente');
+        } catch (DomainError) {
+            $this->addToAssertionCount(1);
         }
     }
 }

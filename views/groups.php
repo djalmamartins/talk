@@ -58,6 +58,9 @@
     <menu><button value="cancel" formnovalidate>Cancelar</button><button value="ok" class="primary">Salvar</button></menu>
   </form>
 </dialog>
+<dialog id="poll-result" class="pr-dialog" aria-label="Resultado da enquete">
+  <form method="dialog"></form>
+</dialog>
 <script src="/assets/groups.js?v=<?= TALK_ASSET_V ?>" type="module"></script>
 </body>
 </html>
