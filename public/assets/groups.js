@@ -1,5 +1,7 @@
-import { aviso, confirmar } from './dialog.js';
+import { aviso, confirmar, perguntar } from './dialog.js';
 import { avatar, photoUrl } from './avatar.js';
+import { bindEmojiPicker, bindPlusMenu, closeMsgMenu, composerHtml, contactDialog, copyText, flash, forwardDialog, menuButton, openMsgMenu,
+  reactionsHtml, recExt, syncComposer, voiceBubble, VoiceRecorder, wireVoice } from './chat-kit.js';
 // Connect Talk — Grupos (1.12.0). Grupo nunca abre atendimento nem entra na fila: aqui a equipe acompanha,
 // responde no grupo e vê em destaque (verde) quando alguém marca a Connect. Enquete só existe aqui.
 const csrf = document.querySelector('meta[name=csrf]').content;
@@ -70,18 +72,38 @@ function pollBody(p) {
     <button type="button" class="pl-show gp-result-btn" data-poll="${p.id}">Mostrar votos${p.voters ? ` (${p.voters})` : ''}</button>`;
 }
 
+const kb = (n) => (n > 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
+function mediaHtml(m) {
+  const md = m.media;
+  if (!md) return '';
+  if (md.state === 'pending') return '<div class="media-off">⏳ Baixando arquivo…</div>';
+  if (md.state === 'failed') return '<div class="media-off">⚠ Arquivo indisponível no WhatsApp. Veja no celular da Connect.</div>';
+  const url = md.url;
+  if (m.type === 'image') return `<a href="${url}" target="_blank" rel="noopener"><img class="media-img" src="${url}" alt="${esc(md.name || 'imagem')}" loading="lazy"></a>`;
+  if (m.type === 'video') return `<video class="media-video" controls preload="metadata" src="${url}"></video>`;
+  if (m.type === 'audio') {
+    const av = m.direction === 'in' ? avatar(initials(m.sender || '?'), '') : avatar(initials(m.sender || 'Connect'), '');
+    return voiceBubble(url, md.mime, av);
+  }
+  const ext = (md.name || '').split('.').pop().toUpperCase().slice(0, 4) || 'ARQ';
+  return `<a class="media-doc" href="${url}" target="_blank" rel="noopener"><span>${esc(ext)}</span><b>${esc(md.name || 'arquivo')}</b><small>${md.size ? kb(md.size) : ''}</small></a>`;
+}
+
 function bubble(m) {
-  const body = m.type === 'poll' && m.poll ? pollBody(m.poll) : m.type === 'text' || m.type === 'contact' || m.type === 'poll' ? esc(m.body || '')
-    : `<span class="gp-type">${TYPE[m.type] || 'Mensagem'}</span>${m.body ? `<br>${esc(m.body)}` : ''}${m.type !== 'location' ? '<small class="meta gp-phone-only">Veja no celular da Connect.</small>' : ''}`;
+  const media = mediaHtml(m);
+  const isVoice = media.startsWith('<div class="vb"');
+  const body = m.deleted ? `<span class="ck-deleted">🚫 ${m.direction === 'out' ? 'A Connect apagou esta mensagem' : 'Mensagem apagada'}</span>`
+    : m.type === 'poll' && m.poll ? pollBody(m.poll) : m.type === 'text' || m.type === 'contact' || m.type === 'poll' ? esc(m.body || '')
+      : media ? `${media}${m.body && m.type !== 'document' && !isVoice ? `<div>${esc(m.body)}</div>` : ''}`
+        : `<span class="gp-type">${TYPE[m.type] || 'Mensagem'}</span>${m.body ? `<br>${esc(m.body)}` : ''}${m.type !== 'location' ? '<small class="meta gp-phone-only">Veja no celular da Connect.</small>' : ''}`;
   const who = m.direction === 'in'
     ? `<b class="gp-who">${esc(m.sender || 'Participante')}${m.sender_phone && m.sender !== m.sender_phone ? ` <small>${esc(fmtPhone(m.sender_phone))}</small>` : ''}</b>` : `<b class="gp-who">${esc(m.sender || 'Connect')}</b>`;
-  const quote = m.reply_to ? `<blockquote class="gp-quote"><b>${esc(m.reply_to.sender || 'Connect')}</b>${esc((m.reply_to.body || '').slice(0, 140))}</blockquote>` : '';
+  const quote = m.reply_to ? `<blockquote class="gp-quote ck-quote" data-goto="${m.reply_to.id}"><b>${esc(m.reply_to.sender || 'Connect')}</b>${m.reply_to.body === null ? '<i>Mensagem apagada</i>' : esc((m.reply_to.body || '').slice(0, 140))}</blockquote>` : '';
   const flag = m.mention ? `<span class="gp-flag${m.handled ? ' done' : ''}">${m.handled ? 'Marcou a Connect · respondido' : 'Marcou a Connect'}</span>` : '';
   const st = m.direction === 'out' ? (m.status === 'failed' ? ` · <span class="gp-fail" title="${esc(m.error || '')}">não enviada</span>` : m.status === 'sending' ? ' · enviando' : '') : '';
-  return `<div class="msg ${m.direction}${m.mention ? ' gp-mention' : ''}${m.mention && !m.handled ? ' open' : ''}" data-id="${m.id}">
-    ${flag}${who}${quote}<div class="gp-body${m.type === 'poll' ? ' gp-poll-body' : ''}">${body}</div>
-    <time>${esc(hhmm(m.created_at))}${st}</time>
-    ${m.direction === 'in' && state.canSend ? `<button type="button" class="link gp-reply" data-reply="${m.id}">Responder</button>` : ''}
+  return `<div class="msg ${m.direction}${m.mention ? ' gp-mention' : ''}${m.mention && !m.handled ? ' open' : ''}${media ? ' has-media' : ''}${isVoice ? ' is-voice' : ''}${m.deleted ? ' is-deleted' : ''}" data-id="${m.id}">
+    ${m.deleted ? '' : menuButton()}${flag}${who}${m.forwarded ? '<span class="ck-fwd">↪ Encaminhada</span>' : ''}${quote}<div class="gp-body${m.type === 'poll' ? ' gp-poll-body' : ''}">${body}</div>
+    <time>${m.edited ? '<span class="ck-edited">editada</span> ' : ''}${esc(hhmm(m.created_at))}${st}</time>${m.deleted ? '' : reactionsHtml(m.reactions, m.reaction_out)}
   </div>`;
 }
 
@@ -101,12 +123,15 @@ async function loadDetails(id, force = false) {
 }
 
 async function openGroup(id) {
+  if (state.current !== id) { state.attach = null; }
   state.current = id; state.replyTo = null;
   history.replaceState(null, '', `/grupos?g=${id}${state.marks ? '&marcacoes=1' : ''}`);
   document.querySelectorAll('.gp-item').forEach((b) => b.classList.toggle('sel', Number(b.dataset.id) === id));
   $('#groups').classList.add('has-chat');
   const r = await api(`/api/groups/${id}/messages`);
-  state.msgs = r.items; state.canSend = r.group.can_send; state.group = r.group;
+  state.msgs = r.items; state.canSend = r.group.can_send; state.group = r.group; state.me = r.me || state.me;
+  if (voice.on && state.voiceGroup !== id) voice.cancel();
+  closeMsgMenu();
   const pending = r.items.filter((m) => m.mention && !m.handled).length;
   $('#gp-chat').innerHTML = `
     <header class="gp-head">
@@ -135,34 +160,169 @@ async function openGroup(id) {
       <ul class="gp-found" id="gp-found" hidden></ul>
     </div>
     <div class="msgs gp-msgs" id="gp-msgs">${r.items.map(bubble).join('') || '<p class="meta" style="margin:auto">Sem mensagens ainda.</p>'}</div>
-    ${state.canSend ? `<form class="composer gp-composer" id="gp-form">
-      <div class="gp-replying" id="gp-replying" hidden></div>
-      <textarea id="gp-text" rows="1" maxlength="4000" placeholder="Responder no grupo (todos veem)" aria-label="Mensagem para o grupo"></textarea>
-      <button class="primary" type="submit">Enviar</button>
-    </form>` : '<p class="meta gp-off">O número deste grupo está desativado ou não envia para grupos.</p>'}`;
+    ${state.canSend ? composerHtml({ p: 'gp-', placeholder: 'Digite uma mensagem', poll: true }) : '<p class="meta gp-off">O número deste grupo está desativado ou não envia para grupos.</p>'}`;
   const box = $('#gp-msgs'); box.scrollTop = box.scrollHeight;
+  wireVoice(box);
+  if (voice.on) voice.attach();
+  if (state.attach) pickAttach(state.attach, true);
+  paintReplying();
+  syncComposer('gp-', !!state.attach);
   loadList().catch(() => {});
   loadDetails(id).catch(() => {});
 }
 
-function setReply(id) {
-  const m = state.msgs.find((x) => x.id === id);
-  state.replyTo = m ? id : null;
+function setReply(id) { state.replyTo = state.msgs.some((x) => x.id === id) ? id : null; paintReplying(); $('#gp-reply')?.focus(); }
+function paintReplying() {
   const el = $('#gp-replying'); if (!el) return;
-  el.hidden = !m;
-  el.innerHTML = m ? `Respondendo a <b>${esc(m.sender || 'Participante')}</b>: ${esc((m.body || TYPE[m.type] || '').slice(0, 80))} <button type="button" class="link" id="gp-unreply" aria-label="Não citar">✕</button>` : '';
-  $('#gp-text')?.focus();
+  const m = state.msgs.find((x) => x.id === state.replyTo);
+  if (!m) { state.replyTo = null; el.hidden = true; el.innerHTML = ''; return; }
+  el.hidden = false;
+  el.innerHTML = `<div><b>${esc(m.direction === 'out' ? 'Você' : (m.sender || 'Participante'))}</b><span>${esc((m.body || TYPE[m.type] || '').slice(0, 120))}</span></div><button type="button" id="gp-unreply" aria-label="Não responder a esta mensagem" title="Cancelar">✕</button>`;
 }
 
 async function send(e) {
   e.preventDefault();
-  const ta = $('#gp-text'); const text = ta.value.trim(); if (!text) return;
-  const btn = $('#gp-form button[type=submit]'); btn.disabled = true;
+  if (voice.on) { voice.send(); return; }
+  const ta = $('#gp-reply'); const text = ta.value.trim();
+  if (state.attach) { sendAttach(text); return; }
+  if (!text) { state.voiceGroup = state.current; voice.start(); return; } // campo vazio: o botão é o microfone
+  const btn = $('#gp-send-btn'); btn.disabled = true;
   try {
     await api(`/api/groups/${state.current}/reply`, { method: 'POST', body: { text, reply_to: state.replyTo } });
-    ta.value = ''; await openGroup(state.current);
+    ta.value = ''; state.replyTo = null; await openGroup(state.current);
   } catch (err) { aviso(err.message, { erro: true }); await openGroup(state.current).catch(() => {}); }
-  finally { btn.disabled = false; }
+  finally { if ($('#gp-send-btn')) $('#gp-send-btn').disabled = false; }
+}
+
+// ---- arquivo, foto e vídeo (o "+"), áudio gravado e contato
+const MAX_FILE = 16 * 1024 * 1024;
+function pickAttach(file, noFocus = false) {
+  if (!file) return;
+  if (file.size > MAX_FILE) { aviso('Arquivo maior que 16 MB.', { erro: true }); return; }
+  state.attach = file;
+  const chip = $('#gp-attach-chip'); if (!chip) return;
+  chip.innerHTML = `📎 <b>${esc(file.name)}</b> <small>${kb(file.size)}</small> <button type="button" id="gp-attach-clear" title="Remover">✕</button>`;
+  chip.hidden = false;
+  $('#gp-reply').placeholder = file.type.startsWith('audio/') ? 'Áudio não leva legenda. Enter envia.' : 'Legenda (opcional). Enter envia o arquivo.';
+  syncComposer('gp-', true);
+  if (!noFocus) $('#gp-reply').focus();
+}
+function clearAttach() {
+  state.attach = null;
+  const chip = $('#gp-attach-chip'); if (chip) { chip.hidden = true; chip.innerHTML = ''; }
+  ['#gp-attach-input', '#gp-media-input'].forEach((s2) => { if ($(s2)) $(s2).value = ''; });
+  if ($('#gp-reply')) { $('#gp-reply').placeholder = 'Digite uma mensagem'; syncComposer('gp-', false); }
+}
+async function upload(fd, gid) {
+  const res = await fetch(`/api/groups/${gid}/attach`, { method: 'POST', headers: { 'X-CSRF': csrf }, body: fd });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || (res.status === 413 ? 'Arquivo grande demais.' : 'Erro ao enviar o arquivo.'));
+}
+async function sendAttach(caption) {
+  const fd = new FormData(); fd.append('file', state.attach); if (caption) fd.append('caption', caption);
+  const btn = $('#gp-send-btn'); btn.disabled = true;
+  try { await upload(fd, state.current); clearAttach(); $('#gp-reply').value = ''; await openGroup(state.current); }
+  catch (err) { aviso(err.message, { erro: true }); btn.disabled = false; }
+}
+const voice = new VoiceRecorder({
+  barSel: '#gp-rec-bar',
+  aviso,
+  onChange: (on) => { $('#gp-composer')?.classList.toggle('is-rec', on); if (on && state.attach) clearAttach(); },
+  onSend: async (blob, mime) => {
+    const gid = state.voiceGroup || state.current;
+    const fd = new FormData(); fd.append('file', blob, `audio.${recExt(mime)}`); fd.append('voice', '1');
+    await upload(fd, gid);
+    if (state.current === gid) setTimeout(() => openGroup(gid).catch(() => {}), 0);
+  },
+});
+document.addEventListener('click', (e) => { if (e.target.closest?.('#gp-rec-bar')) voice.handle(e); });
+document.addEventListener('keydown', (e) => {
+  if (!voice.on || !$('#gp-composer')) return;
+  if (e.key === 'Escape') { e.preventDefault(); voice.cancel(); }
+  else if (e.key === 'Enter' && !e.target.closest?.('button')) { e.preventDefault(); voice.send(); }
+});
+bindEmojiPicker('#gp-emoji-btn', '#gp-emoji-pick', '#gp-reply');
+bindPlusMenu('gp-', async (k) => {
+  if (k === 'file') $('#gp-attach-input')?.click();
+  else if (k === 'media') $('#gp-media-input')?.click();
+  else if (k === 'poll') openPoll();
+  else if (k === 'contact') {
+    const c = await contactDialog(api); if (!c) return;
+    try { await api(`/api/groups/${state.current}/contact`, { method: 'POST', body: c }); await openGroup(state.current); }
+    catch (err) { aviso(err.message, { erro: true }); }
+  }
+});
+document.addEventListener('change', (e) => { if (e.target.id === 'gp-attach-input' || e.target.id === 'gp-media-input') pickAttach(e.target.files[0]); });
+document.addEventListener('input', (e) => { if (e.target.id === 'gp-reply') syncComposer('gp-', !!state.attach); });
+document.addEventListener('paste', (e) => {
+  if (e.target.id !== 'gp-reply') return;
+  const f = [...(e.clipboardData?.files || [])][0];
+  if (f) { e.preventDefault(); pickAttach(f); }
+});
+
+// ---- menu da mensagem, igual ao do WhatsApp
+const EDIT_MS = 15 * 60 * 1000; const REVOKE_MS = 48 * 3600 * 1000;
+const ageOf = (m) => Date.now() - time(m.created_at).getTime();
+function showMenu(el) {
+  const m = state.msgs.find((x) => x.id === Number(el.dataset.id)); if (!m || m.deleted) return;
+  const sent = m.direction === 'in' || m.status === 'sent';
+  const mine = m.direction === 'out' && state.me && m.user_id === state.me.id;
+  const items = [];
+  if (state.canSend && sent) items.push({ id: 'reply', label: 'Responder', icon: 'reply' });
+  if (m.direction === 'in' && m.sender_phone) items.push({ id: 'private', label: 'Responder em particular', icon: 'private' });
+  items.push({ id: 'forward', label: 'Encaminhar', icon: 'forward' });
+  if (m.body && m.type !== 'poll') items.push({ id: 'copy', label: 'Copiar', icon: 'copy' });
+  if (state.canSend && mine && m.type === 'text' && sent && ageOf(m) < EDIT_MS) items.push({ id: 'edit', label: 'Editar', icon: 'edit' });
+  if (state.canSend && m.direction === 'out' && sent && (mine || state.me?.supervisor) && ageOf(m) < REVOKE_MS) items.push({ id: 'delete', label: 'Apagar para todos', icon: 'delete', danger: true });
+  openMsgMenu(el, { react: state.canSend && sent, current: m.reaction_out, items, onPick: (a, emoji) => menuAction(m, a, emoji) });
+}
+async function menuAction(m, a, emoji) {
+  try {
+    if (a === 'react') { await api(`/api/groups/messages/${m.id}/react`, { method: 'POST', body: { emoji } }); await openGroup(state.current); return; }
+    if (a === 'reply') { setReply(m.id); return; }
+    if (a === 'copy') { if (await copyText(m.body || '')) flash('Mensagem copiada'); return; }
+    if (a === 'private') { await privateReply(m); return; }
+    if (a === 'forward') {
+      const to = await forwardDialog(api, (k, i, at, n) => avatar(k === 'conversa' ? initials(n) : (n || '?').trim().slice(0, 1).toUpperCase(), photoUrl(k === 'conversa' ? 'contato' : 'grupo', i, at)), (m.body || m.media?.name || '').slice(0, 120));
+      if (!to) return;
+      const r = await api(`/api/groups/messages/${m.id}/forward`, { method: 'POST', body: { to } });
+      flash(r.sent > 1 ? `Encaminhada para ${r.sent}` : 'Mensagem encaminhada'); await openGroup(state.current); return;
+    }
+    if (a === 'edit') {
+      const text = await perguntar('Editar mensagem', { valor: m.body || '', multilinha: true, max: 4000, texto: 'Todos do grupo veem "editada".' });
+      if (text === null || !text.trim() || text.trim() === m.body) return;
+      await api(`/api/groups/messages/${m.id}/edit`, { method: 'POST', body: { text } }); await openGroup(state.current); return;
+    }
+    if (a === 'delete') {
+      if (!(await confirmar('A mensagem some para todos do grupo.', { titulo: 'Apagar para todos?', ok: 'Apagar para todos', perigo: true }))) return;
+      await api(`/api/groups/messages/${m.id}/delete`, { method: 'POST' }); await openGroup(state.current);
+    }
+  } catch (err) { aviso(err.message, { erro: true }); }
+}
+// Responder em particular: abre (ou continua) a conversa com a pessoa no atendimento, citando o que ela escreveu no grupo
+async function privateReply(m) {
+  const t = await api(`/api/groups/messages/${m.id}/private`);
+  if (!t.sectors.length) { aviso('Você não está em nenhum setor para atender.', { erro: true }); return; }
+  const d = document.createElement('dialog');
+  d.className = 'tk-modal ck-private';
+  d.setAttribute('aria-label', 'Responder em particular');
+  d.innerHTML = `<form method="dialog">
+    <h3>Responder em particular</h3>
+    <p class="tk-modal-text">Para <b>${esc(t.name || fmtPhone(t.phone))}</b> ${esc(fmtPhone(t.phone))}, no WhatsApp dele, fora do grupo. Abre um atendimento.</p>
+    <blockquote class="ck-quote"><b>${esc(t.name || 'Participante')} no grupo</b>${esc(t.quote)}</blockquote>
+    ${t.sectors.length > 1 ? `<label>Setor<select class="ck-pv-sector">${t.sectors.map((x) => `<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select></label>` : ''}
+    <label class="tk-modal-field"><textarea rows="4" maxlength="3000" required placeholder="Escreva a mensagem"></textarea></label>
+    <menu><button value="cancel" formnovalidate>Cancelar</button><button value="ok" class="primary">Enviar</button></menu></form>`;
+  document.body.append(d);
+  const res = await new Promise((resolve) => {
+    d.addEventListener('close', () => { const v = d.returnValue === 'ok' ? { text: d.querySelector('textarea').value.trim(), sector: Number(d.querySelector('.ck-pv-sector')?.value || t.sectors[0].id) } : null; d.remove(); resolve(v); }, { once: true });
+    d.showModal(); d.querySelector('textarea').focus();
+  });
+  if (!res || !res.text) return;
+  const body = `> ${t.quote.replace(/\n/g, '\n> ')}\n\n${res.text}`;
+  const r = await api('/api/conversations/start', { method: 'POST', body: { phone: t.phone, name: t.name || '', sector_id: res.sector, body } });
+  if (r.existing) await api(`/api/conversations/${r.conversation_id}/reply`, { method: 'POST', body: { text: body } });
+  if (await confirmar('Mensagem enviada no particular. Quer abrir a conversa no atendimento?', { titulo: 'Enviado', ok: 'Abrir a conversa', cancelar: 'Ficar no grupo' })) location.href = `/?c=${r.conversation_id}`;
 }
 
 // ---- enquete (modal interno do Talk)
@@ -468,8 +628,11 @@ cdlg.addEventListener('close', async () => {
 $('#gp-items').addEventListener('click', (e) => { const b = e.target.closest('[data-id]'); if (b) openGroup(Number(b.dataset.id)).catch((err) => aviso(err.message, { erro: true })); });
 $('#gp-chat').addEventListener('click', async (e) => {
   if (e.target.closest('.gp-back')) { $('#groups').classList.remove('has-chat'); return; }
-  const r = e.target.closest('[data-reply]'); if (r) { setReply(Number(r.dataset.reply)); return; }
+  const mb = e.target.closest('[data-msg-menu]'); if (mb) { showMenu(mb.closest('.msg')); return; }
   if (e.target.closest('#gp-unreply')) { setReply(null); return; }
+  if (e.target.closest('#gp-attach-clear')) { clearAttach(); return; }
+  const q = e.target.closest('.ck-quote[data-goto]');
+  if (q) { const t = $(`#gp-msgs .msg[data-id="${q.dataset.goto}"]`); if (t) { t.scrollIntoView({ block: 'center', behavior: 'smooth' }); t.classList.add('ck-flash-msg'); setTimeout(() => t.classList.remove('ck-flash-msg'), 1400); } return; }
   if (e.target.closest('#gp-poll')) { openPoll(); return; }
   if (e.target.closest('#gp-more')) { toggleMenu(); return; }
   const act = e.target.closest('[data-act]');
@@ -486,8 +649,14 @@ $('#gp-chat').addEventListener('click', async (e) => {
     catch (err) { aviso(err.message, { erro: true }); }
   }
 });
-$('#gp-chat').addEventListener('submit', (e) => { if (e.target.id === 'gp-form') send(e); });
-$('#gp-chat').addEventListener('keydown', (e) => { if (e.target.id === 'gp-text' && e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('#gp-form').requestSubmit(); } });
+$('#gp-chat').addEventListener('submit', (e) => { if (e.target.id === 'gp-composer') send(e); });
+// Enter envia, Shift+Enter quebra a linha (como no WhatsApp)
+$('#gp-chat').addEventListener('keydown', (e) => { if (e.target.id === 'gp-reply' && e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (e.target.value.trim() || state.attach) $('#gp-composer').requestSubmit(); } });
+$('#gp-chat').addEventListener('contextmenu', (e) => {
+  const el = e.target.closest('#gp-msgs .msg[data-id]');
+  if (!el || e.target.closest('a,audio,video') || window.getSelection()?.toString()) return;
+  e.preventDefault(); showMenu(el);
+});
 let qTimer;
 $('#gp-q').addEventListener('input', (e) => { clearTimeout(qTimer); qTimer = setTimeout(() => { state.q = e.target.value; loadList().catch(() => {}); }, 250); });
 $('#gp-marks').checked = state.marks;
@@ -503,9 +672,9 @@ function connect() {
     let d = {}; try { d = JSON.parse(ev.data); } catch { /* evento sem dados */ }
     clearTimeout(timer);
     timer = setTimeout(() => {
-      const typing = ['gp-text', 'gp-find-q'].includes(document.activeElement?.id) || !$('#gp-findbar')?.hidden;
+      const typing = ['gp-reply', 'gp-text', 'gp-find-q'].includes(document.activeElement?.id) || voice.on || !!state.attach || !$('#gp-findbar')?.hidden;
       if (d.group_id === state.current && !typing) openGroup(state.current).catch(() => {});
-      else if (d.group_id === state.current) { api(`/api/groups/${state.current}/messages`).then((r) => { state.msgs = r.items; const box = $('#gp-msgs'); const end = box.scrollHeight - box.scrollTop - box.clientHeight < 40; box.innerHTML = r.items.map(bubble).join(''); if (end) box.scrollTop = box.scrollHeight; }).catch(() => {}); loadList().catch(() => {}); }
+      else if (d.group_id === state.current) { api(`/api/groups/${state.current}/messages`).then((r) => { state.msgs = r.items; const box = $('#gp-msgs'); const end = box.scrollHeight - box.scrollTop - box.clientHeight < 40; box.innerHTML = r.items.map(bubble).join(''); wireVoice(box); if (end) box.scrollTop = box.scrollHeight; }).catch(() => {}); loadList().catch(() => {}); }
       else loadList().catch(() => {});
       if (d.poll_id && rdlg.open && Number(rdlg.dataset.poll) === d.poll_id) openResult(d.poll_id);
       if (d.mention) window.talkCheck?.();

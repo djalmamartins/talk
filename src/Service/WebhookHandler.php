@@ -6,6 +6,7 @@ namespace ConnectTalk\Service;
 use ConnectTalk\Domain\GroupMessage;
 use ConnectTalk\Domain\GroupPollVote;
 use ConnectTalk\Domain\InboundMessage;
+use ConnectTalk\Domain\MessageEvent;
 use ConnectTalk\Domain\StatusUpdate;
 use ConnectTalk\Gateway\GatewayFactory;
 
@@ -15,7 +16,7 @@ use ConnectTalk\Gateway\GatewayFactory;
  */
 final class WebhookHandler
 {
-    public function __construct(private GatewayFactory $gateways, private ConversationService $conversations, private ?GroupService $groups = null)
+    public function __construct(private GatewayFactory $gateways, private ConversationService $conversations, private ?GroupService $groups = null, private ?MessageMenu $menu = null)
     {
     }
 
@@ -48,6 +49,10 @@ final class WebhookHandler
                 $n++;
             } elseif ($item instanceof InboundMessage) {
                 $this->conversations->handleInbound($channelId, $item);
+                $n++;
+            } elseif ($item instanceof MessageEvent) {
+                // reação, mensagem apagada ou editada (1.13.0)
+                $this->menu?->applyEvent($channelId, $item);
                 $n++;
             } elseif ($item instanceof StatusUpdate) {
                 $this->conversations->handleStatus($item);

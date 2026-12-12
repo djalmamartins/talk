@@ -45,7 +45,7 @@ final class InboxQuery
         $sql = 'SELECT c.id, c.protocol, c.status, c.stage, c.sector_id, s.name AS sector_name, c.assigned_user_id, c.unread,
                        c.last_message_at, c.contact_id, ct.name AS contact_name, ct.phone, ct.photo_at AS contact_photo_at, ct.erp_person_id, ct.erp_snapshot,
                        (SELECT GROUP_CONCAT(tg.tag_id ORDER BY tg.tag_id) FROM talk_contact_tags tg WHERE tg.contact_id = c.contact_id) AS tag_ids,
-                       (SELECT COALESCE(NULLIF(m.body, \'\'), CASE m.type WHEN \'image\' THEN \'📷 Foto\' WHEN \'audio\' THEN \'🎤 Áudio\' WHEN \'video\' THEN \'🎬 Vídeo\' WHEN \'document\' THEN \'📄 Documento\' END)
+                       (SELECT IF(m.deleted_at IS NOT NULL, \'🚫 Mensagem apagada\', COALESCE(NULLIF(m.body, \'\'), CASE m.type WHEN \'image\' THEN \'📷 Foto\' WHEN \'audio\' THEN \'🎤 Áudio\' WHEN \'video\' THEN \'🎬 Vídeo\' WHEN \'document\' THEN \'📄 Documento\' WHEN \'contact\' THEN \'👤 Contato\' END))
                           FROM talk_messages m WHERE m.conversation_id = c.id AND m.direction <> \'internal\' ORDER BY m.id DESC LIMIT 1) AS last_body
                 FROM talk_conversations c
                 JOIN talk_contacts ct ON ct.id = c.contact_id
@@ -75,11 +75,29 @@ final class InboxQuery
             $extra .= ' AND id < ?'; // .= : não pode apagar o filtro de histórico acima
             $params[] = $beforeId;
         }
+        $extra = str_replace(' id ', ' m.id ', $extra);
         $rows = $this->db->all(
-            'SELECT id, direction, author_user_id, type, body, media_path, media_mime, media_name, media_size, ack, created_at
-             FROM talk_messages WHERE conversation_id = ?' . $extra . ' ORDER BY id DESC LIMIT ' . (int) $limit,
+            'SELECT m.id, m.direction, m.author_user_id, m.type, m.body, m.media_path, m.media_mime, m.media_name, m.media_size, m.ack, m.created_at,
+                    m.reply_to_id, m.reaction_in, m.reaction_out, m.forwarded, m.deleted_at, m.edited_at,
+                    q.direction AS reply_direction, q.type AS reply_type, q.body AS reply_body, q.deleted_at AS reply_deleted
+             FROM talk_messages m LEFT JOIN talk_messages q ON q.id = m.reply_to_id
+             WHERE m.conversation_id = ?' . $extra . ' ORDER BY m.id DESC LIMIT ' . (int) $limit,
             $params
         );
+        foreach ($rows as &$r) {
+            // menu da mensagem (1.13.0): a citação vem pronta; apagada para todos não mostra o texto (fica no banco)
+            $r['reply_to'] = $r['reply_to_id'] !== null ? ['id' => (int) $r['reply_to_id'], 'direction' => $r['reply_direction'], 'type' => $r['reply_type'],
+                'body' => $r['reply_deleted'] !== null ? null : $r['reply_body']] : null;
+            $r['forwarded'] = (bool) $r['forwarded'];
+            $r['deleted'] = $r['deleted_at'] !== null;
+            $r['edited'] = $r['edited_at'] !== null;
+            if ($r['deleted']) {
+                $r['body'] = null;
+                $r['media_path'] = null;
+            }
+            unset($r['reply_direction'], $r['reply_type'], $r['reply_body'], $r['reply_deleted'], $r['deleted_at'], $r['edited_at']);
+        }
+        unset($r);
         return array_reverse($rows);
     }
 
@@ -89,7 +107,7 @@ final class InboxQuery
      */
     public function mediaFor(StaffMember $u, int $messageId): array
     {
-        $m = $this->db->one('SELECT id, conversation_id, media_path, media_mime, media_name FROM talk_messages WHERE id = ?', [$messageId]);
+        $m = $this->db->one('SELECT id, conversation_id, media_path, media_mime, media_name FROM talk_messages WHERE id = ? AND deleted_at IS NULL', [$messageId]);
         if (!$m || $m['media_path'] === null) {
             throw new DomainError('Arquivo não encontrado.', 404);
         }

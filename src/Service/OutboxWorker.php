@@ -27,7 +27,10 @@ final class OutboxWorker
     {
         $jobs = $this->db->transaction(function () use ($limit) {
             $rows = $this->db->all(
-                "SELECT o.*, m.body, m.conversation_id, m.type, m.media_path, m.media_mime, m.media_name FROM talk_outbox o JOIN talk_messages m ON m.id = o.message_id
+                "SELECT o.*, m.body, m.conversation_id, m.type, m.media_path, m.media_mime, m.media_name,
+                        q.provider_message_id AS q_pid, q.direction AS q_dir, q.body AS q_body
+                   FROM talk_outbox o JOIN talk_messages m ON m.id = o.message_id
+                   LEFT JOIN talk_messages q ON q.id = m.reply_to_id AND q.deleted_at IS NULL
                  WHERE o.status = 'queued' AND o.next_attempt_at <= NOW()
                  ORDER BY o.id LIMIT " . (int) $limit . ' FOR UPDATE SKIP LOCKED'
             );
@@ -45,10 +48,25 @@ final class OutboxWorker
             }
             try {
                 $gw = $this->gateways->forChannel((int) $job['channel_id']);
-                $result = $job['media_path'] !== null && $this->media !== null
+                // resposta citando uma mensagem (1.13.0): sai como "Responder" do WhatsApp; sem como citar, vai sem a citação
+                $controls = $job['q_pid'] !== null && $job['media_path'] === null && !\ConnectTalk\Support\Phone::isTest((string) $job['to_phone'])
+                    ? $this->gateways->controlsFor((int) $job['channel_id']) : null;
+                if ($job['type'] === 'contact' && preg_match('/^👤 (.+)\n(\d{10,15})$/u', (string) $job['body'], $ct)) {
+                    // cartão de contato (1.13.0): só pelos números de QR Code
+                    $cc = \ConnectTalk\Support\Phone::isTest((string) $job['to_phone']) ? null : $this->gateways->controlsFor((int) $job['channel_id']);
+                    if ($cc === null) {
+                        throw new \RuntimeException('Este número não envia contato.');
+                    }
+                    $result = $cc->sendContact($job['to_phone'] . '@s.whatsapp.net', $ct[1], $ct[2]);
+                } else {
+                $result = $controls !== null
+                    ? $controls->sendQuoted($job['to_phone'] . '@s.whatsapp.net', (string) $job['body'],
+                        ['id' => (string) $job['q_pid'], 'fromMe' => $job['q_dir'] === 'out', 'participant' => null, 'text' => $job['q_body']])
+                    : ($job['media_path'] !== null && $this->media !== null
                     ? $gw->sendMedia($job['to_phone'], (string) $job['type'], $this->media->absolute((string) $job['media_path']),
                         (string) $job['media_mime'], (string) $job['media_name'], $job['body'])
-                    : $gw->sendText($job['to_phone'], (string) $job['body']);
+                    : $gw->sendText($job['to_phone'], (string) $job['body']));
+                }
                 $this->db->run("UPDATE talk_outbox SET status = 'sent', last_error = NULL WHERE id = ?", [$job['id']]);
                 $this->db->run("UPDATE talk_messages SET ack = 'sent', provider_message_id = ? WHERE id = ?", [$result->providerMessageId, $job['message_id']]);
                 $this->ack((int) $job['conversation_id'], (int) $job['message_id'], 'sent');

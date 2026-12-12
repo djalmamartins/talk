@@ -16,6 +16,8 @@ final class InboundMessage
         public readonly ?string $mediaMime = null,
         /** o que o provedor precisa para baixar a mídia depois (Evolution: a mensagem inteira, com a chave de decifrar) */
         public readonly ?array $mediaSource = null,
+        /** id (no WhatsApp) da mensagem que o cliente respondeu citando (1.13.0) */
+        public readonly ?string $quotedId = null,
     ) {
     }
 }

@@ -23,6 +23,9 @@ final class GroupMessage
         public readonly array $mentioned = [],
         public readonly ?string $quotedId = null,         // id da mensagem respondida
         public readonly ?string $quotedParticipant = null, // quem escreveu a mensagem respondida
+        public readonly ?string $mediaMime = null,         // foto, áudio, vídeo ou arquivo (1.13.0: o Talk baixa)
+        /** o que a Evolution precisa para baixar a mídia (a mensagem inteira, com a chave de decifrar) */
+        public readonly ?array $mediaSource = null,
     ) {
     }
 }
