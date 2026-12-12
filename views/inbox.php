@@ -36,6 +36,7 @@
   </section>
 
   <aside class="side" id="side">
+    <button type="button" class="side-close" id="side-close" aria-label="Fechar dados do contato">Fechar</button>
     <div id="contact-panel"></div>
   </aside>
 </main>

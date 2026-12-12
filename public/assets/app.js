@@ -36,8 +36,24 @@ function statusSelect(c) {
   const opts = c.status === 'closed'
     ? [['closed', 'Encerrado'], ['open', 'Reabrir (em atendimento)']]
     : [['pending', 'Na fila'], ['open', 'Em atendimento'], ['waiting_customer', 'Aguardando cliente'], ['waiting_internal', 'Aguardando retorno interno'], ['closed', 'Encerrado']];
-  return `<label class="status-pick st-${cur}" title="Mudar o status do atendimento"><span>Status</span><select id="status-select" data-cur="${cur}">${opts.map(([v, l]) => `<option value="${v}"${v === cur ? ' selected' : ''}>${l}</option>`).join('')}</select></label>`;
+  // a pílula mostra só o status atual; o select nativo fica transparente por cima (abre a lista do sistema, até no celular)
+  const label = (opts.find(([v]) => v === cur) || opts[0])[1];
+  return `<label class="st-pill st-${cur}" title="Mudar o status do atendimento"><i></i><span>${label}</span><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg><select id="status-select" data-cur="${cur}" aria-label="Status do atendimento">${opts.map(([v, l]) => `<option value="${v}"${v === cur ? ' selected' : ''}>${l}</option>`).join('')}</select></label>`;
 }
+// ícones de traço do topo da conversa (mesmo desenho dos grupos)
+const ICO = {
+  more: '<circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/>',
+  transfer: '<path d="M4 8h13l-3-3M20 16H7l3 3"/>',
+  done: '<circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.8 2.8L16 10"/>',
+  note: '<path d="M5 4h10l4 4v12H5z"/><path d="M15 4v4h4M8 12h8M8 16h5"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  boleto: '<path d="M4 5h16v14H4z"/><path d="M7 8v8M10 8v8M12 8v8M15 8v8M17 8v8"/>',
+  ticket: '<path d="M4 7h16v3a2 2 0 000 4v3H4v-3a2 2 0 000-4z"/><path d="M14 7v10" stroke-dasharray="2 2"/>',
+  copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 00-2-2H6a2 2 0 00-2 2v8a2 2 0 002 2h2"/>',
+  user: '<circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-6 8-6s8 2 8 6"/>',
+  back: '<path d="M15 5l-7 7 7 7"/>',
+};
+const ico = (n) => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${ICO[n]}</svg>`;
 const sectorName = (id) => state.sectors.find((s) => s.id == id)?.name || '—';
 
 // ------------------------------------------------------------ lista
@@ -87,23 +103,43 @@ async function openConversation(id) {
   state.contact = contact; state.msgs = messages;
   state.canAct = can_act;
   state.conv = c;
-  const actions = [];
-  if (can_act && c.status !== 'bot') actions.push(statusSelect(c));
-  if (can_act && c.status === 'pending') actions.push('<button class="primary" data-act="accept">Aceitar</button>');
-  if (can_act && c.status !== 'closed' && c.status !== 'bot') actions.push('<button data-act="transfer">Transferir</button>', '<button data-act="close">Encerrar</button>');
-  if (can_act && c.status !== 'bot' && !c.helpdesk_ticket_id) actions.push('<button data-act="ticket" title="Abrir o chamado no SAC do Connect ERP">Abrir chamado</button>');
+  // topo em uma linha, como no WhatsApp (Djalma, 12/12): foto + nome e um subtítulo curto; protocolo e chamado viram
+  // etiquetas; à direita o status (pílula), Encerrar, Transferir e o menu ⋯ com o resto
+  const live = c.status !== 'closed' && c.status !== 'bot';
   // 2ª via só para quem tem cadastro no ERP e boleto que pode receber (proprietário ou responsável financeiro com o
-  // telefone do cadastro): o botão entra depois que o ERP confirma; sem cadastro ou sem boleto em aberto, não aparece
+  // telefone do cadastro): o item do menu entra depois que o ERP confirma; sem cadastro ou sem boleto, não aparece
   const chargesCheck = can_act && (c.status === 'open' || c.status === 'pending') && !!contact.erp_person_id;
-  if (chargesCheck) actions.push('<span id="charges-slot" hidden></span>');
-  if (can_act && c.status !== 'closed') actions.push('<button data-act="note">Nota interna</button>');
-  if (can_act && c.status !== 'bot') actions.push('<button data-act="schedule" title="Marcar uma mensagem para outro dia e hora">Agendar</button>');
+  const mi = (act, ic, label, extra = '') => `<button type="button" role="menuitem" data-act="${act}"${extra}>${ico(ic)}${label}</button>`;
+  const menu = [];
+  // Transferir e Encerrar ficam à vista na tela larga; na estreita (celular, tablet com painel) vão para o menu
+  if (can_act && live) menu.push(mi('transfer', 'transfer', 'Transferir', ' class="ch-narrow"'), mi('close', 'done', 'Encerrar', c.status === 'pending' ? '' : ' class="ch-narrow"'));
+  if (can_act && c.status !== 'closed') menu.push(mi('note', 'note', 'Nota interna'));
+  if (can_act && c.status !== 'bot') menu.push(mi('schedule', 'clock', 'Agendar mensagem'));
+  if (chargesCheck) menu.push('<span id="charges-slot" hidden></span>');
+  if (c.helpdesk_ticket_id && c.helpdesk_url) menu.push(`<a role="menuitem" href="${esc(c.helpdesk_url)}" target="_blank" rel="noopener">${ico('ticket')}Ver chamado no SAC</a>`);
+  else if (can_act && c.status !== 'bot' && !c.helpdesk_ticket_id) menu.push(mi('ticket', 'ticket', 'Abrir chamado no SAC'));
+  menu.push('<hr>', mi('copy-proto', 'copy', 'Copiar protocolo'), mi('contact', 'user', 'Dados do contato'));
+  const sub = [fmtPhone(contact.phone), sectorName(c.sector_id), c.assigned_user_id ? (state.users[c.assigned_user_id] || '#' + c.assigned_user_id).split(' (')[0] : ''].filter(Boolean).map(esc).join(' · ');
+  const sacTag = c.helpdesk_protocol && c.helpdesk_protocol !== c.protocol ? proto(c.helpdesk_protocol) : (c.helpdesk_ticket_id ? 'SAC' : '');
+  const tags = `<span class="ch-tags"><button type="button" class="ch-tag" data-act="copy-proto" title="Protocolo do atendimento (clique para copiar)">${esc(proto(c.protocol))}</button>${sacTag
+    ? (c.helpdesk_url ? `<a class="ch-tag sac" href="${esc(c.helpdesk_url)}" target="_blank" rel="noopener" title="Chamado no SAC do Connect ERP (abrir)">${esc(sacTag)}</a>` : `<span class="ch-tag sac" title="Chamado no SAC do Connect ERP">${esc(sacTag)}</span>`) : ''}</span>`;
+  const right = [];
+  if (can_act && c.status !== 'bot') right.push(statusSelect(c));
+  else right.push(`<span class="st-pill st-${c.status}"><i></i>${esc(statusText(c))}</span>`);
+  if (can_act && c.status === 'pending') right.push('<button type="button" class="primary" data-act="accept">Aceitar</button>');
+  else if (can_act && live) right.push('<button type="button" class="ch-close-btn ch-wide" data-act="close">Encerrar</button>');
+  if (can_act && live) right.push(`<button type="button" class="gp-icon ch-wide" data-act="transfer" title="Transferir" aria-label="Transferir">${ico('transfer')}</button>`);
+  right.push(`<button type="button" class="gp-icon" id="ch-more" aria-haspopup="menu" aria-expanded="false" aria-label="Mais opções" title="Mais opções">${ico('more')}</button>
+        <div class="gp-menu ch-menu" id="ch-menu" role="menu" hidden>${menu.join('')}</div>`);
   $('#chat').innerHTML = `
-    <div class="chat-head">
-      <div class="who-av">${avatar(initials(contact.name || contact.phone), photoUrl('contato', contact.id, contact.photo_at))}<div><div class="who">${esc(contact.name || contact.phone)}</div>
-      <div class="meta">${esc(contact.phone)} · Protocolo ${protoHtml(c)} · ${esc(sectorName(c.sector_id))} · ${statusText(c)}
-      ${c.assigned_user_id ? ' · ' + esc(state.users[c.assigned_user_id] || '#' + c.assigned_user_id) : ''}</div></div></div>
-      <div class="actions">${actions.join('')}</div>
+    <div class="chat-head ch-head">
+      <button type="button" class="gp-icon ch-back" data-act="back" aria-label="Voltar para a lista">${ico('back')}</button>
+      <button type="button" class="ch-who" data-act="contact" title="Dados do contato">
+        ${avatar(initials(contact.name || contact.phone), photoUrl('contato', contact.id, contact.photo_at))}
+        <span class="ch-who-txt"><b>${esc(contact.name || fmtPhone(contact.phone))}</b><small>${sub}</small></span>
+      </button>
+      ${tags}
+      <div class="ch-actions">${right.join('')}</div>
     </div>
     <div class="msgs" id="msgs">${messages.map(renderMsg).join('')}</div>
     ${can_act && (c.status === 'open' || c.status === 'pending')
@@ -356,7 +392,14 @@ document.addEventListener('click', async (e) => {
     state.tab = tab.dataset.tab; state.search = ''; $('#search').value = '';
     return loadList();
   }
+  if (e.target.classList?.contains('layout') && e.target.classList.contains('show-side')) { e.target.classList.remove('show-side'); return; }
+  if (e.target.closest('#ch-more')) { chMenu(); return; }
+  if (!e.target.closest('#ch-menu')) chMenu(false);
   const act = e.target.closest('[data-act]')?.dataset.act;
+  if (act && e.target.closest('#ch-menu')) chMenu(false);
+  if (act === 'back') { document.querySelector('.layout').classList.remove('has-chat', 'show-side'); return; }
+  if (act === 'contact') { showSide(); return; }
+  if (act === 'copy-proto') { if (state.conv && await copyText(proto(state.conv.protocol))) flash('Protocolo copiado'); return; }
   if (act === 'schedule') { location.href = `/agendamentos?c=${state.current}&voltar=1`; return; }
   if (!act || !state.current) return;
   try {
@@ -391,6 +434,21 @@ document.addEventListener('click', async (e) => {
   } catch (err) { toast(err.message); }
 });
 
+// menu ⋯ do topo da conversa (como o dos grupos)
+function chMenu(open) {
+  const m = $('#ch-menu'); const b = $('#ch-more'); if (!m) return;
+  const on = open ?? m.hidden; m.hidden = !on; b.setAttribute('aria-expanded', on ? 'true' : 'false');
+  if (on) m.querySelector('button,a')?.focus();
+}
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('#ch-menu') && !$('#ch-menu').hidden) { chMenu(false); $('#ch-more').focus(); } });
+// Dados do contato: na tela larga o painel já está à direita (só pisca); na estreita abre por cima da conversa
+function showSide() {
+  const lay = document.querySelector('.layout');
+  if (matchMedia('(max-width:900px)').matches) { lay.classList.add('show-side'); return; }
+  const side = $('#side'); side.scrollTop = 0; side.classList.remove('ch-flash'); void side.offsetWidth; side.classList.add('ch-flash');
+}
+$('#side-close')?.addEventListener('click', () => document.querySelector('.layout').classList.remove('show-side'));
+
 // mudança de status pelo seletor do topo da conversa
 $('#chat').addEventListener('change', async (e) => {
   const sel = e.target.closest('#status-select');
@@ -416,7 +474,7 @@ async function showChargesButton(convId, personId) {
   }
   const slot = $('#charges-slot');
   if (!hit.ok || state.current != convId || !slot) return;
-  slot.outerHTML = '<button data-act="charges" title="Buscar no Connect ERP a 2ª via do boleto e enviar ao cliente">Enviar 2ª via do boleto</button>';
+  slot.outerHTML = `<button type="button" role="menuitem" data-act="charges" title="Buscar no Connect ERP a 2ª via do boleto e enviar ao cliente">${ico('boleto')}Enviar 2ª via do boleto</button>`;
 }
 // 2ª via do boleto: o ERP diz quais boletos podem sair; o atendente escolhe um e ele vai para o cliente
 async function openCharges() {
