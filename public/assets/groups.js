@@ -1,4 +1,5 @@
 import { aviso, confirmar } from './dialog.js';
+import { avatar, photoUrl } from './avatar.js';
 // Connect Talk — Grupos (1.12.0). Grupo nunca abre atendimento nem entra na fila: aqui a equipe acompanha,
 // responde no grupo e vê em destaque (verde) quando alguém marca a Connect. Enquete só existe aqui.
 const csrf = document.querySelector('meta[name=csrf]').content;
@@ -29,7 +30,7 @@ async function loadList() {
   const r = await api(`/api/groups?${qs}`);
   $('#gp-items').innerHTML = r.items.map((g) => `
     <li><button type="button" data-id="${g.id}" class="gp-item${g.id === state.current ? ' sel' : ''}${g.mentions ? ' has-mention' : ''}">
-      <span class="avatar sm" aria-hidden="true">${esc((g.name || '?').trim().slice(0, 1).toUpperCase())}</span>
+      ${avatar((g.name || '?').trim().slice(0, 1).toUpperCase(), photoUrl('grupo', g.id, g.photo_at))}
       <span class="gp-item-main"><b>${esc(g.name)}</b><small>${esc(g.preview || '')}</small></span>
       <span class="gp-item-side"><time>${esc(when(g.last_message_at))}</time>
         ${g.mentions ? `<em class="gp-mark" title="Marcaram a Connect">@ ${g.mentions}</em>` : g.unread ? `<em class="gp-unread">${g.unread}</em>` : ''}</span>
@@ -74,6 +75,7 @@ async function openGroup(id) {
   $('#gp-chat').innerHTML = `
     <header class="gp-head">
       <button type="button" class="link gp-back" aria-label="Voltar para a lista">‹</button>
+      ${avatar((r.group.name || '?').trim().slice(0, 1).toUpperCase(), photoUrl('grupo', r.group.id, r.group.photo_at))}
       <div><b>${esc(r.group.name)}</b><small class="meta">Grupo · não abre atendimento${r.group.erp_on ? ` · <button type="button" class="link" id="gp-condo">${r.group.condominium ? '🏢 ' + esc(r.group.condominium.name) : 'Escolher o condomínio'}</button>` : ''}</small></div>
       <div class="gp-actions">
         ${pending ? `<button type="button" id="gp-handled" title="Dar as marcações por vistas sem responder">Já vi (${pending})</button>` : ''}

@@ -86,7 +86,7 @@ final class GroupService
             $params = [$like, $like];
         }
         $rows = $this->db->all(
-            "SELECT g.id, g.name, g.jid, g.last_message_at, g.last_preview, g.unread, ch.name AS channel_name,
+            "SELECT g.id, g.name, g.jid, g.photo_at, g.last_message_at, g.last_preview, g.unread, ch.name AS channel_name,
                     (SELECT COUNT(*) FROM talk_group_messages gm WHERE gm.group_id = g.id AND gm.mentions_us = 1 AND gm.handled_at IS NULL) AS mentions
                FROM talk_groups g JOIN talk_channels ch ON ch.id = g.channel_id
               WHERE $where ORDER BY g.last_message_at DESC, g.id DESC LIMIT 300",
@@ -98,7 +98,7 @@ final class GroupService
                 continue;
             }
             $out[] = ['id' => (int) $r['id'], 'name' => $r['name'] ?: 'Grupo sem nome', 'channel' => $r['channel_name'],
-                'last_message_at' => $r['last_message_at'], 'preview' => $r['last_preview'], 'unread' => (int) $r['unread'], 'mentions' => (int) $r['mentions']];
+                'last_message_at' => $r['last_message_at'], 'preview' => $r['last_preview'], 'unread' => (int) $r['unread'], 'mentions' => (int) $r['mentions'], 'photo_at' => $r['photo_at']];
         }
         return $out;
     }
@@ -128,7 +128,7 @@ final class GroupService
             'status' => $r['status'], 'error' => $r['last_error'], 'created_at' => $r['created_at'],
             'poll' => $polls[(int) $r['id']] ?? null,
         ], array_reverse($rows));
-        return ['group' => ['id' => (int) $g['id'], 'name' => $g['name'] ?: 'Grupo sem nome', 'can_send' => $this->canSend((int) $g['channel_id']),
+        return ['group' => ['id' => (int) $g['id'], 'name' => $g['name'] ?: 'Grupo sem nome', 'photo_at' => $g['photo_at'] ?? null, 'can_send' => $this->canSend((int) $g['channel_id']),
             'erp_on' => $this->erp !== null,
             'condominium' => $g['erp_condominium_id'] !== null ? ['id' => (int) $g['erp_condominium_id'], 'name' => $g['erp_condominium_name']] : null], 'items' => $items];
     }

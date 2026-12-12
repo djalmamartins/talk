@@ -1,4 +1,5 @@
 import { aviso, perguntar } from './dialog.js';
+import { avatar, photoUrl } from './avatar.js';
 // Connect Talk — Contatos (JS puro, sem build)
 const csrf = document.querySelector('meta[name=csrf]').content;
 const $ = (s, el = document) => el.querySelector(s);
@@ -28,7 +29,7 @@ async function load() {
     const d = snap(c);
     const tags = (c.tag_ids || '').split(',').filter(Boolean).map((id) => state.tags.find((t) => t.id == id)).filter(Boolean).map(chip).join('');
     return `<tr data-id="${c.id}" class="${state.current == c.id ? 'sel' : ''}${c.blocked_at ? ' blocked' : ''}">
-      <td><div class="who"><span class="avatar sm">${c.name ? esc(initials(c.name)) : '?'}</span><div><b>${esc(c.name || 'Sem nome')}</b><small>${esc(fmtPhone(c.phone))}</small></div>
+      <td><div class="who">${avatar(c.name ? initials(c.name) : '?', photoUrl('contato', c.id, c.photo_at))}<div><b>${esc(c.name || 'Sem nome')}</b><small>${esc(fmtPhone(c.phone))}</small></div>
         ${c.blocked_at ? '<span class="badge-block">Bloqueado</span>' : ''}</div></td>
       <td>${d.condominio ? `${esc(d.condominio)}<small class="sub">${esc(d.unidade || '')}${d.vinculo ? ' · ' + esc(relLabel[d.vinculo] || d.vinculo) : ''}</small>` : '<span class="meta">Não identificado no ERP</span>'}</td>
       <td><div class="chips">${tags}</div></td>
@@ -47,7 +48,7 @@ async function show(id) {
   const d = snap(c);
   const info = [['Telefone', fmtPhone(c.phone)], ['Condomínio', d.condominio], ['Unidade', d.unidade], ['Vínculo', relLabel[d.vinculo] || d.vinculo], ['E-mail', d.email], ['Desde', dt(c.created_at)]].filter(([, v]) => v);
   $('#c-detail').innerHTML = `
-    <div class="cp-head"><span class="avatar">${esc(initials(c.name))}</span>
+    <div class="cp-head">${avatar(initials(c.name), photoUrl('contato', c.id, c.photo_at), '')}
       <div><b id="c-name">${esc(c.name || 'Sem nome')}</b>
       ${c.erp_person_id ? `<span class="badge-ok">${esc(relLabel[d.vinculo] || 'Cadastro no ERP')}</span>` : '<span class="badge-off">Não identificado no ERP</span>'}</div>
       <button type="button" class="link" id="c-rename">Editar nome</button></div>

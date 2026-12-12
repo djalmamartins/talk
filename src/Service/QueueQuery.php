@@ -90,7 +90,7 @@ final class QueueQuery
                     c.jack_pending, c.assigned_user_id, au.name AS assigned_name, c.subject AS ticket_subject,
                     TIMESTAMPDIFF(SECOND, COALESCE(c.queued_at, c.opened_at), NOW()) AS wait_seconds,
                     COALESCE(c.queued_at, c.opened_at) AS wait_from, NOW() AS now_db,
-                    ct.name AS contact_name, ct.phone, ct.erp_snapshot,
+                    c.contact_id, ct.name AS contact_name, ct.phone, ct.photo_at AS contact_photo_at, ct.erp_snapshot,
                     (SELECT GROUP_CONCAT(tg.tag_id ORDER BY tg.tag_id) FROM talk_contact_tags tg WHERE tg.contact_id = c.contact_id) AS tag_ids,
                     (SELECT LEFT(COALESCE(NULLIF(m.body, ''), '(arquivo)'), 140) FROM talk_messages m
                       WHERE m.conversation_id = c.id AND m.direction = 'in' ORDER BY m.id LIMIT 1) AS subject,

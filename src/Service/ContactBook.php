@@ -52,7 +52,7 @@ final class ContactBook
         $where = implode(' AND ', $conds);
         $total = (int) $this->db->one("SELECT COUNT(*) n FROM talk_contacts ct WHERE $where", $params)['n'];
         $items = $this->db->all(
-            "SELECT ct.id, ct.name, ct.phone, ct.erp_person_id, ct.erp_snapshot, ct.blocked_at, ct.block_reason, ct.blocked_messages, ct.created_at,
+            "SELECT ct.id, ct.name, ct.phone, ct.photo_at, ct.erp_person_id, ct.erp_snapshot, ct.blocked_at, ct.block_reason, ct.blocked_messages, ct.created_at,
                     (SELECT COUNT(*) FROM talk_conversations c WHERE c.contact_id = ct.id) AS conversations,
                     (SELECT MAX(c.last_message_at) FROM talk_conversations c WHERE c.contact_id = ct.id) AS last_contact_at,
                     (SELECT GROUP_CONCAT(tg.tag_id ORDER BY tg.tag_id) FROM talk_contact_tags tg WHERE tg.contact_id = ct.id) AS tag_ids

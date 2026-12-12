@@ -1,4 +1,5 @@
 import { aviso } from './dialog.js';
+import { avatar, photoUrl } from './avatar.js';
 // Connect Talk — Fila de atendimento (JS puro, sem build)
 const csrf = document.querySelector('meta[name=csrf]').content;
 const $ = (s, el = document) => el.querySelector(s);
@@ -83,7 +84,7 @@ function render() {
       : `<b class="wait ${level(wait)}"${w.paused ? '' : ` data-wait="${w.wait_seconds}"`}>${mmss(wait)}</b>${w.paused ? '<small class="paused" title="Fora do horário do setor a espera não conta">⏸ fora do horário</small>' : ''}<small class="prio prio-${w.priority}">${PRIO[w.priority]}</small><small class="since">na fila desde ${hhmm(w.queued_at)}</small>`;
     return `<tr data-id="${w.id}">
       <td>${attending ? '<span class="pos off">—</span>' : `<span class="pos">${w.position}</span>`}</td>
-      <td><div class="who"><span class="avatar sm" style="background:${sectorColor(w.sector_id)}">${esc(initials(w.contact_name || w.phone))}</span>
+      <td><div class="who">${avatar(initials(w.contact_name || w.phone), photoUrl('contato', w.contact_id, w.contact_photo_at), 'sm', `background:${sectorColor(w.sector_id)}`)}
         <div><b>${esc(w.contact_name || fmtPhone(w.phone))}</b><small>${esc(fmtPhone(w.phone))}</small><small class="${w.identified ? 'erp' : 'erp none'}">${esc(w.who)}</small>${tags ? `<div class="chips">${tags}</div>` : ''}</div></div></td>
       <td><span class="sec"><i style="background:${sectorColor(w.sector_id)}"></i>${esc(w.sector_name || '—')}</span>${w.handler.kind === 'jack' ? '<small class="since">a Jack vai encaminhar</small>' : ''}</td>
       <td class="subj"><b>${esc(w.ticket)}</b><small>${esc(w.ticket_subject || w.subject || '—')}</small></td>

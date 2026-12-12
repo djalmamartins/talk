@@ -154,6 +154,9 @@ return [
     'worker' => new OutboxWorker($db, $gateways, $events, $media),
     'sac_sync' => new \ConnectTalk\Service\SacSync($db, $sacConversation ?? null, $conversations),
     'media' => $media,
+    // foto do perfil do WhatsApp de contatos e grupos (1.13.0); PROFILE_PHOTO_HOURS: de quanto em quanto tempo confere de novo
+    'photos' => new \ConnectTalk\Service\ProfilePhotos($db, $gateways, $http, rtrim((string) $env('TALK_STORAGE', __DIR__ . '/storage'), '/'),
+        (int) $env('PROFILE_PHOTO_HOURS', '24')),
     'sse' => new SseStream($db, $policy),
     'gateways' => $gateways,
     'jack' => $jack,

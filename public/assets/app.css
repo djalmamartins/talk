@@ -745,3 +745,10 @@ dialog.tk-modal::backdrop{background:rgba(17,21,18,.38)}
 @keyframes rec-pulse{50%{opacity:.35}}
 @media (prefers-reduced-motion:reduce){.rec-dot{animation:none}}
 @media (max-width:600px){.rec-bar .rec-hint{display:none}}
+/* foto do perfil do WhatsApp (1.13.0): a foto cobre as iniciais; sem foto, ficam as iniciais */
+.avatar.has-photo{position:relative;background:#e7e9e7!important}
+.avatar>.av-img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:50%}
+.items li.with-av{grid-template-columns:auto 1fr auto;column-gap:10px}
+.items li.with-av>.avatar{grid-row:1/span 4;align-self:start}
+.items li.with-av .last{grid-column:2/4}
+.chat-head .who-av{display:flex;gap:10px;align-items:center}

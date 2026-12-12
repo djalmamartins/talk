@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.13.0] — 2026-12-12 — foto do perfil do WhatsApp
+Pedido do Djalma em 12/12/2026: "mostrar a foto cadastrada do WhatsApp das pessoas, dos grupos também", no lugar da letra.
+### Adicionado
+- **Foto do perfil** de contatos e grupos na lista de Atendimentos, no topo da conversa, no painel do contato, na Fila,
+  em Contatos e em Grupos. O worker pergunta à Evolution (`/chat/fetchProfilePictureUrl`), baixa a imagem e guarda uma
+  cópia em `storage/media/fotos/` (migração 038). A tela pega a foto por `/media/foto/{contato|grupo}/{id}`, só com login.
+  Sem foto, foto escondida pela privacidade da pessoa ou número da API oficial (a Meta não entrega a foto): fica a letra.
+- Confere de novo a cada 24 h (`PROFILE_PHOTO_HOURS`); a foto nova aparece sozinha, a mesma foto não é baixada de novo.
+  Evolution fora do ar: mantém a foto que já tem e tenta de novo em uma hora. `PROFILE_PHOTOS=off` desliga.
+
 ## [1.12.0] — 2026-12-11 — Grupos fora da fila, com resposta e enquete
 Pedido do Djalma em 11/12/2026: mensagem de grupo "sem abrir chamada, sem entrar na fila"; menu Grupos para acompanhar e
 responder quando marcarem a Connect; enquete só dentro de grupos. Decisão na ADR 0011.
