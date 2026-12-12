@@ -82,14 +82,18 @@ function mediaHtml(m) {
   if (m.type === 'image') return `<a href="${url}" target="_blank" rel="noopener"><img class="media-img" src="${url}" alt="${esc(md.name || 'imagem')}" loading="lazy"></a>`;
   if (m.type === 'video') return `<video class="media-video" controls preload="metadata" src="${url}"></video>`;
   if (m.type === 'audio') {
-    const av = m.direction === 'in' ? avatar(initials(m.sender || '?'), '') : avatar(initials(m.sender || 'Connect'), '');
+    const av = m.direction === 'in' ? avatar(initials(m.sender || '?'), memberPhoto(m)) : avatar(initials(m.sender || 'Connect'), memberPhoto(m));
     return voiceBubble(url, md.mime, av);
   }
   const ext = (md.name || '').split('.').pop().toUpperCase().slice(0, 4) || 'ARQ';
   return `<a class="media-doc" href="${url}" target="_blank" rel="noopener"><span>${esc(ext)}</span><b>${esc(md.name || 'arquivo')}</b><small>${md.size ? kb(md.size) : ''}</small></a>`;
 }
 
-function bubble(m) {
+// foto de quem escreveu no grupo (1.18.2); sem foto, as iniciais
+const memberPhoto = (m) => (m.sender_photo ? photoUrl('membro', m.sender_photo.id, m.sender_photo.at) : '');
+const bubbles = (items) => items.map((m, i) => bubble(m, items[i - 1])).join('');
+function bubble(m, prev) {
+  const firstOfRun = m.direction === 'in' && (!prev || prev.direction !== 'in' || prev.sender_key !== m.sender_key);
   const media = mediaHtml(m);
   const isVoice = media.startsWith('<div class="vb"');
   const body = m.deleted ? `<span class="ck-deleted">🚫 ${m.direction === 'out' ? 'A Connect apagou esta mensagem' : 'Mensagem apagada'}</span>`
@@ -102,7 +106,7 @@ function bubble(m) {
   const flag = m.mention ? `<span class="gp-flag${m.handled ? ' done' : ''}">${m.handled ? 'Marcou a Connect · respondido' : 'Marcou a Connect'}</span>` : '';
   const st = m.direction === 'out' ? (m.status === 'failed' ? ` · <span class="gp-fail" title="${esc(m.error || '')}">não enviada</span>` : m.status === 'sending' ? ' · enviando' : '') : '';
   return `<div class="msg ${m.direction}${m.mention ? ' gp-mention' : ''}${m.mention && !m.handled ? ' open' : ''}${media ? ' has-media' : ''}${isVoice ? ' is-voice' : ''}${m.deleted ? ' is-deleted' : ''}" data-id="${m.id}">
-    ${m.deleted ? '' : menuButton()}${flag}${who}${m.forwarded ? '<span class="ck-fwd">↪ Encaminhada</span>' : ''}${quote}<div class="gp-body${m.type === 'poll' ? ' gp-poll-body' : ''}">${body}</div>
+    ${firstOfRun ? `<span class="gp-av">${avatar(initials(m.sender || '?'), memberPhoto(m))}</span>` : ''}${m.deleted ? '' : menuButton()}${flag}${m.direction === 'in' && !firstOfRun ? '' : who}${m.forwarded ? '<span class="ck-fwd">↪ Encaminhada</span>' : ''}${quote}<div class="gp-body${m.type === 'poll' ? ' gp-poll-body' : ''}">${body}</div>
     <time>${m.edited ? '<span class="ck-edited">editada</span> ' : ''}${esc(hhmm(m.created_at))}${st}</time>${m.deleted ? '' : reactionsHtml(m.reactions, m.reaction_out)}
   </div>`;
 }
@@ -159,7 +163,7 @@ async function openGroup(id) {
       <button type="button" class="link" id="gp-find-close" aria-label="Fechar pesquisa">✕</button>
       <ul class="gp-found" id="gp-found" hidden></ul>
     </div>
-    <div class="msgs gp-msgs" id="gp-msgs">${r.items.map(bubble).join('') || '<p class="meta" style="margin:auto">Sem mensagens ainda.</p>'}</div>
+    <div class="msgs gp-msgs" id="gp-msgs">${bubbles(r.items) || '<p class="meta" style="margin:auto">Sem mensagens ainda.</p>'}</div>
     ${state.canSend ? composerHtml({ p: 'gp-', placeholder: 'Digite uma mensagem', poll: true }) : '<p class="meta gp-off">O número deste grupo está desativado ou não envia para grupos.</p>'}`;
   const box = $('#gp-msgs'); box.scrollTop = box.scrollHeight;
   wireVoice(box);
@@ -702,7 +706,7 @@ function connect() {
     timer = setTimeout(() => {
       const typing = ['gp-reply', 'gp-text', 'gp-find-q'].includes(document.activeElement?.id) || voice.on || !!state.attach || !$('#gp-findbar')?.hidden;
       if (d.group_id === state.current && !typing) openGroup(state.current).catch(() => {});
-      else if (d.group_id === state.current) { api(`/api/groups/${state.current}/messages`).then((r) => { state.msgs = r.items; const box = $('#gp-msgs'); const end = box.scrollHeight - box.scrollTop - box.clientHeight < 40; box.innerHTML = r.items.map(bubble).join(''); wireVoice(box); if (end) box.scrollTop = box.scrollHeight; }).catch(() => {}); loadList().catch(() => {}); }
+      else if (d.group_id === state.current) { api(`/api/groups/${state.current}/messages`).then((r) => { state.msgs = r.items; const box = $('#gp-msgs'); const end = box.scrollHeight - box.scrollTop - box.clientHeight < 40; box.innerHTML = bubbles(r.items); wireVoice(box); if (end) box.scrollTop = box.scrollHeight; }).catch(() => {}); loadList().catch(() => {}); }
       else loadList().catch(() => {});
       if (d.poll_id && rdlg.open && Number(rdlg.dataset.poll) === d.poll_id) openResult(d.poll_id);
       if (d.mention) window.talkCheck?.();

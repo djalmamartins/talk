@@ -504,7 +504,7 @@ try {
 
     // ---------------------------------------------------------------- foto do perfil do WhatsApp (1.13.0)
     // contato ou grupo; só com login (web ou app). O ?v= muda quando a foto muda, então o navegador guarda por um dia.
-    if (preg_match('#^/media/foto/(contato|grupo)/(\d+)$#', $path, $m)) {
+    if (preg_match('#^/media/foto/(contato|grupo|membro)/(\d+)$#', $path, $m)) {
         $user();
         session_write_close();
         [$abs, $mime] = $app['photos']->file($m[1], (int) $m[2]);

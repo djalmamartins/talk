@@ -1030,3 +1030,8 @@ span.st-pill{padding-right:12px}
 .ck-field textarea{height:38px;min-height:38px;line-height:20px}
 .ck-emoji{margin:0}
 .ck-field.multi .ck-emoji{margin-bottom:1px}
+
+/* foto de quem escreve no grupo, ao lado do primeiro balão de cada sequência, como no WhatsApp (1.18.2) */
+.gp-msgs .msg.in{margin-left:42px}
+.gp-msgs .msg .gp-av{position:absolute;left:-42px;top:0}
+.gp-msgs .msg .gp-av .avatar{width:34px;height:34px;min-width:34px;font-size:12px}

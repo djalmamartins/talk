@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.18.2] — 2026-12-12 — foto de quem escreve no grupo
+Djalma (12/12/2026): "no grupo não está aparecendo a foto" (print: membros sem foto, áudio da Connect com "DM").
+### Adicionado
+- Foto do perfil de quem escreve no grupo, ao lado do primeiro balão de cada sequência, como no WhatsApp; o nome
+  também só aparece no primeiro. Membro de grupo não vira contato: a foto fica em `talk_member_photos` (migração 041),
+  pelo JID de quem mandou, e o worker confere quem escreveu nos últimos 30 dias (5 a cada 10 s, de novo a cada 24 h).
+- Os balões que a Connect manda no grupo (áudio) usam a foto do próprio número da Connect.
+
 ## [1.18.1] — 2026-12-12 — foto do contato que não aparecia
 Djalma (12/12/2026): "ainda tá faltando mostrar as fotos que o contato coloca no WhatsApp dele".
 ### Corrigido

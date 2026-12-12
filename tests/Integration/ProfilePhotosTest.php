@@ -133,6 +133,23 @@ final class ProfilePhotosTest extends DbTestCase
         $this->assertStringEndsWith('/media/fotos/g' . $gid . '.jpg', $abs);
     }
 
+    public function testFotoDeQuemEscreveNoGrupo(): void
+    {
+        $gid = $this->db->insert('talk_groups', ['channel_id' => $this->channelId, 'jid' => '120363000000000001@g.us', 'name' => 'Condomínio Aurora',
+            'photo_checked_at' => date('Y-m-d H:i:s')]);
+        $this->db->insert('talk_group_messages', ['group_id' => $gid, 'direction' => 'in', 'provider_message_id' => 'GM1',
+            'sender_jid' => '5531988887777@s.whatsapp.net', 'sender_name' => 'Jordane', 'type' => 'text', 'body' => 'oi', 'status' => 'received']);
+        $this->withPhoto(self::JPEG);
+        $this->assertSame(1, $this->photos->run());
+        $this->assertSame(['number' => '5531988887777@s.whatsapp.net'], $this->http->calls[0]['body']); // o JID como veio, sem mexer
+        $mp = $this->db->one('SELECT * FROM talk_member_photos WHERE jid = ?', ['5531988887777@s.whatsapp.net']);
+        $this->assertSame('media/fotos/m' . $mp['id'] . '.jpg', $mp['photo_path']);
+        [$abs] = $this->photos->file('membro', (int) $mp['id']);
+        $this->assertSame(self::JPEG, file_get_contents($abs));
+        // membro de grupo não vira contato (grupo não abre atendimento)
+        $this->assertSame(0, (int) $this->db->one('SELECT COUNT(*) n FROM talk_contacts')['n']);
+    }
+
     public function testCaminhoAdulteradoNaoServeArquivo(): void
     {
         $this->inbound('oi');

@@ -362,9 +362,10 @@ final class GroupService
         $rows = $this->db->all(
             'SELECT m.id, m.direction, m.sender_jid, m.sender_name, m.type, m.body, m.mentions_us, m.handled_at, m.reply_to_id, m.status, m.last_error,
                     m.created_at, m.user_id, m.reactions, m.reaction_out, m.forwarded, m.deleted_at, m.edited_at, m.media_path, m.media_mime, m.media_name, m.media_size,
-                    u.name AS user_name, r.body AS reply_body, r.sender_name AS reply_sender, r.deleted_at AS reply_deleted
+                    u.name AS user_name, mp.id AS photo_id, mp.photo_at AS sender_photo_at, r.body AS reply_body, r.sender_name AS reply_sender, r.deleted_at AS reply_deleted
                FROM talk_group_messages m
                LEFT JOIN talk_users u ON u.id = m.user_id
+               LEFT JOIN talk_member_photos mp ON mp.jid = m.sender_jid AND m.direction = \'in\' AND mp.photo_path IS NOT NULL
                LEFT JOIN talk_group_messages r ON r.id = m.reply_to_id
               WHERE m.group_id = ?' . ($before !== null ? ' AND m.id < ' . (int) $before : '') . '
               ORDER BY m.id DESC LIMIT ' . max(1, min(200, $limit)),
@@ -376,6 +377,8 @@ final class GroupService
             'id' => (int) $r['id'], 'direction' => $r['direction'], 'type' => $r['type'], 'body' => $r['body'],
             'sender' => $r['direction'] === 'out' ? ($r['user_name'] ?? $r['sender_name'] ?? 'Connect') : ($r['sender_name'] ?: self::phoneOf($r['sender_jid'])),
             'sender_phone' => $r['direction'] === 'in' ? self::phoneOf($r['sender_jid']) : null,
+            'sender_key' => $r['direction'] === 'in' ? (string) $r['sender_jid'] : 'u' . $r['user_id'],
+            'sender_photo' => $r['photo_id'] !== null ? ['id' => (int) $r['photo_id'], 'at' => $r['sender_photo_at']] : null,
             'mention' => (bool) $r['mentions_us'], 'handled' => $r['handled_at'] !== null,
             'reply_to' => $r['reply_to_id'] !== null ? ['id' => (int) $r['reply_to_id'], 'body' => $r['reply_deleted'] !== null ? null : $r['reply_body'], 'sender' => $r['reply_sender']] : null,
             'status' => $r['status'], 'error' => $r['last_error'], 'created_at' => $r['created_at'],
@@ -389,7 +392,13 @@ final class GroupService
                 'state' => str_starts_with((string) $r['media_path'], 'media/') ? 'ok' : (str_starts_with((string) $r['media_path'], 'failed:') ? 'failed' : 'pending'),
                 'url' => '/media/grupo/' . (int) $r['id'], 'mime' => $r['media_mime'], 'name' => $r['media_name'], 'size' => $r['media_size'] !== null ? (int) $r['media_size'] : null] : null,
         ], array_reverse($rows));
+        // foto do número da Connect para os balões que saíram por ele (1.18.2)
+        $own = $this->db->one("SELECT p.id, p.photo_at FROM talk_channels ch JOIN talk_member_photos p ON p.jid = CONCAT(ch.phone, '@s.whatsapp.net')
+                                WHERE ch.id = ? AND p.photo_path IS NOT NULL", [(int) $g['channel_id']]);
         foreach ($items as &$it) {
+            if ($it['direction'] === 'out' && $own !== null) {
+                $it['sender_photo'] = ['id' => (int) $own['id'], 'at' => $own['photo_at']];
+            }
             if ($it['deleted']) {
                 $it['body'] = null; // apagada para todos: o texto fica no banco (auditoria), a tela mostra "apagada"
             }
