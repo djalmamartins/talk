@@ -1,6 +1,6 @@
 import { aviso, confirmar, perguntar } from './dialog.js';
 import { avatar, photoUrl } from './avatar.js';
-import { bindEmojiPicker, bindPlusMenu, closeMsgMenu, composerHtml, contactDialog, copyText, flash, forwardDialog, menuButton, openMsgMenu,
+import { bindEmojiPicker, bindPlusMenu, closeMsgMenu, composerHtml, contactDialog, copyText, flash, forwardDialog, icon, menuButton, openMsgMenu,
   reactionsHtml, recExt, syncComposer, voiceBubble, VoiceRecorder, wireVoice } from './chat-kit.js';
 // Connect Talk — Grupos (1.12.0). Grupo nunca abre atendimento nem entra na fila: aqui a equipe acompanha,
 // responde no grupo e vê em destaque (verde) quando alguém marca a Connect. Enquete só existe aqui.
@@ -82,14 +82,26 @@ function mediaHtml(m) {
   if (m.type === 'image') return `<a href="${url}" target="_blank" rel="noopener"><img class="media-img" src="${url}" alt="${esc(md.name || 'imagem')}" loading="lazy"></a>`;
   if (m.type === 'video') return `<video class="media-video" controls preload="metadata" src="${url}"></video>`;
   if (m.type === 'audio') {
-    const av = m.direction === 'in' ? avatar(initials(m.sender || '?'), '') : avatar(initials(m.sender || 'Connect'), '');
+    const av = m.direction === 'in' ? avatar(initials(m.sender || '?'), memberPhoto(m)) : avatar(initials(m.sender || 'Connect'), memberPhoto(m));
     return voiceBubble(url, md.mime, av);
   }
   const ext = (md.name || '').split('.').pop().toUpperCase().slice(0, 4) || 'ARQ';
   return `<a class="media-doc" href="${url}" target="_blank" rel="noopener"><span>${esc(ext)}</span><b>${esc(md.name || 'arquivo')}</b><small>${md.size ? kb(md.size) : ''}</small></a>`;
 }
 
-function bubble(m) {
+// foto de quem escreveu no grupo (1.18.2); sem foto, as iniciais
+const memberPhoto = (m) => (m.sender_photo ? photoUrl('membro', m.sender_photo.id, m.sender_photo.at) : '');
+const bubbles = (items, unread = 0) => {
+  // "Mensagens não lidas: N" antes da primeira das N mensagens recebidas que ainda não tinham sido vistas
+  let cut = -1;
+  if (unread > 0) { let n = 0; for (let i = items.length - 1; i >= 0; i--) { if (items[i].direction === 'in' && ++n === unread) { cut = i; break; } } }
+  return items.map((m, i) => (i === cut ? `<div class="gp-unread-sep" role="separator"><span>Mensagens não lidas: ${unread}</span></div>` : '') + bubble(m, items[i - 1], items[i + 1])).join('');
+};
+const sameRun = (a, b) => !!a && !!b && a.direction === b.direction && a.direction !== 'system' && a.sender_key === b.sender_key && !b.mention;
+function bubble(m, prev, next) {
+  // como no WhatsApp: nome no primeiro balão da sequência, foto embaixo, ao lado do último
+  const firstOfRun = !sameRun(prev, m);
+  const lastOfRun = m.direction === 'in' && !sameRun(m, next);
   const media = mediaHtml(m);
   const isVoice = media.startsWith('<div class="vb"');
   const body = m.deleted ? `<span class="ck-deleted">🚫 ${m.direction === 'out' ? 'A Connect apagou esta mensagem' : 'Mensagem apagada'}</span>`
@@ -97,13 +109,16 @@ function bubble(m) {
       : media ? `${media}${m.body && m.type !== 'document' && !isVoice ? `<div>${esc(m.body)}</div>` : ''}`
         : `<span class="gp-type">${TYPE[m.type] || 'Mensagem'}</span>${m.body ? `<br>${esc(m.body)}` : ''}${m.type !== 'location' ? '<small class="meta gp-phone-only">Veja no celular da Connect.</small>' : ''}`;
   const who = m.direction === 'in'
-    ? `<b class="gp-who">${esc(m.sender || 'Participante')}${m.sender_phone && m.sender !== m.sender_phone ? ` <small>${esc(fmtPhone(m.sender_phone))}</small>` : ''}</b>` : `<b class="gp-who">${esc(m.sender || 'Connect')}</b>`;
+    ? `<b class="gp-who" style="--h:${hue(m.sender_key || m.sender)}">${esc(m.sender || 'Participante')}${m.sender_phone && m.sender !== m.sender_phone ? ` <small>${esc(fmtPhone(m.sender_phone))}</small>` : ''}</b>` : `<b class="gp-who">${esc(m.sender || 'Connect')}</b>`;
   const quote = m.reply_to ? `<blockquote class="gp-quote ck-quote" data-goto="${m.reply_to.id}"><b>${esc(m.reply_to.sender || 'Connect')}</b>${m.reply_to.body === null ? '<i>Mensagem apagada</i>' : esc((m.reply_to.body || '').slice(0, 140))}</blockquote>` : '';
   const flag = m.mention ? `<span class="gp-flag${m.handled ? ' done' : ''}">${m.handled ? 'Marcou a Connect · respondido' : 'Marcou a Connect'}</span>` : '';
   const st = m.direction === 'out' ? (m.status === 'failed' ? ` · <span class="gp-fail" title="${esc(m.error || '')}">não enviada</span>` : m.status === 'sending' ? ' · enviando' : '') : '';
-  return `<div class="msg ${m.direction}${m.mention ? ' gp-mention' : ''}${m.mention && !m.handled ? ' open' : ''}${media ? ' has-media' : ''}${isVoice ? ' is-voice' : ''}${m.deleted ? ' is-deleted' : ''}" data-id="${m.id}">
-    ${m.deleted ? '' : menuButton()}${flag}${who}${m.forwarded ? '<span class="ck-fwd">↪ Encaminhada</span>' : ''}${quote}<div class="gp-body${m.type === 'poll' ? ' gp-poll-body' : ''}">${body}</div>
-    <time>${m.edited ? '<span class="ck-edited">editada</span> ' : ''}${esc(hhmm(m.created_at))}${st}</time>${m.deleted ? '' : reactionsHtml(m.reactions, m.reaction_out)}
+  const compact = !m.deleted && (m.type === 'text' || m.type === 'contact') && !m.reply_to && !m.forwarded && (m.body || '').length < 400;
+  return `<div class="msg ${m.direction}${firstOfRun ? '' : ' cont'}${compact ? ' compact' : ''}${m.mention ? ' gp-mention' : ''}${m.mention && !m.handled ? ' open' : ''}${media ? ' has-media' : ''}${isVoice ? ' is-voice' : ''}${m.deleted ? ' is-deleted' : ''}" data-id="${m.id}">
+    ${lastOfRun ? `<span class="gp-av">${avatar(initials(m.sender || '?'), memberPhoto(m))}</span>` : ''}${m.deleted ? '' : menuButton()}${flag}${firstOfRun ? who : ''}${m.forwarded ? '<span class="ck-fwd">↪ Encaminhada</span>' : ''}${quote}<div class="gp-body${m.type === 'poll' ? ' gp-poll-body' : ''}">${body}</div>
+    <time>${m.edited ? '<span class="ck-edited">editada</span> ' : ''}${esc(hhmm(m.created_at))}${st}</time>${m.deleted ? '' : `<span class="gp-hover">
+      <button type="button" data-hv="forward" title="Encaminhar" aria-label="Encaminhar">${icon('forward')}</button>
+      ${state.canSend && (m.direction === 'in' || m.status === 'sent') ? `<button type="button" data-hv="react" title="Reagir" aria-label="Reagir">${icon('smile')}</button>` : ''}</span>`}${m.deleted ? '' : reactionsHtml(m.reactions, m.reaction_out)}
   </div>`;
 }
 
@@ -159,7 +174,7 @@ async function openGroup(id) {
       <button type="button" class="link" id="gp-find-close" aria-label="Fechar pesquisa">✕</button>
       <ul class="gp-found" id="gp-found" hidden></ul>
     </div>
-    <div class="msgs gp-msgs" id="gp-msgs">${r.items.map(bubble).join('') || '<p class="meta" style="margin:auto">Sem mensagens ainda.</p>'}</div>
+    <div class="msgs gp-msgs" id="gp-msgs">${bubbles(r.items, r.group.unread_before || 0) || '<p class="meta" style="margin:auto">Sem mensagens ainda.</p>'}</div>
     ${state.canSend ? composerHtml({ p: 'gp-', placeholder: 'Digite uma mensagem', poll: true }) : '<p class="meta gp-off">O número deste grupo está desativado ou não envia para grupos.</p>'}`;
   const box = $('#gp-msgs'); box.scrollTop = box.scrollHeight;
   wireVoice(box);
@@ -657,6 +672,8 @@ $('#gp-items').addEventListener('click', (e) => { const b = e.target.closest('[d
 $('#gp-chat').addEventListener('click', async (e) => {
   if (e.target.closest('.gp-back')) { $('#groups').classList.remove('has-chat'); return; }
   const mb = e.target.closest('[data-msg-menu]'); if (mb) { showMenu(mb.closest('.msg')); return; }
+  const hv = e.target.closest('[data-hv]');
+  if (hv) { const el = hv.closest('.msg'); const m = state.msgs.find((x) => x.id === Number(el.dataset.id)); if (hv.dataset.hv === 'react') showMenu(el); else if (m) menuAction(m, 'forward'); return; }
   if (e.target.closest('#gp-unreply')) { setReply(null); return; }
   if (e.target.closest('#gp-attach-clear')) { clearAttach(); return; }
   const q = e.target.closest('.ck-quote[data-goto]');
@@ -702,7 +719,7 @@ function connect() {
     timer = setTimeout(() => {
       const typing = ['gp-reply', 'gp-text', 'gp-find-q'].includes(document.activeElement?.id) || voice.on || !!state.attach || !$('#gp-findbar')?.hidden;
       if (d.group_id === state.current && !typing) openGroup(state.current).catch(() => {});
-      else if (d.group_id === state.current) { api(`/api/groups/${state.current}/messages`).then((r) => { state.msgs = r.items; const box = $('#gp-msgs'); const end = box.scrollHeight - box.scrollTop - box.clientHeight < 40; box.innerHTML = r.items.map(bubble).join(''); wireVoice(box); if (end) box.scrollTop = box.scrollHeight; }).catch(() => {}); loadList().catch(() => {}); }
+      else if (d.group_id === state.current) { api(`/api/groups/${state.current}/messages`).then((r) => { state.msgs = r.items; const box = $('#gp-msgs'); const end = box.scrollHeight - box.scrollTop - box.clientHeight < 40; box.innerHTML = bubbles(r.items); wireVoice(box); if (end) box.scrollTop = box.scrollHeight; }).catch(() => {}); loadList().catch(() => {}); }
       else loadList().catch(() => {});
       if (d.poll_id && rdlg.open && Number(rdlg.dataset.poll) === d.poll_id) openResult(d.poll_id);
       if (d.mention) window.talkCheck?.();

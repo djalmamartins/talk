@@ -17,7 +17,7 @@ final class ProfilePhotos
 {
     public const MAX_BYTES = 1024 * 1024;
     private const TYPES = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp'];
-    private const KINDS = ['contato' => ['talk_contacts', 'c'], 'grupo' => ['talk_groups', 'g']];
+    private const KINDS = ['contato' => ['talk_contacts', 'c'], 'grupo' => ['talk_groups', 'g'], 'membro' => ['talk_member_photos', 'm']];
 
     public function __construct(private Db $db, private GatewayFactory $gateways, private HttpClient $http, private string $root, private int $refreshHours = 24)
     {
@@ -50,6 +50,28 @@ final class ProfilePhotos
                 $this->refresh('contato', (int) $c['id'], (string) $c['phone'], (int) $channel['id']);
                 $done++;
             }
+        }
+        // quem escreveu nos grupos nos últimos 30 dias (1.18.2): entra na lista e é conferido como os contatos
+        $this->db->run(
+            "INSERT IGNORE INTO talk_member_photos (jid, channel_id)
+             SELECT m.sender_jid, MAX(g.channel_id) FROM talk_group_messages m JOIN talk_groups g ON g.id = m.group_id
+              WHERE m.direction = 'in' AND m.sender_jid IS NOT NULL AND m.sender_jid <> '' AND m.created_at > NOW() - INTERVAL 30 DAY
+                AND NOT EXISTS (SELECT 1 FROM talk_member_photos p WHERE p.jid = m.sender_jid)
+              GROUP BY m.sender_jid LIMIT 200"
+        );
+        // e o próprio número da Connect (QR Code): é a foto dos balões que a Connect manda no grupo, como no WhatsApp
+        $this->db->run(
+            "INSERT IGNORE INTO talk_member_photos (jid, channel_id)
+             SELECT CONCAT(phone, '@s.whatsapp.net'), id FROM talk_channels WHERE kind = 'qrcode' AND status = 'active' AND phone <> ''"
+        );
+        $members = $this->db->all(
+            "SELECT p.id, p.jid, p.channel_id FROM talk_member_photos p JOIN talk_channels ch ON ch.id = p.channel_id AND ch.status = 'active'
+              WHERE p.photo_checked_at IS NULL OR p.photo_checked_at < NOW() - INTERVAL {$this->refreshHours} HOUR
+              ORDER BY p.photo_checked_at IS NOT NULL, p.id DESC LIMIT " . (int) $limit
+        );
+        foreach ($members as $m) {
+            $this->refresh('membro', (int) $m['id'], (string) $m['jid'], (int) $m['channel_id']);
+            $done++;
         }
         return $done;
     }
