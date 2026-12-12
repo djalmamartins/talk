@@ -1035,3 +1035,22 @@ span.st-pill{padding-right:12px}
 .gp-msgs .msg.in{margin-left:42px}
 .gp-msgs .msg .gp-av{position:absolute;left:-42px;top:0}
 .gp-msgs .msg .gp-av .avatar{width:34px;height:34px;min-width:34px;font-size:12px}
+
+/* grupo como no WhatsApp (1.18.2): nome colorido por pessoa, hora na mesma linha do texto curto,
+   encaminhar/reagir ao passar o mouse e o aviso de mensagens não lidas */
+.gp-msgs .msg.in .gp-who{color:hsl(var(--h,150) 55% 32%)}
+.gp-msgs .msg.compact{display:block;max-width:min(70%,560px)}
+.gp-msgs .msg.compact .gp-body{display:inline}
+.gp-msgs .msg.compact .gp-body::after{content:"";display:inline-block;width:52px}
+.gp-msgs .msg.compact time{position:absolute;right:9px;bottom:6px;margin:0}
+.gp-msgs .msg.compact .gp-who{display:block}
+.gp-hover{position:absolute;top:50%;transform:translateY(-50%);left:calc(100% + 8px);display:flex;gap:6px;opacity:0;transition:opacity .12s;pointer-events:none}
+.gp-msgs .msg.out .gp-hover{left:auto;right:calc(100% + 8px);flex-direction:row-reverse}
+.gp-msgs .msg:hover .gp-hover,.gp-msgs .msg:focus-within .gp-hover{opacity:1;pointer-events:auto}
+.gp-hover button{width:32px;height:32px;border-radius:50%;border:0;background:rgba(255,255,255,.92);box-shadow:0 1px 3px rgba(0,0,0,.15);display:grid;place-items:center;padding:0;color:#54656f;cursor:pointer}
+.gp-hover button:hover{background:#fff}
+.gp-hover .ck-ico{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+@media (hover:none){.gp-hover{display:none}}
+.gp-unread-sep{align-self:stretch;text-align:center;margin:10px -12px;padding:6px 0;background:rgba(255,255,255,.55)}
+.gp-unread-sep span{display:inline-block;background:#fff;border-radius:8px;padding:4px 12px;font-size:12.5px;color:#54656f;box-shadow:0 1px 1px rgba(0,0,0,.08)}
+.gp-msgs .msg .gp-av{top:auto;bottom:0}

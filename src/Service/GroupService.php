@@ -404,7 +404,8 @@ final class GroupService
             }
         }
         unset($it);
-        return ['group' => ['id' => (int) $g['id'], 'name' => $g['name'] ?: 'Grupo sem nome', 'photo_at' => $g['photo_at'] ?? null, 'can_send' => $this->canSend((int) $g['channel_id']),
+        return ['group' => ['id' => (int) $g['id'], 'name' => $g['name'] ?: 'Grupo sem nome', 'photo_at' => $g['photo_at'] ?? null,
+            'unread_before' => $before === null ? (int) ($g['unread'] ?? 0) : 0, 'can_send' => $this->canSend((int) $g['channel_id']),
             'erp_on' => $this->erp !== null,
             'condominium' => $g['erp_condominium_id'] !== null ? ['id' => (int) $g['erp_condominium_id'], 'name' => $g['erp_condominium_name']] : null], 'items' => $items];
     }
