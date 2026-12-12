@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.15.1] — 2026-12-12 — balão de áudio alinhado
+Pedido do Djalma em 12/12/2026 ("ficou desalinhado", print do áudio enviado no grupo).
+### Corrigido
+- Balão de áudio sem a sobra de espaço (quebras do texto pre-wrap), onda ocupando a largura e a hora na mesma linha
+  da duração, como no WhatsApp.
+- Nome de quem mandou no grupo não fica mais cortado nem embaixo da setinha do menu.
+
 ## [1.15.1] — 2026-12-12 — ícones de traço nos grupos
 Pedido do Djalma em 12/12/2026: "coloca a lupa só em ícone".
 ### Alterado
