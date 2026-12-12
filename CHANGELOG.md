@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.17.0] — 2026-12-12 — cadastros novos do ERP sugeridos no convite do grupo
+Escolha do Djalma em 12/12/2026: "Sugerir e a equipe confirma". (A 1.16.0 é o topo da conversa, PR #33.)
+### Adicionado
+- No "Enviar convite" do grupo, a lista **Cadastrados no ERP nos últimos 30 dias** do condomínio do grupo, só com quem
+  ainda não está no grupo nem recebeu convite. Botão **Convidar** em cada um, com o mesmo recado do convite manual.
+- Quem já está no grupo ou já foi convidado aparece recolhido embaixo.
+- Precisa do ERP 1.12.8 (`GET /talk/condominiums/{id}/new-residents`, escopo `people.read`). Sem o ERP ou sem condomínio
+  ligado ao grupo, o modal explica o que falta.
+
 ## [1.15.2] — 2026-12-12 — emojis abrem do lado do rostinho
 Pedido do Djalma em 12/12/2026: "quando clica no rostinho, ela está abrindo do lado oposto".
 ### Corrigido

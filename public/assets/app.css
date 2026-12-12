@@ -970,3 +970,11 @@ dialog.gi-dialog{width:min(460px,94vw);max-height:90vh;overflow-y:auto;padding:0
 /* emojis abrem do lado do rostinho (que fica à direita, dentro do campo), sem sair da tela (1.15.2) */
 .ck-composer .reply-wrap{position:relative}
 .ck-composer .emoji-pick{left:auto;right:0;width:min(340px,calc(100vw - 24px));max-width:100%}
+
+/* cadastros novos do ERP sem convite (1.16.0) */
+.inv-sug{background:#f4f8f5;border:1px solid #dcebe1;border-radius:10px;padding:10px 12px;margin-bottom:12px}
+.inv-sug h4{margin:0 0 6px;font-size:13px;color:#0B5C34}.inv-sug p{margin:4px 0}
+.inv-sug-list{list-style:none;margin:0;padding:0;max-height:220px;overflow:auto}
+.inv-sug-list li{display:flex;align-items:center;gap:10px;padding:7px 0;border-bottom:1px solid #e3eee7}.inv-sug-list li:last-child{border-bottom:0}
+.inv-sug-list .gi-m small{display:block}.inv-sug button.sm{padding:6px 12px;font-size:13px;white-space:nowrap}
+.inv-done{margin-top:6px;font-size:13px}.inv-done ul{list-style:none;padding:0;margin:4px 0 0}.inv-done li{padding:3px 0}

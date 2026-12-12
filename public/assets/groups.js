@@ -467,8 +467,36 @@ async function openInvite() {
     invHistory(r.invites);
     if (!r.can_invite) { $('#inv-block').hidden = false; $('#inv-block').textContent = r.reason; $('#inv-body').hidden = true; $('#inv-send').hidden = true; $('#invite-dialog button[value=cancel]').textContent = 'Fechar'; return; }
     $('#inv-send').disabled = false;
+    loadSuggestions();
   } catch (err) { $('#inv-block').hidden = false; $('#inv-block').textContent = err.message; $('#inv-body').hidden = true; $('#inv-send').hidden = true; }
 }
+// cadastros novos do ERP sem convite (decisão do Djalma em 12/12: o Talk sugere, a equipe confirma com um clique)
+const REL = { owner: 'proprietário', tenant: 'inquilino', resident: 'morador', financial: 'responsável financeiro' };
+async function loadSuggestions() {
+  const box = $('#inv-sug'); box.hidden = false; box.innerHTML = '<p class="meta">Procurando cadastros novos no ERP…</p>';
+  try {
+    const r = await api(`/api/groups/${state.current}/suggestions`);
+    if (!r.available) { box.innerHTML = `<p class="meta">${esc(r.reason || '')}</p>`; return; }
+    const done = r.done.length ? `<details class="inv-done"><summary>${r.done.length} já no grupo ou já convidado${r.done.length === 1 ? '' : 's'}</summary><ul>${r.done.map((p) => `<li><b>${esc(p.name)}</b> <small class="meta">${esc(fmtPhone(p.phone))} · ${p.status === 'member' ? 'já está no grupo' : 'convidado ' + esc(stamp(p.invited_at))}</small></li>`).join('')}</ul></details>` : '';
+    box.innerHTML = `<h4>Cadastrados no ERP nos últimos ${r.days} dias</h4>
+      ${r.pending.length ? `<ul class="inv-sug-list">${r.pending.map((p, i) => `<li>
+        <span class="gi-m"><b>${esc(p.name)}</b><small class="meta">${esc(fmtPhone(p.phone))}${p.unit ? ' · ' + esc(p.unit) : ''}${REL[p.relationship] ? ' · ' + REL[p.relationship] : ''}</small></span>
+        <button type="button" class="primary sm" data-sug="${i}">Convidar</button></li>`).join('')}</ul>` : '<p class="meta">Ninguém novo sem convite. 🎉</p>'}
+      ${done}`;
+    box.items = r.pending;
+  } catch (err) { box.innerHTML = `<p class="meta">${esc(err.message)}</p>`; }
+}
+$('#inv-sug').addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-sug]'); if (!b) return;
+  const p = $('#inv-sug').items[Number(b.dataset.sug)]; if (!p) return;
+  b.disabled = true; b.textContent = 'Enviando…'; $('#inv-error').hidden = true;
+  try {
+    const text = inv.edited ? $('#inv-text').value : inviteText(p.name);
+    const r = await api(`/api/groups/${state.current}/invite`, { method: 'POST', body: { phone: p.phone, name: p.name, text } });
+    invHistory(r.invites);
+    await loadSuggestions();
+  } catch (err) { $('#inv-error').hidden = false; $('#inv-error').textContent = `${p.name}: ${err.message}`; b.disabled = false; b.textContent = 'Convidar'; }
+});
 $('#inv-q').addEventListener('input', () => { clearTimeout(inv.timer); inv.timer = setTimeout(invSearch, 250); });
 $('#inv-text').addEventListener('input', () => { inv.edited = true; });
 $('#inv-results').addEventListener('click', (e) => {

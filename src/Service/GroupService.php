@@ -586,7 +586,7 @@ final class GroupService
      * Manda no privado da pessoa o link de convite do grupo; ela toca e entra se quiser. $contactId (contato do Talk, já
      * com o cadastro do ERP) ou $phone digitado. $text é o recado que vai antes do link (vazio = o texto padrão).
      */
-    public function invite(StaffMember $u, int $groupId, ?int $contactId, ?string $phone, ?string $text = null): array
+    public function invite(StaffMember $u, int $groupId, ?int $contactId, ?string $phone, ?string $text = null, ?string $erpName = null): array
     {
         $g = $this->find($groupId);
         $name = null;
@@ -609,7 +609,7 @@ final class GroupService
             $c = $this->db->one('SELECT id, name FROM talk_contacts WHERE phone IN (' . implode(',', array_fill(0, count(Phone::candidates($phone)), '?')) . ') ORDER BY erp_person_id IS NULL, id LIMIT 1',
                 Phone::candidates($phone));
             $contactId = $c ? (int) $c['id'] : null;
-            $name = $c['name'] ?? null;
+            $name = $c['name'] ?? (($erpName !== null && trim($erpName) !== '') ? mb_substr(trim($erpName), 0, 120) : null);
         }
         $text = trim((string) $text);
         if (mb_strlen($text) > 1000) {
@@ -635,6 +635,72 @@ final class GroupService
             throw new DomainError('O convite não saiu pelo WhatsApp: ' . mb_substr($e->getMessage(), 0, 160) . '. Confira a conexão do número.');
         }
         return ['id' => $id, 'phone' => $phone, 'name' => $name, 'invites' => $this->invites($groupId)];
+    }
+
+    /**
+     * "Cadastros novos sem convite" (12/12/2026, escolha do Djalma: "Sugerir e a equipe confirma"). Pergunta ao ERP
+     * quem foi cadastrado no condomínio do grupo nos últimos $days dias e separa quem ainda precisa de convite de quem
+     * já está no grupo ou já foi convidado. O Talk não manda nada sozinho: a equipe clica em Convidar.
+     * @return array{available:bool, reason:?string, days:int, pending:list<array>, done:list<array>}
+     */
+    public function suggestions(int $groupId, int $days = 30): array
+    {
+        $g = $this->find($groupId);
+        $out = ['available' => false, 'reason' => null, 'days' => $days, 'pending' => [], 'done' => []];
+        if ($this->erp === null) {
+            $out['reason'] = 'O Talk não está ligado ao ERP.';
+            return $out;
+        }
+        if ($g['erp_condominium_id'] === null) {
+            $out['reason'] = 'Escolha o condomínio deste grupo (menu ⋯) para ver os cadastros novos do ERP.';
+            return $out;
+        }
+        try {
+            $people = $this->erp->newResidents((int) $g['erp_condominium_id'], $days);
+        } catch (\ConnectTalk\Erp\ErpError $e) {
+            $out['reason'] = $e->status === 403
+                ? 'O token do Talk no ERP não pode ler pessoas. Marque o escopo people.read em Integrações no ERP.'
+                : 'O ERP não respondeu agora: ' . ($e->erpMessage ?: 'tente de novo.');
+            return $out;
+        }
+        $out['available'] = true;
+        $members = [];
+        try {
+            foreach ($this->gateways->groupsFor((int) $g['channel_id'])?->groupParticipants((string) $g['jid']) ?? [] as $m) {
+                if ($m['phone'] !== null) {
+                    array_push($members, ...Phone::candidates($m['phone']));
+                }
+            }
+        } catch (\Throwable) {
+            // sem a lista de membros, só o histórico de convites separa
+        }
+        $invited = [];
+        foreach ($this->db->all("SELECT phone, MAX(created_at) at FROM talk_group_invites WHERE group_id = ? AND status = 'sent' GROUP BY phone", [$groupId]) as $r) {
+            foreach (Phone::candidates((string) $r['phone']) as $c) {
+                $invited[$c] = $r['at'];
+            }
+        }
+        foreach ($people as $p) {
+            $phone = Phone::normalize((string) ($p['phone'] ?? ''));
+            if ($phone === '' || Phone::isTest($phone)) {
+                continue;
+            }
+            $cands = Phone::candidates($phone);
+            $row = ['erp_id' => (int) ($p['id'] ?? 0), 'name' => (string) ($p['name'] ?? ''), 'phone' => $phone,
+                'relationship' => (string) ($p['relationship'] ?? ''), 'unit' => $p['unit'] ?? null, 'registered_at' => (string) ($p['registered_at'] ?? '')];
+            $at = null;
+            foreach ($cands as $c) {
+                $at ??= $invited[$c] ?? null;
+            }
+            if (array_intersect($cands, $members) !== []) {
+                $out['done'][] = $row + ['status' => 'member'];
+            } elseif ($at !== null) {
+                $out['done'][] = $row + ['status' => 'invited', 'invited_at' => $at];
+            } else {
+                $out['pending'][] = $row;
+            }
+        }
+        return $out;
     }
 
     /** Texto padrão do convite (o atendente pode trocar no modal). */
