@@ -38,6 +38,18 @@ aparecia em lugar nenhum, e ninguém via quando um morador marcava a Connect no 
    continua no grupo (todos veem).** O Talk mostra a enquete como o WhatsApp (barra, iniciais de quem votou, contagem) e
    **Mostrar votos** abre o resultado: placar, quem votou em quê (vale o último voto) e quem do grupo ainda não votou,
    pela lista de membros da Evolution (`/group/participants`), comparando telefone e LID; a Connect não conta.
+9. **Convite em vez de adicionar** (1.14.0, 12/12/2026). Djalma: "a gente envia um convite e a pessoa aceita... vai ser
+   mais educado". O Talk não adiciona ninguém no grupo: "Enviar convite" pega o link do grupo na Evolution
+   (`GET /group/inviteCode`, só funciona com a Connect administradora) e manda no **privado** da pessoa, pelo mesmo número
+   do grupo, com um recado editável. A pessoa é escolhida entre os contatos do Talk (cadastro do ERP) ou digitada. Não
+   manda se o número já está no grupo nem duas vezes em 10 minutos; cada convite fica em `talk_group_invites` (migração
+   039) com quem mandou e se saiu. Sem ser admin, o modal explica e não deixa enviar.
+10. **Cabeçalho e "Dados do grupo" como no WhatsApp** (1.14.0). Foto e nome do grupo no topo, os membros embaixo do nome,
+    🔍 e menu ⋯ (Dados do grupo, Pesquisar, Enviar convite, Nova enquete, Mídia/links/docs, Condomínio, Fechar conversa).
+    "Dados do grupo": foto, nome, nº de membros, condomínio, descrição (`/group/findGroupInfos`), botões Convidar,
+    Pesquisar e Enquete, Mídia/links/docs e a lista de membros (você primeiro, depois admins), cada um com o cadastro do
+    ERP (condomínio e unidade) quando o telefone bate com um contato. Ficam de fora: Ligar, Vídeo, Silenciar, Selecionar
+    mensagens e Sair do grupo (este último mexe no WhatsApp de verdade e só com pedido explícito).
 
 ## Pendente
 
@@ -48,3 +60,6 @@ aparecia em lugar nenhum, e ninguém via quando um morador marcava a Connect no 
 - O app do celular ainda não tem a tela Grupos.
 - Fotos de perfil de quem votou: o Talk mostra as iniciais (a foto exigiria uma chamada à Evolution por pessoa).
 - Membro que só aparece por LID e nunca escreveu no grupo fica sem nome em "não votaram" (aparece pelo telefone, se a Evolution souber).
+- Convite automático ao cadastrar a pessoa no condomínio (ERP): proposta no PR da 1.14.0, aguardando o Djalma.
+- O modal de convite busca só contatos que já falaram com a Connect (cache do ERP no Talk); pessoa do ERP que nunca
+  escreveu entra pelo número digitado.

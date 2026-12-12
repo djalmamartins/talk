@@ -887,6 +887,15 @@ try {
             $app['groups']->setCondominium($gid, !empty($b['id']) ? (int) $b['id'] : null, (string) ($b['name'] ?? ''));
             $json(['ok' => true]);
         }
+        // "Dados do grupo", mídia/links/docs e pesquisar (como no WhatsApp)
+        if (preg_match('#^/api/groups/(\d+)/(details|media|search)$#', $path, $m) && $method === 'GET') {
+            $gid = (int) $m[1];
+            match ($m[2]) {
+                'details' => $json($app['groups']->details($gid)),
+                'media' => $json($app['groups']->media($gid)),
+                'search' => $json(['items' => $app['groups']->search($gid, (string) ($_GET['q'] ?? ''))]),
+            };
+        }
         // convite para entrar no grupo (só com a Connect administradora): GET diz se dá e mostra os últimos, POST manda
         if (preg_match('#^/api/groups/(\d+)/invite$#', $path, $m)) {
             if ($method === 'GET') {

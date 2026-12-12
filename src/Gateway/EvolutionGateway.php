@@ -342,6 +342,23 @@ final class EvolutionGateway implements WhatsAppGateway, GroupMessenger, Profile
         ], ['apikey' => (string) $this->config['api_key']]));
     }
 
+    /** GET /group/findGroupInfos: subject, desc, size, creation, announce (e participants, que aqui não usamos). */
+    public function groupInfo(string $groupJid): ?array
+    {
+        $url = rtrim((string) $this->config['base_url'], '/') . '/group/findGroupInfos/' . rawurlencode((string) $this->config['instance'])
+            . '?groupJid=' . rawurlencode($groupJid);
+        $r = $this->http->request('GET', $url, null, ['apikey' => (string) $this->config['api_key']]);
+        $data = json_decode($r['body'], true) ?: [];
+        $data = isset($data[0]) && is_array($data[0]) ? $data[0] : $data;
+        if ($r['status'] >= 300 || !isset($data['id'])) {
+            return null;
+        }
+        $desc = trim((string) ($data['desc'] ?? ''));
+        return ['subject' => trim((string) ($data['subject'] ?? '')) ?: null, 'description' => $desc !== '' ? $desc : null,
+            'size' => (int) ($data['size'] ?? count((array) ($data['participants'] ?? []))),
+            'created_at' => !empty($data['creation']) ? (int) $data['creation'] : null, 'announce' => (bool) ($data['announce'] ?? false)];
+    }
+
     public function groupSubject(string $groupJid): ?string
     {
         $url = rtrim((string) $this->config['base_url'], '/') . '/group/findGroupInfos/' . rawurlencode((string) $this->config['instance'])
@@ -352,7 +369,6 @@ final class EvolutionGateway implements WhatsAppGateway, GroupMessenger, Profile
         return $r['status'] < 300 && $name !== '' ? $name : null;
     }
 
-<<<<<<< HEAD
     public function groupParticipants(string $groupJid): array
     {
         $url = rtrim((string) $this->config['base_url'], '/') . '/group/participants/' . rawurlencode((string) $this->config['instance'])
@@ -406,7 +422,8 @@ final class EvolutionGateway implements WhatsAppGateway, GroupMessenger, Profile
             throw new GatewayException('Evolution: ' . (is_array($msg) ? (string) ($msg[0] ?? '') : (string) $msg));
         }
         return $link;
-=======
+    }
+
     /** Foto do perfil (pessoa ou grupo): POST /chat/fetchProfilePictureUrl; sem foto ou escondida, null. */
     public function profilePictureUrl(string $jidOrPhone): ?string
     {
@@ -417,7 +434,6 @@ final class EvolutionGateway implements WhatsAppGateway, GroupMessenger, Profile
         }
         $pic = (json_decode($r['body'], true) ?: [])['profilePictureUrl'] ?? null;
         return is_string($pic) && str_starts_with($pic, 'https://') ? $pic : null;
->>>>>>> origin/claude/project-thread-kxfjfh
     }
 
     private function sent(array $r): SendResult

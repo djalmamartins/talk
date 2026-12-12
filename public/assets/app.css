@@ -792,3 +792,40 @@ dialog.inv-dialog{width:min(520px,94vw);padding:24px}
 .items li.with-av>.avatar{grid-row:1/span 4;align-self:start}
 .items li.with-av .last{grid-column:2/4}
 .chat-head .who-av{display:flex;gap:10px;align-items:center}
+/* cabeçalho do grupo como no WhatsApp, menu ⋯, pesquisar e Dados do grupo (1.14.0) */
+.gp-head{position:relative}
+.gp-who-btn{display:flex;align-items:center;gap:10px;min-width:0;flex:1;background:none;border:0;padding:2px 4px;margin:-2px -4px;text-align:left;cursor:pointer;border-radius:8px;font:inherit;color:inherit}
+.gp-who-btn:hover{background:rgba(0,0,0,.03)}.gp-who-btn>span{min-width:0}.gp-who-btn b{display:block;font-size:15px}
+.gp-sub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.gp-icon{background:none;border:0;width:36px;height:36px;border-radius:50%;font-size:18px;line-height:1;cursor:pointer;color:var(--muted)}
+.gp-icon:hover,.gp-icon[aria-expanded=true]{background:rgba(0,0,0,.06)}
+.gp-menu{position:absolute;right:12px;top:52px;z-index:20;background:#fff;border-radius:12px;box-shadow:0 8px 28px rgba(0,0,0,.16);padding:6px;min-width:230px;display:grid}
+.gp-menu button{display:flex;align-items:center;gap:10px;background:none;border:0;text-align:left;padding:9px 12px;border-radius:8px;font:inherit;font-size:14px;cursor:pointer;color:var(--ink,#1d2420)}
+.gp-menu button:hover,.gp-menu button:focus-visible{background:#eef5f0}.gp-menu hr{border:0;border-top:1px solid var(--line);margin:4px 6px}
+.gp-findbar{position:relative;display:flex;gap:8px;align-items:center;padding:8px 14px;background:var(--panel);border-bottom:1px solid var(--line)}
+.gp-findbar input{flex:1}
+.gp-found{position:absolute;left:14px;right:14px;top:100%;z-index:15;list-style:none;margin:4px 0 0;padding:4px;background:#fff;border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.14);max-height:320px;overflow:auto}
+.gp-found button{display:block;width:100%;text-align:left;background:none;border:0;padding:8px;border-radius:6px;font:inherit;cursor:pointer}
+.gp-found button:hover{background:#eef5f0}.gp-found small{display:block}.gp-found mark{background:#ffe58f;padding:0}
+.msg.gp-hit{outline:2px solid #12804A;outline-offset:2px}
+dialog.gi-dialog{width:min(460px,94vw);max-height:90vh;overflow-y:auto;padding:0;background:#f0f2f1;border-radius:18px}
+.gi-dialog form{padding:18px;position:relative}
+.gi-x{position:absolute;left:14px;top:14px;width:34px;height:34px;border-radius:50%;border:0;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.12);cursor:pointer}
+.gi-top{text-align:center;padding:8px 0 4px}.gi-top .avatar.xl{width:96px;height:96px;min-width:96px;font-size:36px;margin:0 auto 10px;position:relative;overflow:hidden}
+.gi-top .avatar.xl .av-img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:50%}
+.gi-top h3{margin:0;font-size:20px}.gi-top p{margin:4px 0}.gi-n{color:#12804A;font-weight:600}
+.gi-desc{white-space:pre-wrap;color:var(--ink,#1d2420);font-size:14px;margin-top:8px!important}
+.gi-btns{display:grid;grid-template-columns:repeat(auto-fit,minmax(90px,1fr));gap:8px;margin:14px 0}
+.gi-btns button{display:grid;gap:6px;justify-items:center;background:#fff;border:0;border-radius:12px;padding:14px 8px;font:inherit;font-size:13px;cursor:pointer;color:#0B5C34}
+.gi-btns button span{font-size:20px}.gi-btns button:hover{background:#e9f4ee}
+.gi-card{background:#fff;border-radius:12px;padding:6px 12px;margin:10px 0}.gi-card h4{margin:8px 0 4px;font-size:13px;color:var(--muted);font-weight:600}
+.gi-row{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;background:none;border:0;padding:10px 0;font:inherit;cursor:pointer;text-align:left}
+.gi-add{justify-content:flex-start;color:#0B5C34;font-weight:600;border-bottom:1px solid #eef2ef}
+.gi-plus{width:34px;height:34px;border-radius:50%;background:#12804A;color:#fff;display:grid;place-items:center;font-size:20px}
+.gi-members{list-style:none;margin:0;padding:0}.gi-members li{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid #eef2ef}
+.gi-members li:last-child{border-bottom:0}.gi-m{min-width:0;flex:1}.gi-m b{display:block;font-weight:500;overflow-wrap:anywhere}.gi-m small{display:block}
+.gi-admin{font-style:normal;font-size:11.5px;color:#0B5C34;background:#e3f1e8;border-radius:6px;padding:2px 6px;white-space:nowrap}
+.gi-foot{text-align:center;margin:8px 0 2px}
+.md-list li{display:block}.md-list a{overflow-wrap:anywhere;color:#0B5C34}
+.gp-who-btn b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media (max-width:600px){.gp-head{gap:6px;padding:8px}.gp-head #gp-handled{padding:6px 8px;font-size:13px}.gp-icon{width:32px;height:32px;font-size:16px}}

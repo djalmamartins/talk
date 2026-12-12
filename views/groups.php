@@ -75,6 +75,8 @@
     <menu><button value="cancel" formnovalidate>Cancelar</button><button type="button" class="primary" id="inv-send">Enviar convite</button></menu>
   </form>
 </dialog>
+<dialog id="info-dialog" class="gi-dialog" aria-label="Dados do grupo"><form method="dialog"></form></dialog>
+<dialog id="media-dialog" class="pr-dialog" aria-label="Mídia, links e docs"><form method="dialog"></form></dialog>
 <dialog id="poll-result" class="pr-dialog" aria-label="Resultado da enquete">
   <form method="dialog"></form>
 </dialog>
