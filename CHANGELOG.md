@@ -6,6 +6,7 @@ Pedido do Djalma em 12/12/2026 ("ficou desalinhado", print do áudio enviado no 
 - Balão de áudio sem a sobra de espaço (quebras do texto pre-wrap), onda ocupando a largura e a hora na mesma linha
   da duração, como no WhatsApp.
 - Nome de quem mandou no grupo não fica mais cortado nem embaixo da setinha do menu.
+- Os três pontinhos e a lupa do topo do grupo ficam no centro da bolinha (o botão tinha padding do tema).
 
 ## [1.15.1] — 2026-12-12 — ícones de traço nos grupos
 Pedido do Djalma em 12/12/2026: "coloca a lupa só em ícone".
