@@ -1,7 +1,8 @@
 # Changelog
 
-## [1.13.0] — 2026-12-12 — foto do perfil do WhatsApp
-Pedido do Djalma em 12/12/2026: "mostrar a foto cadastrada do WhatsApp das pessoas, dos grupos também", no lugar da letra.
+## [1.13.0] — 2026-12-12 — foto do perfil, menu da mensagem e barra de envio iguais ao WhatsApp
+Pedidos do Djalma em 12/12/2026: "mostrar a foto cadastrada do WhatsApp das pessoas, dos grupos também", no lugar da letra;
+menu da mensagem, barra de envio e áudio "igual o WhatsApp faz", no atendimento e nos grupos; "áudio no grupo não funciona".
 ### Adicionado
 - **Foto do perfil** de contatos e grupos na lista de Atendimentos, no topo da conversa, no painel do contato, na Fila,
   em Contatos e em Grupos. O worker pergunta à Evolution (`/chat/fetchProfilePictureUrl`), baixa a imagem e guarda uma
@@ -9,6 +10,17 @@ Pedido do Djalma em 12/12/2026: "mostrar a foto cadastrada do WhatsApp das pesso
   Sem foto, foto escondida pela privacidade da pessoa ou número da API oficial (a Meta não entrega a foto): fica a letra.
 - Confere de novo a cada 24 h (`PROFILE_PHOTO_HOURS`); a foto nova aparece sozinha, a mesma foto não é baixada de novo.
   Evolution fora do ar: mantém a foto que já tem e tenta de novo em uma hora. `PROFILE_PHOTOS=off` desliga.
+- **Menu da mensagem** (setinha no balão ou botão direito), no atendimento e nos grupos: reações 👍❤️😂😮😢🙏 e +,
+  Responder (cita a mensagem no WhatsApp), Responder em particular (grupos), Encaminhar (até 5 conversas ou grupos),
+  Copiar, Editar (sua mensagem, até 15 min) e Apagar para todos (sua mensagem, até 48 h; supervisor também). Reações,
+  edições e apagadas feitas no celular chegam pelo webhook (migração 039; o worker regrava os eventos do webhook ao subir).
+- **Barra de envio igual ao WhatsApp**: + com Arquivo, Fotos e vídeos, Enquete (só grupos) e Contato; emoji dentro do
+  campo; microfone verde que vira enviar quando há texto. Enter envia, Shift+Enter quebra a linha.
+- **Gravação de áudio** com onda ao vivo, tempo, lixeira, pausa/ouvir e enviar; **balão de áudio** com foto, play,
+  onda e duração.
+- **Grupos**: enviar áudio, arquivo, foto e contato; a mídia recebida no grupo é baixada pelo worker e toca na tela.
+### Fora
+- Evento (convite de calendário): a Evolution 2.3.7 não tem como enviar.
 
 ## [1.12.0] — 2026-12-11 — Grupos fora da fila, com resposta e enquete
 Pedido do Djalma em 11/12/2026: mensagem de grupo "sem abrir chamada, sem entrar na fila"; menu Grupos para acompanhar e
