@@ -495,7 +495,12 @@ export function composerHtml({ p = '', placeholder = 'Digite uma mensagem', poll
 export function syncComposer(p = '', hasAttach = false) {
   const ta = document.getElementById(`${p}reply`); const btn = document.getElementById(`${p}send-btn`);
   if (!ta || !btn) return;
-  ta.style.height = 'auto'; ta.style.height = `${Math.min(ta.scrollHeight, 140)}px`;
+  // uma linha: altura fixa do CSS (o Safari soma uns pixels no scrollHeight e o rostinho saía do centro);
+  // mais linhas: cresce até 6 e o rostinho desce junto com o texto, como no WhatsApp
+  ta.style.height = '';
+  const multi = ta.value.includes('\n') || ta.scrollHeight > ta.clientHeight + 4;
+  ta.style.height = multi ? `${Math.min(ta.scrollHeight, 140)}px` : '';
+  ta.closest('.ck-field')?.classList.toggle('multi', multi);
   const send = hasAttach || ta.value.trim() !== '';
   if (btn.classList.contains('is-mic') === !send) return;
   btn.classList.toggle('is-mic', !send);
