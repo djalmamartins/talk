@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.16.0] — 2026-12-12 — topo da conversa em uma linha, com menu ⋯
+Pedido do Djalma em 12/12/2026: o topo da conversa em Atendimentos estava poluído ("talvez os três pontinhos com
+transferir, encerrar, fazendo um menuzinho... com segunda via de boleto").
+### Alterado
+- **Topo da conversa como no WhatsApp**: foto + nome e um subtítulo curto (telefone · setor · atendente). Clicar no nome
+  abre os Dados do contato.
+- **Protocolo e chamado do SAC** viram etiquetas pequenas (clique no TLK copia; no SAC abre o chamado no ERP). Somem
+  quando a coluna fica estreita; seguem em Dados do contato e em "Copiar protocolo".
+- **Status em pílula colorida** (verde em atendimento, amarelo na fila, laranja aguardando); clicar abre a lista de status.
+- À direita só ficam **Encerrar** (ou **Aceitar** na fila), o ícone **Transferir** e o **menu ⋯** com Nota interna,
+  Agendar mensagem, Enviar 2ª via do boleto (mesma regra: só com cadastro e boleto que pode sair), Abrir/Ver chamado no
+  SAC, Copiar protocolo e Dados do contato.
+- Coluna estreita (tablet com o painel, celular): Encerrar e Transferir entram no menu ⋯ e a pílula mostra só a cor.
+- **Celular**: botão voltar para a lista e "Dados do contato" abre por cima da conversa (com Fechar).
+
 ## [1.15.1] — 2026-12-12 — ícones de traço nos grupos
 Pedido do Djalma em 12/12/2026: "coloca a lupa só em ícone".
 ### Alterado
