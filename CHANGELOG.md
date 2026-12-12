@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.12.2] — 2026-12-12 — fundo de condomínio nas conversas
+Pedido do Djalma em 12/12/2026: fundo das conversas com "imagens de prédio, coisas referentes a condomínio", verde
+clarinho com os risquinhos um pouco mais escuros.
+### Adicionado
+- **Fundo da conversa** em Atendimentos e Grupos: desenho próprio em traço fino (prédios, casas, chave, portaria,
+  piscina, elevador, interfone, caixa de correio, árvores, encomenda, câmera, banco, carro) sobre verde clarinho,
+  SVG repetível de 320 px (`assets/bg/condominio.svg`, `assets/chat-bg.css`). Prints em `docs/prints/fundo-condominio/`.
+### Alterado
+- Balões com contorno leve e balão enviado um tom mais verde, para não se perderem no fundo.
+
 ## [1.12.1] — 2026-12-12 — enquete como no WhatsApp e quem votou / quem não votou
 Pedido do Djalma em 12/12/2026: "dentro do talk a gente precisava ver como que está a votação, quem votou, quem não votou"
 e deixar a enquete como no WhatsApp. Decisão (cartão): a enquete continua no grupo e todos veem os votos (ADR 0011, item 8).
