@@ -59,7 +59,13 @@ final class ProfilePhotos
     {
         [$table, $prefix] = self::KINDS[$kind];
         try {
-            $url = $this->gateways->photosFor($channelId)?->profilePictureUrl($jidOrPhone);
+            $gw = $this->gateways->photosFor($channelId);
+            $url = null;
+            foreach ($kind === 'contato' ? self::jids($jidOrPhone) : [$jidOrPhone] as $jid) {
+                if (($url = $gw?->profilePictureUrl($jid)) !== null) {
+                    break;
+                }
+            }
             $bytes = null;
             if ($url !== null) {
                 $r = $this->http->request('GET', $url);
@@ -104,6 +110,27 @@ final class ProfilePhotos
             @unlink($this->root . '/' . $old);
         }
         $this->db->run("UPDATE $table SET photo_path = ?, photo_at = NOW(), photo_checked_at = NOW() WHERE id = ?", [$rel, $id]);
+    }
+
+    /**
+     * Como perguntar a foto de um contato. Vai o JID inteiro (numero@s.whatsapp.net): só com o número, a Evolution
+     * "arruma" o celular brasileiro (tira ou põe o 9º dígito conforme o DDD) e pergunta por outra conta, que volta
+     * sem foto. Celular com 9 também tenta sem o 9, como muitos aparecem no WhatsApp. LID (@lid) vai como está.
+     * @return list<string>
+     */
+    public static function jids(string $phone): array
+    {
+        if (str_contains($phone, '@')) {
+            return [$phone];
+        }
+        $d = preg_replace('/\D/', '', $phone) ?? '';
+        $out = [$d . '@s.whatsapp.net'];
+        if (preg_match('/^55(\d{2})9(\d{8})$/', $d, $m)) {
+            $out[] = '55' . $m[1] . $m[2] . '@s.whatsapp.net';
+        } elseif (preg_match('/^55(\d{2})([6-9]\d{7})$/', $d, $m)) {
+            $out[] = '55' . $m[1] . '9' . $m[2] . '@s.whatsapp.net';
+        }
+        return $out;
     }
 
     /** Arquivo da foto para servir. @return array{0:string, 1:string} [caminho absoluto, mime] */

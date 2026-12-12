@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.18.1] — 2026-12-12 — foto do contato que não aparecia
+Djalma (12/12/2026): "ainda tá faltando mostrar as fotos que o contato coloca no WhatsApp dele".
+### Corrigido
+- A foto do contato é pedida à Evolution pelo JID inteiro (`5531...@s.whatsapp.net`). Só com o número, a Evolution
+  tira o 9º dígito dos celulares de DDD 31 em diante e pergunta por outra conta, que volta sem foto. Se não vier,
+  tenta também a forma com/sem o 9.
+### Adicionado
+- `bin/fotos.php`: resumo de quantos contatos e grupos têm foto, teste de um número (`php bin/fotos.php 5531...`) e
+  `--de-novo` para conferir todos outra vez.
+
 ## [1.18.0] — 2026-12-12 — topo da conversa em uma linha, com menu ⋯
 Pedido do Djalma em 12/12/2026: o topo da conversa em Atendimentos estava poluído ("talvez os três pontinhos com
 transferir, encerrar, fazendo um menuzinho... com segunda via de boleto").
