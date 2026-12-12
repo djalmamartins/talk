@@ -14,7 +14,7 @@ use ConnectTalk\Http\HttpClient;
  * Canal por QR Code via Evolution API (v2), que roda em um container ao lado.
  * config: base_url, instance, api_key, webhook_secret
  */
-final class EvolutionGateway implements WhatsAppGateway, GroupMessenger
+final class EvolutionGateway implements WhatsAppGateway, GroupMessenger, ProfilePictures
 {
     /** @param ?\Closure $sleep pausa entre as tentativas de pegar o QR (nos testes, nenhuma) */
     public function __construct(private array $config, private HttpClient $http, private int $qrWaitSeconds = 10, private ?\Closure $sleep = null)
@@ -352,6 +352,7 @@ final class EvolutionGateway implements WhatsAppGateway, GroupMessenger
         return $r['status'] < 300 && $name !== '' ? $name : null;
     }
 
+<<<<<<< HEAD
     public function groupParticipants(string $groupJid): array
     {
         $url = rtrim((string) $this->config['base_url'], '/') . '/group/participants/' . rawurlencode((string) $this->config['instance'])
@@ -405,6 +406,18 @@ final class EvolutionGateway implements WhatsAppGateway, GroupMessenger
             throw new GatewayException('Evolution: ' . (is_array($msg) ? (string) ($msg[0] ?? '') : (string) $msg));
         }
         return $link;
+=======
+    /** Foto do perfil (pessoa ou grupo): POST /chat/fetchProfilePictureUrl; sem foto ou escondida, null. */
+    public function profilePictureUrl(string $jidOrPhone): ?string
+    {
+        $url = rtrim((string) $this->config['base_url'], '/') . '/chat/fetchProfilePictureUrl/' . rawurlencode((string) $this->config['instance']);
+        $r = $this->http->postJson($url, ['number' => $jidOrPhone], ['apikey' => (string) $this->config['api_key']]);
+        if ($r['status'] >= 300) {
+            throw new GatewayException("Evolution: foto do perfil HTTP {$r['status']}");
+        }
+        $pic = (json_decode($r['body'], true) ?: [])['profilePictureUrl'] ?? null;
+        return is_string($pic) && str_starts_with($pic, 'https://') ? $pic : null;
+>>>>>>> origin/claude/project-thread-kxfjfh
     }
 
     private function sent(array $r): SendResult

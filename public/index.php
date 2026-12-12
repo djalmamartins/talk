@@ -502,6 +502,21 @@ try {
         exit;
     }
 
+    // ---------------------------------------------------------------- foto do perfil do WhatsApp (1.13.0)
+    // contato ou grupo; só com login (web ou app). O ?v= muda quando a foto muda, então o navegador guarda por um dia.
+    if (preg_match('#^/media/foto/(contato|grupo)/(\d+)$#', $path, $m)) {
+        $user();
+        session_write_close();
+        [$abs, $mime] = $app['photos']->file($m[1], (int) $m[2]);
+        header('Content-Type: ' . $mime);
+        header('Content-Length: ' . filesize($abs));
+        header('X-Content-Type-Options: nosniff');
+        header("Content-Security-Policy: default-src 'none'; sandbox");
+        header('Cache-Control: private, max-age=86400');
+        readfile($abs);
+        exit;
+    }
+
     // ---------------------------------------------------------------- arquivos (com conferência de acesso)
     if (preg_match('#^/media/(\d+)$#', $path, $m)) {
         $me = $user();

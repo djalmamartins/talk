@@ -6,8 +6,13 @@ namespace ConnectTalk\Gateway;
 use ConnectTalk\Domain\SendResult;
 
 /** Canal de laboratório: não fala com o WhatsApp, só finge que enviou. */
-final class LabGateway implements WhatsAppGateway, GroupMessenger
+final class LabGateway implements WhatsAppGateway, GroupMessenger, ProfilePictures
 {
+    public function profilePictureUrl(string $jidOrPhone): ?string
+    {
+        return null; // laboratório: ninguém tem foto (fica a letra)
+    }
+
     public function sendGroupText(string $groupJid, string $text, ?array $quoted = null): SendResult
     {
         return $this->sendText($groupJid, $text);

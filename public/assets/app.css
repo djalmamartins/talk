@@ -785,3 +785,10 @@ dialog.inv-dialog{width:min(520px,94vw);padding:24px}
 .inv-history{margin-top:10px;font-size:13px}.inv-history ul{list-style:none;padding:0;margin:6px 0 0;max-height:160px;overflow:auto}
 .inv-history li{padding:4px 0;border-bottom:1px solid var(--line)}
 .inv-st{font-size:12px}.inv-st.st-sent{color:#12804A}.inv-st.st-failed{color:#b42318}
+/* foto do perfil do WhatsApp (1.13.0): a foto cobre as iniciais; sem foto, ficam as iniciais */
+.avatar.has-photo{position:relative;background:#e7e9e7!important}
+.avatar>.av-img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:50%}
+.items li.with-av{grid-template-columns:auto 1fr auto;column-gap:10px}
+.items li.with-av>.avatar{grid-row:1/span 4;align-self:start}
+.items li.with-av .last{grid-column:2/4}
+.chat-head .who-av{display:flex;gap:10px;align-items:center}
