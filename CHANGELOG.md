@@ -22,6 +22,20 @@ menu da mensagem, barra de envio e áudio "igual o WhatsApp faz", no atendimento
 ### Fora
 - Evento (convite de calendário): a Evolution 2.3.7 não tem como enviar.
 
+## [1.12.1] — 2026-12-12 — enquete como no WhatsApp e quem votou / quem não votou
+Pedido do Djalma em 12/12/2026: "dentro do talk a gente precisava ver como que está a votação, quem votou, quem não votou"
+e deixar a enquete como no WhatsApp. Decisão (cartão): a enquete continua no grupo e todos veem os votos (ADR 0011, item 8).
+### Adicionado
+- **Enquete no jeito do WhatsApp** na conversa do grupo: "Selecione uma opção", cada opção com as iniciais de quem
+  votou (até 3), a contagem e a barra verde proporcional ao total de votantes; embaixo, **Mostrar votos**.
+- **Resultado da enquete** (modal interno): quantos votaram, quantos não votaram e quantos há no grupo; placar com
+  percentual; aba **Votaram** separada por opção (nome, telefone, hora e "mudou o voto"); aba **Não votaram** com os
+  membros do grupo que ainda não votaram (lista da Evolution, `GET /group/participants`; a Connect não conta).
+  Atualiza sozinho quando chega voto novo. Sem resposta do WhatsApp, o resto aparece e a aba explica o motivo.
+- API `GET /api/group-polls/{id}`.
+### Corrigido
+- "6 pessoas votouaram" no rodapé da enquete.
+
 ## [1.12.0] — 2026-12-11 — Grupos fora da fila, com resposta e enquete
 Pedido do Djalma em 11/12/2026: mensagem de grupo "sem abrir chamada, sem entrar na fila"; menu Grupos para acompanhar e
 responder quando marcarem a Connect; enquete só dentro de grupos. Decisão na ADR 0011.

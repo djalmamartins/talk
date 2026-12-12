@@ -496,6 +496,43 @@ final class EvolutionGateway implements WhatsAppGateway, GroupMessenger, Profile
         return is_string($pic) && str_starts_with($pic, 'https://') ? $pic : null;
     }
 
+    public function groupParticipants(string $groupJid): array
+    {
+        $url = rtrim((string) $this->config['base_url'], '/') . '/group/participants/' . rawurlencode((string) $this->config['instance'])
+            . '?groupJid=' . rawurlencode($groupJid);
+        $r = $this->http->request('GET', $url, null, ['apikey' => (string) $this->config['api_key']]);
+        $data = json_decode($r['body'], true) ?: [];
+        if ($r['status'] >= 300 || !is_array($data['participants'] ?? null)) {
+            throw new GatewayException('Evolution: ' . ($data['response']['message'][0] ?? $data['message'] ?? "HTTP {$r['status']}"));
+        }
+        $out = [];
+        foreach ($data['participants'] as $p) {
+            $id = (string) ($p['id'] ?? '');
+            if ($id === '') {
+                continue;
+            }
+            // id pode ser o LID ou o telefone; phoneNumber/jid e lid vêm ao lado conforme a versão do Baileys
+            $pn = null;
+            foreach ([$id, $p['phoneNumber'] ?? null, $p['jid'] ?? null] as $c) {
+                if (is_string($c) && str_ends_with($c, '@s.whatsapp.net')) {
+                    $pn = explode('@', $c)[0];
+                    break;
+                }
+            }
+            $lid = null;
+            foreach ([$id, $p['lid'] ?? null] as $c) {
+                if (is_string($c) && str_ends_with($c, '@lid')) {
+                    $lid = explode('@', $c)[0];
+                    break;
+                }
+            }
+            $name = trim((string) ($p['name'] ?? $p['notify'] ?? $p['verifiedName'] ?? ''));
+            $out[] = ['jid' => $id, 'phone' => $pn, 'lid' => $lid, 'name' => $name !== '' ? $name : null,
+                'admin' => in_array($p['admin'] ?? null, ['admin', 'superadmin'], true)];
+        }
+        return $out;
+    }
+
     private function sent(array $r): SendResult
     {
         $data = json_decode($r['body'], true) ?: [];

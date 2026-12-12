@@ -930,6 +930,9 @@ try {
             [$bytes, $mime, $fname] = $upload();
             $json($app['groups']->sendFile($me, (int) $m[1], $bytes, $mime, $fname, isset($_POST['caption']) ? (string) $_POST['caption'] : null, ($_POST['voice'] ?? '') === '1'), 201);
         }
+        if (preg_match('#^/api/group-polls/(\d+)$#', $path, $m) && $method === 'GET') {
+            $json($app['groups']->pollResult((int) $m[1]));
+        }
         if (preg_match('#^/api/groups/(\d+)(?:/(messages|reply|poll|handled))?$#', $path, $m)) {
             $gid = (int) $m[1];
             $b = $method === 'POST' ? $body() : [];

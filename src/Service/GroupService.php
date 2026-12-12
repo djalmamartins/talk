@@ -507,6 +507,107 @@ final class GroupService
         }
     }
 
+    /**
+     * Resultado da enquete para a equipe (12/12/2026, pedido do Djalma): placar, quem votou em quê (vale o último voto
+     * de cada pessoa) e quem do grupo ainda não votou. Os membros vêm do WhatsApp na hora; se não vierem, o resto
+     * aparece e "não votaram" fica sem lista, com o motivo. A Connect não entra na conta.
+     */
+    public function pollResult(int $pollId): array
+    {
+        $p = $this->db->one(
+            'SELECT p.*, g.channel_id, g.jid AS group_jid, g.name AS group_name, m.created_at AS sent_at, u.name AS user_name
+               FROM talk_group_polls p JOIN talk_groups g ON g.id = p.group_id JOIN talk_group_messages m ON m.id = p.message_id
+               LEFT JOIN talk_users u ON u.id = p.created_by WHERE p.id = ?',
+            [$pollId]
+        );
+        if (!$p) {
+            throw new DomainError('Enquete não encontrada.');
+        }
+        $options = json_decode((string) $p['options'], true) ?: [];
+        // último voto de cada pessoa (mudou de ideia: vale o mais novo; tirou o voto: fica sem escolha)
+        $last = [];
+        foreach ($this->db->all('SELECT voter_jid, voter_phone, voter_name, options, voted_at FROM talk_group_poll_votes WHERE poll_id = ? ORDER BY voted_at, id', [$pollId]) as $v) {
+            $prev = $last[$v['voter_jid']] ?? null;
+            $last[$v['voter_jid']] = ['jid' => $v['voter_jid'], 'phone' => $v['voter_phone'] ?? $prev['phone'] ?? null,
+                'name' => $v['voter_name'] ?? $prev['name'] ?? null, 'options' => json_decode((string) $v['options'], true) ?: [],
+                'voted_at' => $v['voted_at'], 'changed' => $prev !== null];
+        }
+        // nome de quem escreveu no grupo, para quem votou ou não votou sem nome
+        $known = [];
+        foreach ($this->db->all('SELECT sender_jid, sender_name FROM talk_group_messages WHERE group_id = ? AND direction = ? AND sender_name IS NOT NULL ORDER BY id', [$p['group_id'], 'in']) as $r) {
+            $known[self::idKey((string) $r['sender_jid'])] = $r['sender_name'];
+        }
+        foreach ($last as $v) { // quem votou (mesmo que tenha tirado o voto) também ensina o nome
+            if ($v['name'] !== null) {
+                $known[self::idKey($v['jid'])] ??= $v['name'];
+                if ($v['phone'] !== null) {
+                    $known['p:' . $v['phone']] ??= $v['name'];
+                }
+            }
+        }
+        $count = array_fill_keys($options, 0);
+        $voted = [];
+        $votedKeys = [];
+        foreach ($last as $v) {
+            if ($v['options'] === []) {
+                continue;
+            }
+            foreach ($v['options'] as $o) {
+                if (isset($count[$o])) {
+                    $count[$o]++;
+                }
+            }
+            $keys = array_filter([self::idKey($v['jid']), $v['phone'] !== null ? 'p:' . $v['phone'] : null]);
+            array_push($votedKeys, ...$keys);
+            $voted[] = ['name' => $v['name'] ?? $known[self::idKey($v['jid'])] ?? null, 'phone' => $v['phone'] ?? self::phoneOf($v['jid']),
+                'options' => $v['options'], 'voted_at' => $v['voted_at'], 'changed' => $v['changed']];
+        }
+        usort($voted, static fn ($a, $b) => strcasecmp((string) ($a['name'] ?? $a['phone'] ?? '~'), (string) ($b['name'] ?? $b['phone'] ?? '~')));
+
+        $pending = null;
+        $members = null;
+        $membersError = null;
+        try {
+            $gw = $this->gateways->groupsFor((int) $p['channel_id']);
+            if ($gw === null) {
+                throw new DomainError('este número não lê grupos');
+            }
+            [$selfPhones, $selfLids] = $this->selfIds((int) $p['channel_id']);
+            $pending = [];
+            $members = 0;
+            foreach ($gw->groupParticipants((string) $p['group_jid']) as $m) {
+                if (($m['phone'] !== null && in_array($m['phone'], $selfPhones, true)) || ($m['lid'] !== null && in_array($m['lid'], $selfLids, true))) {
+                    continue; // a própria Connect
+                }
+                $members++;
+                $keys = array_filter([self::idKey($m['jid']), $m['phone'] !== null ? 'p:' . $m['phone'] : null, $m['lid'] !== null ? 'l:' . $m['lid'] : null]);
+                if (array_intersect($keys, $votedKeys) !== []) {
+                    continue;
+                }
+                $name = $m['name'];
+                foreach ($keys as $k) {
+                    $name ??= $known[$k] ?? null;
+                }
+                $pending[] = ['name' => $name, 'phone' => $m['phone'], 'admin' => $m['admin']];
+            }
+            usort($pending, static fn ($a, $b) => strcasecmp((string) ($a['name'] ?? '~' . $a['phone']), (string) ($b['name'] ?? '~' . $b['phone'])));
+        } catch (\Throwable $e) {
+            $pending = null;
+            $members = null;
+            $membersError = 'Não deu para ler os membros do grupo agora (' . mb_substr($e->getMessage(), 0, 120) . ').';
+        }
+        $total = count($voted);
+        return [
+            'id' => (int) $p['id'], 'group' => $p['group_name'] ?: 'Grupo sem nome', 'question' => $p['question'], 'multiple' => (bool) $p['multiple'],
+            'sent_at' => $p['sent_at'], 'created_by' => $p['user_name'],
+            'tally' => array_map(static fn ($o) => ['option' => $o, 'votes' => $count[$o],
+                'percent' => $total > 0 ? (int) round($count[$o] * 100 / $total) : 0], $options),
+            'voters' => $total, 'members' => $members, 'voted' => $voted, 'pending' => $pending, 'members_error' => $membersError,
+            'erp' => $p['erp_assembly_id'] !== null ? ['status' => $p['erp_status'], 'assembly' => $p['erp_assembly_title'], 'item' => $p['erp_item_title'],
+                'error' => $p['erp_status'] === 'failed' ? $p['erp_error'] : null] : null,
+        ];
+    }
+
     /** Voto que chegou do WhatsApp numa enquete criada pelo Talk. Enquete feita pelo celular fica de fora. */
     public function receiveVote(int $channelId, GroupPollVote $v): void
     {
@@ -620,21 +721,29 @@ final class GroupService
         foreach ($rows as $p) {
             $options = json_decode((string) $p['options'], true) ?: [];
             $last = [];
-            foreach ($this->db->all('SELECT voter_jid, options FROM talk_group_poll_votes WHERE poll_id = ? ORDER BY voted_at, id', [$p['id']]) as $v) {
+            $names = [];
+            foreach ($this->db->all('SELECT voter_jid, voter_phone, voter_name, options FROM talk_group_poll_votes WHERE poll_id = ? ORDER BY voted_at, id', [$p['id']]) as $v) {
+                // o mais recente primeiro na fila de rostinhos (como o WhatsApp)
+                unset($last[$v['voter_jid']]);
                 $last[$v['voter_jid']] = json_decode((string) $v['options'], true) ?: [];
+                $names[$v['voter_jid']] = $v['voter_name'] ?? $names[$v['voter_jid']] ?? $v['voter_phone'];
             }
             $count = array_fill_keys($options, 0);
+            $faces = array_fill_keys($options, []);
             $voters = 0;
-            foreach ($last as $chosen) {
+            foreach (array_reverse($last, true) as $jid => $chosen) {
                 $voters += $chosen !== [] ? 1 : 0;
                 foreach ($chosen as $o) {
                     if (isset($count[$o])) {
                         $count[$o]++;
+                        if (count($faces[$o]) < 3) {
+                            $faces[$o][] = (string) ($names[$jid] ?? '?');
+                        }
                     }
                 }
             }
             $out[(int) $p['message_id']] = ['id' => (int) $p['id'], 'question' => $p['question'], 'multiple' => (bool) $p['multiple'],
-                'tally' => array_map(static fn ($o) => ['option' => $o, 'votes' => $count[$o]], $options), 'voters' => $voters,
+                'tally' => array_map(static fn ($o) => ['option' => $o, 'votes' => $count[$o], 'faces' => $faces[$o]], $options), 'voters' => $voters,
                 'erp' => $p['erp_assembly_id'] !== null ? ['status' => $p['erp_status'], 'assembly' => $p['erp_assembly_title'], 'item' => $p['erp_item_title'],
                     'error' => $p['erp_status'] === 'failed' ? $p['erp_error'] : null] : null];
         }
@@ -772,6 +881,13 @@ final class GroupService
             }
             $this->db->run('UPDATE talk_groups SET name = ?, name_checked_at = NOW() WHERE id = ?', [$name !== null ? mb_substr($name, 0, 150) : null, $r['id']]);
         }
+    }
+
+    /** Chave para comparar a mesma pessoa vinda como telefone (p:) ou LID (l:). */
+    private static function idKey(string $jid): string
+    {
+        $user = explode(':', explode('@', $jid)[0])[0];
+        return (str_ends_with($jid, '@lid') ? 'l:' : 'p:') . $user;
     }
 
     private static function phoneOf(?string $jid): ?string

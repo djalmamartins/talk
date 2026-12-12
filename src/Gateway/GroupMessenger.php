@@ -16,4 +16,11 @@ interface GroupMessenger
 
     /** Nome (assunto) do grupo, ou null se o WhatsApp não disser. */
     public function groupSubject(string $groupJid): ?string;
+
+    /**
+     * Membros do grupo (para saber quem ainda não votou na enquete). O WhatsApp novo identifica pelo LID; quando a
+     * Evolution sabe, vem o telefone ao lado.
+     * @return list<array{jid:string, phone:?string, lid:?string, name:?string, admin:bool}>
+     */
+    public function groupParticipants(string $groupJid): array;
 }

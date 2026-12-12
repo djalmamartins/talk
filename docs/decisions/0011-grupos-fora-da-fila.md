@@ -31,6 +31,13 @@ aparecia em lugar nenhum, e ninguém via quando um morador marcava a Connect no 
    enquetes criadas pelo Talk e só com opções da enquete. O worker registra a enquete (`POST /talk/polls`) e manda os
    votos (`POST /talk/polls/{id}/votes`), idempotente pelo id do Talk. No ERP é prova anexada à assembleia (ADR 0825 do
    ERP), **não** voto oficial: a apuração da assembleia não muda. Escopo do token: `polls.write`.
+8. **Resultado da enquete para a equipe e votos visíveis no grupo** (1.12.1, 12/12/2026). Djalma perguntou se, ligada ao
+   ERP, o grupo poderia não ver a votação. O WhatsApp não esconde a contagem de enquete em grupo, e o "ocultar nomes"
+   (agosto/2026) esconde quem votou até de quem criou, então tiraria do Talk o que a equipe precisa. Opções levadas a
+   ele: enquete no privado de cada membro, link de votação numa página da Connect, ou continuar no grupo. **Escolha:
+   continua no grupo (todos veem).** O Talk mostra a enquete como o WhatsApp (barra, iniciais de quem votou, contagem) e
+   **Mostrar votos** abre o resultado: placar, quem votou em quê (vale o último voto) e quem do grupo ainda não votou,
+   pela lista de membros da Evolution (`/group/participants`), comparando telefone e LID; a Connect não conta.
 
 ## Pendente
 
@@ -39,3 +46,5 @@ aparecia em lugar nenhum, e ninguém via quando um morador marcava a Connect no 
 - Mídia de grupo (foto, áudio, arquivo) aparece só como "📷 Foto"/"🎤 Áudio"; ver no celular da Connect.
 - Nome do grupo vem da Evolution (`/group/findGroupInfos`) na primeira vez que a lista abre.
 - O app do celular ainda não tem a tela Grupos.
+- Fotos de perfil de quem votou: o Talk mostra as iniciais (a foto exigiria uma chamada à Evolution por pessoa).
+- Membro que só aparece por LID e nunca escreveu no grupo fica sem nome em "não votaram" (aparece pelo telefone, se a Evolution souber).
