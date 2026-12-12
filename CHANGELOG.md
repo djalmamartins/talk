@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.15.0] — 2026-12-12 — menu da mensagem, barra de envio e áudio iguais ao WhatsApp
+Pedidos do Djalma em 12/12/2026: menu da mensagem, barra de envio e áudio "igual o WhatsApp faz", no atendimento e nos
+grupos; "áudio no grupo não funciona". (Era o resto do PR #26; só a foto do perfil tinha entrado na 1.14.0.)
+### Adicionado
+- **Menu da mensagem** (setinha no balão ou botão direito), no atendimento e nos grupos: reações 👍❤️😂😮😢🙏 e +,
+  Responder (cita a mensagem no WhatsApp), Responder em particular (grupos), Encaminhar (até 5 conversas ou grupos),
+  Copiar, Editar (sua mensagem, até 15 min) e Apagar para todos (sua mensagem, até 48 h; supervisor também). Reações,
+  edições e apagadas feitas no celular chegam pelo webhook (migração 040; o worker regrava os eventos do webhook ao subir).
+- **Barra de envio igual ao WhatsApp**: + com Arquivo, Fotos e vídeos, Enquete (só grupos) e Contato; emoji dentro do
+  campo; microfone verde que vira enviar quando há texto. Enter envia, Shift+Enter quebra a linha.
+- **Gravação de áudio** com onda ao vivo, tempo, lixeira, pausa/ouvir e enviar; **balão de áudio** com foto, play,
+  onda e duração.
+- **Grupos**: enviar áudio, arquivo, foto e contato; a mídia recebida no grupo é baixada pelo worker e toca na tela.
+### Fora
+- Evento (convite de calendário): a Evolution 2.3.7 não tem como enviar.
+
 ## [1.14.0] — 2026-12-12 — grupos como no WhatsApp e convite para entrar no grupo
 Pedido do Djalma em 12/12/2026: "um botão enviar convite para entrar no grupo... seleciona o número... vai ser mais
 educado" e "aparecer a imagem do grupo com o nome do prédio" como no WhatsApp. Inclui a 1.12.1 (#27) e a 1.13.0 (#26).

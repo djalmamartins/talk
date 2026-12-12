@@ -66,6 +66,14 @@ class GatewayFactory
         return $gw instanceof ProfilePictures ? $gw : null;
     }
 
+    /** Reagir, citar, apagar e editar (só QR Code e o laboratório); null na API oficial. */
+    public function controlsFor(int $channelId): ?MessageControls
+    {
+        $gw = $this->forChannel($channelId);
+        $gw = $gw instanceof TestNumberGuard ? $gw->inner() : $gw;
+        return $gw instanceof MessageControls ? $gw : null;
+    }
+
     public function channelStatus(int $channelId): ?string
     {
         return $this->db->one('SELECT status FROM talk_channels WHERE id = ?', [$channelId])['status'] ?? null;

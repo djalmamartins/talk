@@ -6,6 +6,7 @@ namespace ConnectTalk\Gateway;
 use ConnectTalk\Domain\GroupMessage;
 use ConnectTalk\Domain\GroupPollVote;
 use ConnectTalk\Domain\InboundMessage;
+use ConnectTalk\Domain\MessageEvent;
 use ConnectTalk\Domain\SendResult;
 use ConnectTalk\Domain\StatusUpdate;
 use ConnectTalk\Http\HttpClient;
@@ -14,9 +15,12 @@ use ConnectTalk\Http\HttpClient;
  * Canal por QR Code via Evolution API (v2), que roda em um container ao lado.
  * config: base_url, instance, api_key, webhook_secret
  */
-final class EvolutionGateway implements WhatsAppGateway, GroupMessenger, ProfilePictures
+final class EvolutionGateway implements WhatsAppGateway, GroupMessenger, ProfilePictures, MessageControls
 {
     /** @param ?\Closure $sleep pausa entre as tentativas de pegar o QR (nos testes, nenhuma) */
+    /** Eventos que o Talk ouve (1.13.0: + mensagem editada e apagada para todos). */
+    public const WEBHOOK_EVENTS = ['MESSAGES_UPSERT', 'MESSAGES_UPDATE', 'MESSAGES_EDITED', 'MESSAGES_DELETE', 'CONNECTION_UPDATE'];
+
     public function __construct(private array $config, private HttpClient $http, private int $qrWaitSeconds = 10, private ?\Closure $sleep = null)
     {
     }
@@ -72,6 +76,17 @@ final class EvolutionGateway implements WhatsAppGateway, GroupMessenger, Profile
         return ['bytes' => $bytes, 'mime' => $data['mimetype'] ?? null];
     }
 
+    /** Evolution v2: webhook da instância com o segredo no cabeçalho (conferido em verifyWebhook). Não mexe na conexão. */
+    public function setWebhook(string $webhookUrl, ?string $secret = null): bool
+    {
+        $w = $this->http->postJson($this->instanceUrl('webhook/set'), ['webhook' => [
+            'enabled' => true, 'url' => $webhookUrl, 'byEvents' => false, 'base64' => false,
+            'headers' => ['X-Talk-Secret' => (string) ($secret ?? $this->config['webhook_secret'] ?? '')],
+            'events' => self::WEBHOOK_EVENTS,
+        ]], ['apikey' => (string) $this->config['api_key']]);
+        return $w['status'] < 300;
+    }
+
     private function instanceUrl(string $path): string
     {
         return rtrim((string) $this->config['base_url'], '/') . "/$path/" . rawurlencode((string) $this->config['instance']);
@@ -97,16 +112,8 @@ final class EvolutionGateway implements WhatsAppGateway, GroupMessenger, Profile
             }
             $createdQr = $data['qrcode']['base64'] ?? null;
         }
-        if ($webhookUrl !== null) {
-            // Evolution v2: webhook da instância com o segredo no cabeçalho (conferido em verifyWebhook)
-            $w = $this->http->postJson($this->instanceUrl('webhook/set'), ['webhook' => [
-                'enabled' => true, 'url' => $webhookUrl, 'byEvents' => false, 'base64' => false,
-                'headers' => ['X-Talk-Secret' => (string) ($secret ?? $this->config['webhook_secret'] ?? '')],
-                'events' => ['MESSAGES_UPSERT', 'MESSAGES_UPDATE', 'CONNECTION_UPDATE'],
-            ]], $key);
-            if ($w['status'] >= 300) {
-                $warn = "webhook não configurado (HTTP {$w['status']}); configure na Evolution";
-            }
+        if ($webhookUrl !== null && !$this->setWebhook($webhookUrl, $secret)) {
+            $warn = 'webhook não configurado; configure na Evolution';
         }
         if ($createdQr !== null) {
             return ['state' => 'connecting', 'qr' => $this->dataUrl($createdQr), 'detail' => $warn];
@@ -184,14 +191,50 @@ final class EvolutionGateway implements WhatsAppGateway, GroupMessenger, Profile
         $data = json_decode($rawBody, true) ?: [];
         $event = strtolower(str_replace('_', '.', (string) ($data['event'] ?? '')));
         $items = $data['data'] ?? [];
-        if (isset($items['key']) || isset($items['keyId'])) {
+        if (isset($items['key']) || isset($items['keyId']) || (isset($items['id']) && is_string($items['id']))) {
             $items = [$items];
         }
         $out = [];
         foreach ($items as $d) {
+            if (!is_array($d)) {
+                continue;
+            }
+            if ($event === 'messages.edited') {
+                // protocolMessage: REVOKE (apagou para todos) ou MESSAGE_EDIT (editou), com a chave da mensagem alvo
+                if (($e = self::protocolEvent($d)) !== null) {
+                    $out[] = $e;
+                }
+                continue;
+            }
+            if ($event === 'messages.delete') {
+                $k = isset($d['key']) && is_array($d['key']) ? $d['key'] : $d;
+                $rj = (string) ($k['remoteJid'] ?? '');
+                if (!empty($k['id'])) {
+                    $out[] = new MessageEvent('revoke', (string) $k['id'], str_ends_with($rj, '@g.us') ? $rj : null,
+                        isset($k['participant']) ? (string) $k['participant'] : null, (bool) ($k['fromMe'] ?? false));
+                }
+                continue;
+            }
             if ($event === 'messages.upsert') {
                 $key = $d['key'] ?? [];
                 $jid = (string) ($key['remoteJid'] ?? '');
+                $rawMsg = is_array($d['message'] ?? null) ? self::unwrap($d['message']) : [];
+                if (is_array($rawMsg['reactionMessage'] ?? null)) {
+                    // reação (👍 ❤️ …) a uma mensagem: não é mensagem nova, marca a mensagem alvo
+                    $rk = $rawMsg['reactionMessage']['key'] ?? [];
+                    if (!empty($rk['id'])) {
+                        $out[] = new MessageEvent('reaction', (string) $rk['id'], str_ends_with($jid, '@g.us') ? $jid : null,
+                            (string) ($key['participant'] ?? $key['participantAlt'] ?? $jid), (bool) ($key['fromMe'] ?? false),
+                            (string) ($rawMsg['reactionMessage']['text'] ?? ''));
+                    }
+                    continue;
+                }
+                if (is_array($rawMsg['protocolMessage'] ?? null)) {
+                    if (($e = self::protocolEvent($rawMsg['protocolMessage'] + ['_jid' => $jid])) !== null) {
+                        $out[] = $e;
+                    }
+                    continue;
+                }
                 if (str_ends_with($jid, '@g.us')) {
                     // grupo: vai para a tela Grupos, nunca para a fila (1.12.0); as nossas também, para mostrar o que
                     // a Connect respondeu pelo celular
@@ -230,6 +273,14 @@ final class EvolutionGateway implements WhatsAppGateway, GroupMessenger, Profile
                     default => ['other', null, null],
                 };
                 $hasMedia = in_array($type, ['image', 'audio', 'video', 'document'], true);
+                $quotedId = null;
+                foreach ($msg as $part) {
+                    if (is_array($part) && !empty($part['contextInfo']['stanzaId'])) {
+                        $quotedId = (string) $part['contextInfo']['stanzaId'];
+                        break;
+                    }
+                }
+                $quotedId ??= !empty($d['contextInfo']['stanzaId']) ? (string) $d['contextInfo']['stanzaId'] : null;
                 $out[] = new InboundMessage(
                     providerMessageId: (string) $key['id'],
                     fromPhone: explode('@', $jid)[0],
@@ -239,6 +290,7 @@ final class EvolutionGateway implements WhatsAppGateway, GroupMessenger, Profile
                     mediaRef: $hasMedia ? (string) $key['id'] : null,
                     mediaMime: $mime,
                     mediaSource: $hasMedia ? ['key' => $key, 'message' => self::slim($raw)] : null,
+                    quotedId: $quotedId,
                 );
             } elseif ($event === 'messages.update') {
                 $id = $d['keyId'] ?? $d['key']['id'] ?? null;
@@ -304,6 +356,13 @@ final class EvolutionGateway implements WhatsAppGateway, GroupMessenger, Profile
             }
         }
         $mentioned = array_values(array_filter(array_map('strval', (array) ($ctx['mentionedJid'] ?? []))));
+        $media = null;
+        foreach (['imageMessage', 'stickerMessage', 'audioMessage', 'videoMessage', 'ptvMessage', 'documentMessage'] as $mk) {
+            if (is_array($msg[$mk] ?? null)) {
+                $media = $msg[$mk] + ($mk === 'stickerMessage' ? ['mimetype' => 'image/webp'] : []);
+                break;
+            }
+        }
         return new GroupMessage(
             groupJid: $groupJid,
             providerMessageId: (string) $key['id'],
@@ -315,6 +374,8 @@ final class EvolutionGateway implements WhatsAppGateway, GroupMessenger, Profile
             mentioned: $mentioned,
             quotedId: !empty($ctx['stanzaId']) ? (string) $ctx['stanzaId'] : null,
             quotedParticipant: !empty($ctx['participant']) ? (string) $ctx['participant'] : null,
+            mediaMime: $media ? (string) ($media['mimetype'] ?? '') ?: null : null,
+            mediaSource: $media && !empty($key['id']) ? ['key' => $key, 'message' => self::slim($raw)] : null,
         );
     }
 
@@ -327,12 +388,83 @@ final class EvolutionGateway implements WhatsAppGateway, GroupMessenger, Profile
 
     public function sendGroupText(string $groupJid, string $text, ?array $quoted = null): SendResult
     {
-        $payload = ['number' => $groupJid, 'text' => $text];
         if ($quoted !== null && ($quoted['id'] ?? '') !== '') {
-            $payload['quoted'] = ['key' => array_filter(['id' => $quoted['id'], 'remoteJid' => $groupJid, 'fromMe' => false,
-                'participant' => $quoted['participant'] ?? null]), 'message' => ['conversation' => (string) ($quoted['text'] ?? '')]];
+            return $this->sendQuoted($groupJid, $text, $quoted + ['fromMe' => false]);
         }
-        return $this->sent($this->http->postJson($this->url('sendText'), $payload, ['apikey' => (string) $this->config['api_key']]));
+        return $this->sent($this->http->postJson($this->url('sendText'), ['number' => $groupJid, 'text' => $text], ['apikey' => (string) $this->config['api_key']]));
+    }
+
+    public function sendQuoted(string $remoteJid, string $text, array $quoted): SendResult
+    {
+        $key = ['id' => (string) $quoted['id'], 'remoteJid' => $remoteJid, 'fromMe' => (bool) ($quoted['fromMe'] ?? false)];
+        if (!empty($quoted['participant'])) {
+            $key['participant'] = (string) $quoted['participant'];
+        }
+        return $this->sent($this->http->postJson($this->url('sendText'), [
+            'number' => $remoteJid, 'text' => $text,
+            'quoted' => ['key' => $key, 'message' => ['conversation' => (string) ($quoted['text'] ?? '')]],
+        ], ['apikey' => (string) $this->config['api_key']]));
+    }
+
+    public function sendContact(string $remoteJid, string $name, string $phone): SendResult
+    {
+        return $this->sent($this->http->postJson($this->url('sendContact'), ['number' => $remoteJid,
+            'contact' => [['fullName' => $name, 'wuid' => $phone, 'phoneNumber' => '+' . $phone]]], ['apikey' => (string) $this->config['api_key']]));
+    }
+
+    public function react(string $remoteJid, string $messageId, bool $fromMe, ?string $participant, string $emoji): void
+    {
+        $key = ['remoteJid' => $remoteJid, 'fromMe' => $fromMe, 'id' => $messageId];
+        if ($participant !== null && $participant !== '' && str_ends_with($remoteJid, '@g.us')) {
+            $key['participant'] = $participant;
+        }
+        $r = $this->http->postJson($this->url('sendReaction'), ['key' => $key, 'reaction' => $emoji], ['apikey' => (string) $this->config['api_key']]);
+        $this->ok($r, 'reação');
+    }
+
+    public function revoke(string $remoteJid, string $messageId): void
+    {
+        $url = rtrim((string) $this->config['base_url'], '/') . '/chat/deleteMessageForEveryone/' . rawurlencode((string) $this->config['instance']);
+        $r = $this->http->request('DELETE', $url, ['id' => $messageId, 'remoteJid' => $remoteJid, 'fromMe' => true], ['apikey' => (string) $this->config['api_key']]);
+        $this->ok($r, 'apagar');
+    }
+
+    public function edit(string $remoteJid, string $messageId, string $text): void
+    {
+        $url = rtrim((string) $this->config['base_url'], '/') . '/chat/updateMessage/' . rawurlencode((string) $this->config['instance']);
+        $r = $this->http->postJson($url, ['number' => $remoteJid, 'key' => ['remoteJid' => $remoteJid, 'fromMe' => true, 'id' => $messageId], 'text' => $text],
+            ['apikey' => (string) $this->config['api_key']]);
+        $this->ok($r, 'editar');
+    }
+
+    private function ok(array $r, string $what): void
+    {
+        if ($r['status'] >= 300) {
+            $data = json_decode($r['body'], true) ?: [];
+            throw new GatewayException("Evolution ($what): " . ($data['response']['message'][0] ?? $data['message'] ?? "HTTP {$r['status']}"));
+        }
+    }
+
+    /** protocolMessage do WhatsApp: REVOKE (0) = apagou para todos; MESSAGE_EDIT (14) = editou. */
+    private static function protocolEvent(array $p): ?MessageEvent
+    {
+        $k = is_array($p['key'] ?? null) ? $p['key'] : [];
+        if (empty($k['id'])) {
+            return null;
+        }
+        $rj = (string) ($k['remoteJid'] ?? $p['_jid'] ?? '');
+        $group = str_ends_with($rj, '@g.us') ? $rj : null;
+        $type = $p['type'] ?? null;
+        if ($type === 'REVOKE' || $type === 0 || $type === '0') {
+            return new MessageEvent('revoke', (string) $k['id'], $group, isset($k['participant']) ? (string) $k['participant'] : null, (bool) ($k['fromMe'] ?? false));
+        }
+        if ($type === 'MESSAGE_EDIT' || $type === 14 || $type === '14' || isset($p['editedMessage'])) {
+            $em = is_array($p['editedMessage'] ?? null) ? self::unwrap($p['editedMessage']) : [];
+            $text = $em['conversation'] ?? $em['extendedTextMessage']['text'] ?? $em['imageMessage']['caption'] ?? $em['videoMessage']['caption'] ?? null;
+            return $text === null ? null : new MessageEvent('edit', (string) $k['id'], $group, isset($k['participant']) ? (string) $k['participant'] : null,
+                (bool) ($k['fromMe'] ?? false), (string) $text);
+        }
+        return null;
     }
 
     public function sendGroupPoll(string $groupJid, string $question, array $options, bool $multiple): SendResult

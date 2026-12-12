@@ -181,6 +181,28 @@ final class ChannelService
         return ['state' => $r['state'], 'qr' => $r['qr'] ?? null, 'detail' => $r['detail'] ?? null, 'channel' => $this->one($u, $id)];
     }
 
+    /**
+     * Atualiza o webhook dos números de QR Code (eventos novos da 1.13.0: mensagem editada e apagada) sem mexer na
+     * conexão. O worker chama ao subir. @return int quantos números atualizou
+     */
+    public function syncWebhooks(): int
+    {
+        $n = 0;
+        foreach ($this->db->all("SELECT id, config_encrypted FROM talk_channels WHERE kind = 'qrcode' AND status = 'active'") as $ch) {
+            try {
+                $gw = $this->gateways->forChannel((int) $ch['id']);
+                $gw = $gw instanceof \ConnectTalk\Gateway\TestNumberGuard ? $gw->inner() : $gw;
+                if ($gw instanceof \ConnectTalk\Gateway\EvolutionGateway
+                    && $gw->setWebhook($this->webhookUrl((int) $ch['id'], true), $this->crypto->decrypt($ch['config_encrypted'])['webhook_secret'] ?? null)) {
+                    $n++;
+                }
+            } catch (\Throwable $e) {
+                error_log('[talk] webhook do número ' . $ch['id'] . ': ' . $e->getMessage());
+            }
+        }
+        return $n;
+    }
+
     /** Situação agora (a tela consulta a cada poucos segundos enquanto o QR está aberto). */
     public function refresh(StaffMember $u, int $id): array
     {
