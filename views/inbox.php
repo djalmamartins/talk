@@ -5,6 +5,7 @@
 <meta name="csrf" content="<?= htmlspecialchars($csrf) ?>">
 <title>Connect Talk</title>
 <link rel="stylesheet" href="/assets/app.css?v=<?= TALK_ASSET_V ?>">
+<link rel="stylesheet" href="/assets/chat-bg.css?v=<?= TALK_ASSET_V ?>">
 <?php require __DIR__ . '/partials/icons.php'; ?>
 </head>
 <body data-lab="<?= $isLab ? '1' : '0' ?>">
