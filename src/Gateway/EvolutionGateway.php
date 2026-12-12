@@ -14,7 +14,7 @@ use ConnectTalk\Http\HttpClient;
  * Canal por QR Code via Evolution API (v2), que roda em um container ao lado.
  * config: base_url, instance, api_key, webhook_secret
  */
-final class EvolutionGateway implements WhatsAppGateway, GroupMessenger
+final class EvolutionGateway implements WhatsAppGateway, GroupMessenger, ProfilePictures
 {
     /** @param ?\Closure $sleep pausa entre as tentativas de pegar o QR (nos testes, nenhuma) */
     public function __construct(private array $config, private HttpClient $http, private int $qrWaitSeconds = 10, private ?\Closure $sleep = null)
@@ -342,6 +342,23 @@ final class EvolutionGateway implements WhatsAppGateway, GroupMessenger
         ], ['apikey' => (string) $this->config['api_key']]));
     }
 
+    /** GET /group/findGroupInfos: subject, desc, size, creation, announce (e participants, que aqui não usamos). */
+    public function groupInfo(string $groupJid): ?array
+    {
+        $url = rtrim((string) $this->config['base_url'], '/') . '/group/findGroupInfos/' . rawurlencode((string) $this->config['instance'])
+            . '?groupJid=' . rawurlencode($groupJid);
+        $r = $this->http->request('GET', $url, null, ['apikey' => (string) $this->config['api_key']]);
+        $data = json_decode($r['body'], true) ?: [];
+        $data = isset($data[0]) && is_array($data[0]) ? $data[0] : $data;
+        if ($r['status'] >= 300 || !isset($data['id'])) {
+            return null;
+        }
+        $desc = trim((string) ($data['desc'] ?? ''));
+        return ['subject' => trim((string) ($data['subject'] ?? '')) ?: null, 'description' => $desc !== '' ? $desc : null,
+            'size' => (int) ($data['size'] ?? count((array) ($data['participants'] ?? []))),
+            'created_at' => !empty($data['creation']) ? (int) $data['creation'] : null, 'announce' => (bool) ($data['announce'] ?? false)];
+    }
+
     public function groupSubject(string $groupJid): ?string
     {
         $url = rtrim((string) $this->config['base_url'], '/') . '/group/findGroupInfos/' . rawurlencode((string) $this->config['instance'])
@@ -387,6 +404,36 @@ final class EvolutionGateway implements WhatsAppGateway, GroupMessenger
                 'admin' => in_array($p['admin'] ?? null, ['admin', 'superadmin'], true)];
         }
         return $out;
+    }
+
+    /** GET /group/inviteCode: { inviteUrl, inviteCode }. Sem ser admin, o WhatsApp recusa (not-authorized). */
+    public function groupInviteLink(string $groupJid): string
+    {
+        $url = rtrim((string) $this->config['base_url'], '/') . '/group/inviteCode/' . rawurlencode((string) $this->config['instance'])
+            . '?groupJid=' . rawurlencode($groupJid);
+        $r = $this->http->request('GET', $url, null, ['apikey' => (string) $this->config['api_key']]);
+        $data = json_decode($r['body'], true) ?: [];
+        $link = (string) ($data['inviteUrl'] ?? '');
+        if ($link === '' && !empty($data['inviteCode'])) {
+            $link = 'https://chat.whatsapp.com/' . $data['inviteCode'];
+        }
+        if ($r['status'] >= 300 || !str_starts_with($link, 'https://chat.whatsapp.com/')) {
+            $msg = $data['response']['message'] ?? $data['message'] ?? "HTTP {$r['status']}";
+            throw new GatewayException('Evolution: ' . (is_array($msg) ? (string) ($msg[0] ?? '') : (string) $msg));
+        }
+        return $link;
+    }
+
+    /** Foto do perfil (pessoa ou grupo): POST /chat/fetchProfilePictureUrl; sem foto ou escondida, null. */
+    public function profilePictureUrl(string $jidOrPhone): ?string
+    {
+        $url = rtrim((string) $this->config['base_url'], '/') . '/chat/fetchProfilePictureUrl/' . rawurlencode((string) $this->config['instance']);
+        $r = $this->http->postJson($url, ['number' => $jidOrPhone], ['apikey' => (string) $this->config['api_key']]);
+        if ($r['status'] >= 300) {
+            throw new GatewayException("Evolution: foto do perfil HTTP {$r['status']}");
+        }
+        $pic = (json_decode($r['body'], true) ?: [])['profilePictureUrl'] ?? null;
+        return is_string($pic) && str_starts_with($pic, 'https://') ? $pic : null;
     }
 
     private function sent(array $r): SendResult

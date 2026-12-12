@@ -58,6 +58,14 @@ class GatewayFactory
         return $gw instanceof GroupMessenger ? $gw : null;
     }
 
+    /** O número que busca a foto do perfil (só QR Code e o laboratório); null na API oficial. */
+    public function photosFor(int $channelId): ?ProfilePictures
+    {
+        $gw = $this->forChannel($channelId);
+        $gw = $gw instanceof TestNumberGuard ? $gw->inner() : $gw;
+        return $gw instanceof ProfilePictures ? $gw : null;
+    }
+
     public function channelStatus(int $channelId): ?string
     {
         return $this->db->one('SELECT status FROM talk_channels WHERE id = ?', [$channelId])['status'] ?? null;

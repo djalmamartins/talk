@@ -1,5 +1,28 @@
 # Changelog
 
+## [1.14.0] — 2026-12-12 — grupos como no WhatsApp e convite para entrar no grupo
+Pedido do Djalma em 12/12/2026: "um botão enviar convite para entrar no grupo... seleciona o número... vai ser mais
+educado" e "aparecer a imagem do grupo com o nome do prédio" como no WhatsApp. Inclui a 1.12.1 (#27) e a 1.13.0 (#26).
+### Adicionado
+- **Enviar convite** (menu ⋯, Dados do grupo e "Convidar por link"): escolhe um contato (com condomínio e unidade do ERP)
+  ou digita o número; a pessoa recebe no privado um recado educado (editável) e o link `chat.whatsapp.com` do grupo, e
+  entra se quiser. Só com a Connect administradora do grupo (senão o modal explica). Não manda para quem já está no
+  grupo nem repete em 10 minutos. Histórico dos últimos convites no modal (migração 039, `talk_group_invites`).
+- **Cabeçalho do grupo** como no WhatsApp: foto, nome e a lista de membros embaixo; 🔍 Pesquisar e menu ⋯.
+- **Dados do grupo**: foto, nome, nº de membros, condomínio, descrição, botões Convidar/Pesquisar/Enquete, Mídia/links/docs
+  e membros com "Admin do grupo" e o cadastro do ERP de cada um. O nome do grupo se atualiza pelo WhatsApp.
+- **Pesquisar** mensagens do grupo (destaca o trecho e leva até a mensagem) e **Mídia, links e docs** (abas).
+- API: `GET/POST /api/groups/{id}/invite`, `GET /api/groups/{id}/details|media|search`.
+
+## [1.13.0] — 2026-12-12 — foto do perfil do WhatsApp
+Pedido do Djalma em 12/12/2026: "mostrar a foto cadastrada do WhatsApp das pessoas, dos grupos também", no lugar da letra.
+### Adicionado
+- **Foto do perfil** de contatos e grupos na lista de Atendimentos, no topo da conversa, no painel do contato, na Fila,
+  em Contatos e em Grupos. O worker pergunta à Evolution (`/chat/fetchProfilePictureUrl`), baixa a imagem e guarda uma
+  cópia em `storage/media/fotos/` (migração 038). A tela pega a foto por `/media/foto/{contato|grupo}/{id}`, só com login.
+  Sem foto, foto escondida pela privacidade da pessoa ou número da API oficial (a Meta não entrega a foto): fica a letra.
+- Confere de novo a cada 24 h (`PROFILE_PHOTO_HOURS`); a foto nova aparece sozinha, a mesma foto não é baixada de novo.
+  Evolution fora do ar: mantém a foto que já tem e tenta de novo em uma hora. `PROFILE_PHOTOS=off` desliga.
 ## [1.12.2] — 2026-12-12 — fundo de condomínio nas conversas
 Pedido do Djalma em 12/12/2026: fundo das conversas com "imagens de prédio, coisas referentes a condomínio", verde
 clarinho com os risquinhos um pouco mais escuros.

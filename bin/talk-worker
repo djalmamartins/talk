@@ -44,6 +44,8 @@ $lastPush = 0;
 $lastBoletos = 0;
 $lastPolls = 0; // enquetes dos grupos e votos para o ERP, como prova da assembleia (1.12.0)
 $boletosEvery = max(30, (int) $app['env']('BOLETOS_SYNC_SECONDS', '60')); // boletos do mês agendados no ERP (ADR 0010)
+$lastPhotos = 0; // foto do perfil do WhatsApp de contatos e grupos (1.13.0)
+$photosOn = $app['env']('PROFILE_PHOTOS', 'on') !== 'off';
 $lastBeat = 0;
 $errors = 0;
 $stop = false;
@@ -79,6 +81,10 @@ while (!$stop) {
         if (time() - $lastPolls >= 30) {
             $lastPolls = time();
             $app['groups']->syncErp();
+        }
+        if ($photosOn && time() - $lastPhotos >= 10) {
+            $lastPhotos = time();
+            $app['photos']->run();
         }
         $sent = $worker->runOnce() + $worker->fetchMedia() + $app['campaigns']->runDue(); // envio em massa no ritmo de cada campanha
         $errors = 0;

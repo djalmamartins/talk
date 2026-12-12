@@ -502,6 +502,21 @@ try {
         exit;
     }
 
+    // ---------------------------------------------------------------- foto do perfil do WhatsApp (1.13.0)
+    // contato ou grupo; só com login (web ou app). O ?v= muda quando a foto muda, então o navegador guarda por um dia.
+    if (preg_match('#^/media/foto/(contato|grupo)/(\d+)$#', $path, $m)) {
+        $user();
+        session_write_close();
+        [$abs, $mime] = $app['photos']->file($m[1], (int) $m[2]);
+        header('Content-Type: ' . $mime);
+        header('Content-Length: ' . filesize($abs));
+        header('X-Content-Type-Options: nosniff');
+        header("Content-Security-Policy: default-src 'none'; sandbox");
+        header('Cache-Control: private, max-age=86400');
+        readfile($abs);
+        exit;
+    }
+
     // ---------------------------------------------------------------- arquivos (com conferência de acesso)
     if (preg_match('#^/media/(\d+)$#', $path, $m)) {
         $me = $user();
@@ -871,6 +886,24 @@ try {
             $b = $body();
             $app['groups']->setCondominium($gid, !empty($b['id']) ? (int) $b['id'] : null, (string) ($b['name'] ?? ''));
             $json(['ok' => true]);
+        }
+        // "Dados do grupo", mídia/links/docs e pesquisar (como no WhatsApp)
+        if (preg_match('#^/api/groups/(\d+)/(details|media|search)$#', $path, $m) && $method === 'GET') {
+            $gid = (int) $m[1];
+            match ($m[2]) {
+                'details' => $json($app['groups']->details($gid)),
+                'media' => $json($app['groups']->media($gid)),
+                'search' => $json(['items' => $app['groups']->search($gid, (string) ($_GET['q'] ?? ''))]),
+            };
+        }
+        // convite para entrar no grupo (só com a Connect administradora): GET diz se dá e mostra os últimos, POST manda
+        if (preg_match('#^/api/groups/(\d+)/invite$#', $path, $m)) {
+            if ($method === 'GET') {
+                $json($app['groups']->inviteInfo((int) $m[1]));
+            }
+            $b = $body();
+            $json($app['groups']->invite($me, (int) $m[1], !empty($b['contact_id']) ? (int) $b['contact_id'] : null,
+                isset($b['phone']) ? (string) $b['phone'] : null, isset($b['text']) ? (string) $b['text'] : null), 201);
         }
         if (preg_match('#^/api/group-polls/(\d+)$#', $path, $m) && $method === 'GET') {
             $json($app['groups']->pollResult((int) $m[1]));

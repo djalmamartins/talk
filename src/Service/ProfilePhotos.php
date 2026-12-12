@@ -1,0 +1,122 @@
+<?php
+declare(strict_types=1);
+
+namespace ConnectTalk\Service;
+
+use ConnectTalk\Gateway\GatewayFactory;
+use ConnectTalk\Http\HttpClient;
+use ConnectTalk\Support\Db;
+
+/**
+ * Foto do perfil do WhatsApp de contatos e grupos (1.13.0). O worker pergunta à Evolution (poucos por vez), baixa a
+ * imagem e guarda uma cópia em storage/media/fotos/ (c<id>.jpg para contato, g<id>.jpg para grupo). A tela mostra a
+ * cópia por /media/foto/{contato|grupo}/{id}, com login; sem foto (ou escondida pela privacidade), fica a letra.
+ * Cada um é conferido de novo a cada $refreshHours; se a Evolution falhar, tenta de novo em uma hora.
+ */
+final class ProfilePhotos
+{
+    public const MAX_BYTES = 1024 * 1024;
+    private const TYPES = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp'];
+    private const KINDS = ['contato' => ['talk_contacts', 'c'], 'grupo' => ['talk_groups', 'g']];
+
+    public function __construct(private Db $db, private GatewayFactory $gateways, private HttpClient $http, private string $root, private int $refreshHours = 24)
+    {
+        $this->refreshHours = max(2, $this->refreshHours);
+    }
+
+    /** Uma rodada do worker: até $limit grupos e $limit contatos, primeiro os nunca conferidos. @return int quantos conferiu */
+    public function run(int $limit = 5): int
+    {
+        $done = 0;
+        $groups = $this->db->all(
+            "SELECT g.id, g.jid, g.channel_id FROM talk_groups g JOIN talk_channels ch ON ch.id = g.channel_id AND ch.status = 'active'
+              WHERE g.photo_checked_at IS NULL OR g.photo_checked_at < NOW() - INTERVAL {$this->refreshHours} HOUR
+              ORDER BY g.photo_checked_at IS NOT NULL, g.last_message_at DESC LIMIT " . (int) $limit
+        );
+        foreach ($groups as $g) {
+            $this->refresh('grupo', (int) $g['id'], (string) $g['jid'], (int) $g['channel_id']);
+            $done++;
+        }
+        // contato: qualquer número de QR Code acha a foto (a API oficial não entrega); só quem já conversou
+        $channel = $this->db->one("SELECT id FROM talk_channels WHERE status = 'active' AND kind IN ('qrcode','lab') ORDER BY is_default DESC, id LIMIT 1");
+        if ($channel) {
+            $contacts = $this->db->all(
+                "SELECT ct.id, ct.phone FROM talk_contacts ct
+                  WHERE (ct.photo_checked_at IS NULL OR ct.photo_checked_at < NOW() - INTERVAL {$this->refreshHours} HOUR)
+                    AND EXISTS (SELECT 1 FROM talk_conversations c WHERE c.contact_id = ct.id)
+                  ORDER BY ct.photo_checked_at IS NOT NULL, ct.updated_at DESC LIMIT " . (int) $limit
+            );
+            foreach ($contacts as $c) {
+                $this->refresh('contato', (int) $c['id'], (string) $c['phone'], (int) $channel['id']);
+                $done++;
+            }
+        }
+        return $done;
+    }
+
+    /** Pergunta a foto de um contato ou grupo e guarda a cópia (ou apaga, se a pessoa tirou a foto). */
+    public function refresh(string $kind, int $id, string $jidOrPhone, int $channelId): void
+    {
+        [$table, $prefix] = self::KINDS[$kind];
+        try {
+            $url = $this->gateways->photosFor($channelId)?->profilePictureUrl($jidOrPhone);
+            $bytes = null;
+            if ($url !== null) {
+                $r = $this->http->request('GET', $url);
+                if ($r['status'] >= 300) {
+                    throw new \RuntimeException("download HTTP {$r['status']}");
+                }
+                $bytes = $r['body'];
+            }
+        } catch (\Throwable $e) {
+            error_log("[talk] foto do perfil ($kind $id): " . $e->getMessage());
+            // falha passageira (motor fora do ar, link vencido): tenta de novo em uma hora, sem apagar a foto que já tem
+            $this->db->run("UPDATE $table SET photo_checked_at = NOW() - INTERVAL " . ($this->refreshHours - 1) . ' HOUR WHERE id = ?', [$id]);
+            return;
+        }
+        $row = $this->db->one("SELECT photo_path FROM $table WHERE id = ?", [$id]);
+        $old = $row['photo_path'] ?? null;
+        $mime = $bytes !== null && $bytes !== '' && strlen($bytes) <= self::MAX_BYTES ? (new \finfo(FILEINFO_MIME_TYPE))->buffer($bytes) : null;
+        if (!isset(self::TYPES[(string) $mime])) {
+            if ($bytes !== null) {
+                error_log("[talk] foto do perfil ($kind $id): arquivo recusado (" . ($mime ?: 'grande demais ou vazio') . ')');
+            }
+            if ($old !== null) {
+                @unlink($this->root . '/' . $old);
+            }
+            $this->db->run("UPDATE $table SET photo_path = NULL, photo_at = NULL, photo_checked_at = NOW() WHERE id = ?", [$id]);
+            return;
+        }
+        $rel = 'media/fotos/' . $prefix . $id . '.' . self::TYPES[$mime];
+        $abs = $this->root . '/' . $rel;
+        if ($old === $rel && is_file($abs) && hash_file('sha256', $abs) === hash('sha256', $bytes)) {
+            $this->db->run("UPDATE $table SET photo_checked_at = NOW() WHERE id = ?", [$id]); // mesma foto: o navegador segue com a dele
+            return;
+        }
+        if (!is_dir(dirname($abs)) && !@mkdir(dirname($abs), 0775, true) && !is_dir(dirname($abs))) {
+            error_log('[talk] foto do perfil: não consegui criar ' . dirname($abs));
+            return;
+        }
+        $tmp = $abs . '.' . bin2hex(random_bytes(4)) . '.tmp';
+        file_put_contents($tmp, $bytes);
+        rename($tmp, $abs);
+        if ($old !== null && $old !== $rel) {
+            @unlink($this->root . '/' . $old);
+        }
+        $this->db->run("UPDATE $table SET photo_path = ?, photo_at = NOW(), photo_checked_at = NOW() WHERE id = ?", [$rel, $id]);
+    }
+
+    /** Arquivo da foto para servir. @return array{0:string, 1:string} [caminho absoluto, mime] */
+    public function file(string $kind, int $id): array
+    {
+        if (!isset(self::KINDS[$kind])) {
+            throw new DomainError('Foto não encontrada.', 404);
+        }
+        [$table, $prefix] = self::KINDS[$kind];
+        $rel = (string) ($this->db->one("SELECT photo_path FROM $table WHERE id = ?", [$id])['photo_path'] ?? '');
+        if (!preg_match('#^media/fotos/' . $prefix . $id . '\.(jpg|png|webp)$#', $rel, $m) || !is_file($abs = $this->root . '/' . $rel)) {
+            throw new DomainError('Foto não encontrada.', 404);
+        }
+        return [$abs, (string) array_search($m[1], self::TYPES, true)];
+    }
+}

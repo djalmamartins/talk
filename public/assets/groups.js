@@ -1,4 +1,5 @@
 import { aviso, confirmar } from './dialog.js';
+import { avatar, photoUrl } from './avatar.js';
 // Connect Talk — Grupos (1.12.0). Grupo nunca abre atendimento nem entra na fila: aqui a equipe acompanha,
 // responde no grupo e vê em destaque (verde) quando alguém marca a Connect. Enquete só existe aqui.
 const csrf = document.querySelector('meta[name=csrf]').content;
@@ -29,7 +30,7 @@ async function loadList() {
   const r = await api(`/api/groups?${qs}`);
   $('#gp-items').innerHTML = r.items.map((g) => `
     <li><button type="button" data-id="${g.id}" class="gp-item${g.id === state.current ? ' sel' : ''}${g.mentions ? ' has-mention' : ''}">
-      <span class="avatar sm" aria-hidden="true">${esc((g.name || '?').trim().slice(0, 1).toUpperCase())}</span>
+      ${avatar((g.name || '?').trim().slice(0, 1).toUpperCase(), photoUrl('grupo', g.id, g.photo_at))}
       <span class="gp-item-main"><b>${esc(g.name)}</b><small>${esc(g.preview || '')}</small></span>
       <span class="gp-item-side"><time>${esc(when(g.last_message_at))}</time>
         ${g.mentions ? `<em class="gp-mark" title="Marcaram a Connect">@ ${g.mentions}</em>` : g.unread ? `<em class="gp-unread">${g.unread}</em>` : ''}</span>
@@ -72,6 +73,21 @@ function bubble(m) {
   </div>`;
 }
 
+// cabeçalho como no WhatsApp: embaixo do nome, os membros ("Connect, Ana, Bruno…"); antes de chegar, "Grupo"
+const details = {};
+function subtitle() {
+  const d = details[state.current];
+  if (!d?.members) return state.group?.condominium ? `Grupo · ${state.group.condominium.name}` : 'Grupo · toque para ver os dados';
+  const names = d.members.map((m) => (m.me ? 'Você' : (m.name || fmtPhone(m.phone) || null))).filter(Boolean);
+  return names.slice(0, 12).join(', ') + (names.length > 12 ? '…' : '');
+}
+async function loadDetails(id, force = false) {
+  if (details[id] && !force) return details[id];
+  details[id] = await api(`/api/groups/${id}/details`);
+  if (state.current === id) { const el = $('#gp-sub'); if (el) el.textContent = subtitle(); }
+  return details[id];
+}
+
 async function openGroup(id) {
   state.current = id; state.replyTo = null;
   history.replaceState(null, '', `/grupos?g=${id}${state.marks ? '&marcacoes=1' : ''}`);
@@ -83,12 +99,29 @@ async function openGroup(id) {
   $('#gp-chat').innerHTML = `
     <header class="gp-head">
       <button type="button" class="link gp-back" aria-label="Voltar para a lista">‹</button>
-      <div><b>${esc(r.group.name)}</b><small class="meta">Grupo · não abre atendimento${r.group.erp_on ? ` · <button type="button" class="link" id="gp-condo">${r.group.condominium ? '🏢 ' + esc(r.group.condominium.name) : 'Escolher o condomínio'}</button>` : ''}</small></div>
+      <button type="button" class="gp-who-btn" id="gp-info-open" title="Dados do grupo">
+        ${avatar((r.group.name || '?').trim().slice(0, 1).toUpperCase(), photoUrl('grupo', r.group.id, r.group.photo_at))}
+        <span><b>${esc(r.group.name)}</b><small class="meta gp-sub" id="gp-sub">${esc(subtitle())}</small></span>
+      </button>
       <div class="gp-actions">
         ${pending ? `<button type="button" id="gp-handled" title="Dar as marcações por vistas sem responder">Já vi (${pending})</button>` : ''}
-        ${state.canSend ? '<button type="button" id="gp-poll">📊 Enquete</button>' : ''}
+        <button type="button" class="gp-icon" id="gp-find" title="Pesquisar no grupo" aria-label="Pesquisar no grupo">🔍</button>
+        <button type="button" class="gp-icon" id="gp-more" aria-haspopup="menu" aria-expanded="false" aria-label="Mais opções" title="Mais opções">⋯</button>
+        <div class="gp-menu" id="gp-menu" role="menu" hidden>
+          <button type="button" role="menuitem" data-act="info">ⓘ Dados do grupo</button>
+          <button type="button" role="menuitem" data-act="find">🔍 Pesquisar</button>
+          ${state.canSend ? '<button type="button" role="menuitem" data-act="invite">✉️ Enviar convite</button><button type="button" role="menuitem" data-act="poll">📊 Nova enquete</button>' : ''}
+          <button type="button" role="menuitem" data-act="media">🖼️ Mídia, links e docs</button>
+          ${r.group.erp_on ? `<hr><button type="button" role="menuitem" data-act="condo">🏢 ${r.group.condominium ? 'Condomínio: ' + esc(r.group.condominium.name) : 'Escolher o condomínio'}</button>` : ''}
+          <hr><button type="button" role="menuitem" data-act="close">✕ Fechar conversa</button>
+        </div>
       </div>
     </header>
+    <div class="gp-findbar" id="gp-findbar" hidden>
+      <input type="search" id="gp-find-q" placeholder="Pesquisar mensagens neste grupo" aria-label="Pesquisar mensagens neste grupo">
+      <button type="button" class="link" id="gp-find-close" aria-label="Fechar pesquisa">✕</button>
+      <ul class="gp-found" id="gp-found" hidden></ul>
+    </div>
     <div class="msgs gp-msgs" id="gp-msgs">${r.items.map(bubble).join('') || '<p class="meta" style="margin:auto">Sem mensagens ainda.</p>'}</div>
     ${state.canSend ? `<form class="composer gp-composer" id="gp-form">
       <div class="gp-replying" id="gp-replying" hidden></div>
@@ -97,6 +130,7 @@ async function openGroup(id) {
     </form>` : '<p class="meta gp-off">O número deste grupo está desativado ou não envia para grupos.</p>'}`;
   const box = $('#gp-msgs'); box.scrollTop = box.scrollHeight;
   loadList().catch(() => {});
+  loadDetails(id).catch(() => {});
 }
 
 function setReply(id) {
@@ -213,6 +247,194 @@ rdlg.addEventListener('click', (e) => {
   if (e.target.closest('#pr-reload')) openResult(rdlg.dataset.poll);
 });
 
+// ---- convite para entrar no grupo (12/12/2026): escolhe um contato (cadastro do ERP) ou digita o número; a pessoa
+// recebe no privado o link do grupo e entra se quiser. Só com a Connect administradora do grupo.
+const idlg = $('#invite-dialog');
+const inv = { contact: null, phone: '', edited: false, group: '', timer: null };
+const firstName = (n) => String(n || '').trim().split(/\s+/)[0] || '';
+const inviteText = (name) => `Olá${firstName(name) ? ' ' + firstName(name) : ''}! Aqui é da Connect Condomínios. Você está convidado(a) para entrar no grupo *${inv.group}* no WhatsApp. Para entrar, é só tocar no link abaixo e depois em "Entrar no grupo".`;
+const onlyDigits = (s) => String(s || '').replace(/\D+/g, '');
+const INV_ST = { sent: 'enviado', failed: 'não saiu' };
+function invHistory(list) {
+  $('#inv-history').hidden = !list.length;
+  $('#inv-list').innerHTML = list.map((i) => `<li><b>${esc(i.name || fmtPhone(i.phone))}</b>${i.name ? ` <small class="meta">${esc(fmtPhone(i.phone))}</small>` : ''}
+    <small class="meta"> · ${esc(stamp(i.created_at))}${i.by ? ' · ' + esc(i.by) : ''}</small> <span class="inv-st st-${esc(i.status)}" title="${esc(i.error || '')}">${INV_ST[i.status] || ''}</span></li>`).join('');
+}
+function invChoose(c) {
+  inv.contact = c; inv.phone = c ? c.phone : onlyDigits($('#inv-q').value);
+  const el = $('#inv-chosen');
+  el.hidden = !c;
+  el.innerHTML = c ? `Vai para <b>${esc(c.name || 'Sem nome')}</b> · ${esc(fmtPhone(c.phone))} <button type="button" class="link" id="inv-clear" aria-label="Trocar">trocar</button>` : '';
+  $('#inv-results').hidden = true;
+  if (!inv.edited) $('#inv-text').value = inviteText(c?.name);
+}
+async function invSearch() {
+  const q = $('#inv-q').value.trim(); const ul = $('#inv-results');
+  inv.contact = null; inv.phone = onlyDigits(q); $('#inv-chosen').hidden = true;
+  if (!inv.edited) $('#inv-text').value = inviteText(null);
+  if (q.length < 2) { ul.hidden = true; return; }
+  try {
+    const r = await api(`/api/contacts?${new URLSearchParams({ q })}`);
+    const items = r.items.filter((c) => c.phone).slice(0, 8);
+    const typed = onlyDigits(q).length >= 10 ? `<li><button type="button" role="option" data-typed="1">Enviar para o número digitado <b>${esc(fmtPhone(onlyDigits(q).length <= 11 ? '55' + onlyDigits(q) : onlyDigits(q)))}</b></button></li>` : '';
+    ul.innerHTML = items.map((c, i) => {
+      const d = (() => { try { return JSON.parse(c.erp_snapshot || 'null') || {}; } catch { return {}; } })();
+      return `<li><button type="button" role="option" data-i="${i}"><b>${esc(c.name || 'Sem nome')}</b> <small class="meta">${esc(fmtPhone(c.phone))}${d.condominio ? ' · ' + esc(d.condominio) + (d.unidade ? ' ' + esc(d.unidade) : '') : ''}</small></button></li>`;
+    }).join('') + typed || '<li class="meta">Nenhum contato. Digite o número com DDD.</li>';
+    ul.hidden = false; ul.items = items;
+  } catch (err) { ul.hidden = false; ul.innerHTML = `<li class="meta">${esc(err.message)}</li>`; }
+}
+async function openInvite() {
+  inv.contact = null; inv.phone = ''; inv.edited = false; inv.group = state.group?.name || 'do condomínio';
+  $('#inv-group').textContent = inv.group; $('#inv-q').value = ''; $('#inv-results').hidden = true; $('#inv-chosen').hidden = true;
+  $('#inv-error').hidden = true; $('#inv-block').hidden = true; $('#inv-body').hidden = false; $('#inv-send').disabled = true; $('#inv-send').hidden = false; $('#invite-dialog button[value=cancel]').textContent = 'Cancelar';
+  $('#inv-text').value = inviteText(null); invHistory([]);
+  idlg.showModal(); $('#inv-q').focus();
+  try {
+    const r = await api(`/api/groups/${state.current}/invite`);
+    invHistory(r.invites);
+    if (!r.can_invite) { $('#inv-block').hidden = false; $('#inv-block').textContent = r.reason; $('#inv-body').hidden = true; $('#inv-send').hidden = true; $('#invite-dialog button[value=cancel]').textContent = 'Fechar'; return; }
+    $('#inv-send').disabled = false;
+  } catch (err) { $('#inv-block').hidden = false; $('#inv-block').textContent = err.message; $('#inv-body').hidden = true; $('#inv-send').hidden = true; }
+}
+$('#inv-q').addEventListener('input', () => { clearTimeout(inv.timer); inv.timer = setTimeout(invSearch, 250); });
+$('#inv-text').addEventListener('input', () => { inv.edited = true; });
+$('#inv-results').addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.typed) { invChoose(null); $('#inv-chosen').hidden = false; $('#inv-chosen').innerHTML = `Vai para o número <b>${esc(fmtPhone(onlyDigits($('#inv-q').value).length <= 11 ? '55' + onlyDigits($('#inv-q').value) : onlyDigits($('#inv-q').value)))}</b>`; return; }
+  invChoose($('#inv-results').items[Number(b.dataset.i)]);
+});
+$('#inv-chosen').addEventListener('click', (e) => { if (e.target.closest('#inv-clear')) { invChoose(null); $('#inv-q').value = ''; $('#inv-q').focus(); } });
+// Enter na busca escolhe o primeiro da lista (e não fecha o modal, que é o padrão do formulário)
+$('#inv-q').addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter') return;
+  e.preventDefault();
+  const first = $('#inv-results').hidden ? null : $('#inv-results button'); if (first) first.click();
+});
+$('#inv-send').addEventListener('click', async () => {
+  const err = $('#inv-error'); err.hidden = true;
+  const phone = inv.contact ? null : onlyDigits($('#inv-q').value);
+  if (!inv.contact && (!phone || phone.length < 10)) { err.hidden = false; err.textContent = 'Escolha um contato da lista ou digite o número com DDD.'; return; }
+  const btn = $('#inv-send'); btn.disabled = true; btn.textContent = 'Enviando…';
+  try {
+    const r = await api(`/api/groups/${state.current}/invite`, { method: 'POST', body: { contact_id: inv.contact?.id ?? null, phone, text: $('#inv-text').value } });
+    idlg.close();
+    aviso(`Convite enviado para ${r.name || fmtPhone(r.phone)}. Quando a pessoa tocar no link, ela entra no grupo.`, { titulo: 'Convite enviado' });
+  } catch (e2) { err.hidden = false; err.textContent = e2.message; }
+  finally { btn.disabled = false; btn.textContent = 'Enviar convite'; }
+});
+
+// ---- menu ⋯, pesquisar, Dados do grupo e Mídia (como no WhatsApp; Ligar/Vídeo ficam de fora)
+function toggleMenu(open) {
+  const m = $('#gp-menu'); const b = $('#gp-more'); if (!m) return;
+  const on = open ?? m.hidden; m.hidden = !on; b.setAttribute('aria-expanded', on ? 'true' : 'false');
+  if (on) m.querySelector('button')?.focus();
+}
+document.addEventListener('click', (e) => { if (!e.target.closest('#gp-menu, #gp-more')) toggleMenu(false); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('#gp-menu') && !$('#gp-menu').hidden) { toggleMenu(false); $('#gp-more').focus(); } });
+function menuAct(a) {
+  if (a === 'info') openInfo();
+  else if (a === 'find') openFind();
+  else if (a === 'invite') openInvite();
+  else if (a === 'poll') openPoll();
+  else if (a === 'media') openMedia();
+  else if (a === 'condo') openCondo();
+  else if (a === 'close') { state.current = null; history.replaceState(null, '', '/grupos'); $('#groups').classList.remove('has-chat'); $('#gp-chat').innerHTML = '<div class="gp-empty"><p class="meta">Escolha um grupo para ver a conversa.</p></div>'; loadList().catch(() => {}); }
+}
+let findTimer;
+function openFind() { $('#gp-findbar').hidden = false; $('#gp-find-q').focus(); }
+function closeFind() { $('#gp-findbar').hidden = true; $('#gp-find-q').value = ''; $('#gp-found').hidden = true; document.querySelectorAll('.msg.gp-hit').forEach((m) => m.classList.remove('gp-hit')); }
+async function runFind() {
+  const q = $('#gp-find-q').value.trim(); const ul = $('#gp-found');
+  if (q.length < 2) { ul.hidden = true; return; }
+  try {
+    const r = await api(`/api/groups/${state.current}/search?${new URLSearchParams({ q })}`);
+    const mark = (t) => esc(t).replace(new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/[&<>"']/g, (c) => esc(c)), 'gi'), (x) => `<mark>${x}</mark>`);
+    ul.innerHTML = r.items.map((m) => `<li><button type="button" data-found="${m.id}"><small class="meta">${esc(m.sender || '')} · ${esc(stamp(m.created_at))}</small>${mark((m.body || '').slice(0, 160))}</button></li>`).join('')
+      || '<li class="meta">Nenhuma mensagem com esse texto.</li>';
+    ul.hidden = false;
+  } catch (err) { ul.hidden = false; ul.innerHTML = `<li class="meta">${esc(err.message)}</li>`; }
+}
+function jumpTo(id) {
+  const el = document.querySelector(`#gp-msgs .msg[data-id="${id}"]`);
+  $('#gp-found').hidden = true;
+  if (!el) { aviso('Essa mensagem é mais antiga do que as que estão na tela. Ela continua no histórico do grupo no celular da Connect.'); return; }
+  document.querySelectorAll('.msg.gp-hit').forEach((m) => m.classList.remove('gp-hit'));
+  el.classList.add('gp-hit'); el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+}
+$('#gp-chat').addEventListener('input', (e) => { if (e.target.id === 'gp-find-q') { clearTimeout(findTimer); findTimer = setTimeout(runFind, 250); } });
+
+const gdlg = $('#info-dialog');
+const ago = (d) => (d ? new Date(d.replace(' ', 'T')).toLocaleDateString('pt-BR', { day: '2-digit', month: 'long', year: 'numeric' }) : '');
+function infoHtml(d) {
+  const n = d.size ?? d.members?.length;
+  const admin = d.connect_admin;
+  const canInvite = state.canSend;
+  return `<button value="cancel" class="gi-x" aria-label="Fechar">✕</button>
+    <div class="gi-top">
+      ${avatar((d.name || '?').trim().slice(0, 1).toUpperCase(), photoUrl('grupo', d.id, d.photo_at), 'xl')}
+      <h3>${esc(d.name)}</h3>
+      <p class="meta">Grupo${n != null ? ` · <b class="gi-n">${n} membro${n === 1 ? '' : 's'}</b>` : ''}${d.condominium ? ` · 🏢 ${esc(d.condominium.name)}` : ''}</p>
+      ${d.description ? `<p class="gi-desc">${esc(d.description)}</p>` : '<p class="meta">Sem descrição do grupo.</p>'}
+    </div>
+    <div class="gi-btns">
+      ${canInvite ? '<button type="button" data-gi="invite"><span aria-hidden="true">✉️</span>Convidar</button>' : ''}
+      <button type="button" data-gi="find"><span aria-hidden="true">🔍</span>Pesquisar</button>
+      ${canInvite ? '<button type="button" data-gi="poll"><span aria-hidden="true">📊</span>Enquete</button>' : ''}
+    </div>
+    ${d.error ? `<p class="inv-block">${esc(d.error)}</p>` : admin === false ? '<p class="inv-block">A Connect não é administradora deste grupo: dá para acompanhar e responder, mas o convite só sai quando um administrador tornar a Connect admin.</p>' : ''}
+    <section class="gi-card"><h4>Mídia</h4>
+      <button type="button" class="gi-row" data-gi="media"><span>🖼️ Mídia, links e docs</span><span class="meta">${d.media.media + d.media.links + d.media.docs} ›</span></button>
+    </section>
+    ${d.members ? `<section class="gi-card"><h4>${d.members.length} membro${d.members.length === 1 ? '' : 's'}</h4>
+      ${canInvite ? '<button type="button" class="gi-row gi-add" data-gi="invite"><span class="gi-plus" aria-hidden="true">+</span><span>Convidar por link no WhatsApp</span></button>' : ''}
+      <ul class="gi-members">${d.members.map((m) => `<li>
+        ${avatar(initials(m.name || m.phone || '?'), m.contact_id ? photoUrl('contato', m.contact_id, m.photo_at) : '', 'sm')}
+        <span class="gi-m"><b>${esc(m.name || fmtPhone(m.phone) || 'Sem nome no WhatsApp')}</b>
+          <small class="meta">${m.name && m.phone && !m.me ? esc(fmtPhone(m.phone)) : ''}${m.erp ? `${m.phone && !m.me ? ' · ' : ''}${esc(m.erp)}` : (!m.me && m.contact_id === null && m.phone ? `${m.phone ? ' · ' : ''}sem cadastro no ERP` : '')}</small></span>
+        ${m.admin ? '<em class="gi-admin">Admin do grupo</em>' : ''}</li>`).join('')}</ul></section>` : ''}
+    ${d.created_at ? `<p class="meta gi-foot">Grupo criado em ${esc(ago(d.created_at))}. Aqui não abre atendimento nem entra na fila.</p>` : ''}`;
+}
+async function openInfo() {
+  const f = $('form', gdlg);
+  if (!details[state.current]) f.innerHTML = '<p class="meta">Carregando…</p>';
+  else f.innerHTML = infoHtml(details[state.current]);
+  if (!gdlg.open) gdlg.showModal();
+  try { f.innerHTML = infoHtml(await loadDetails(state.current, true)); }
+  catch (err) { gdlg.close(); aviso(err.message, { erro: true }); }
+}
+gdlg.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-gi]'); if (!b) return;
+  gdlg.close();
+  ({ invite: openInvite, find: openFind, poll: openPoll, media: openMedia })[b.dataset.gi]?.();
+});
+
+const mdlg = $('#media-dialog');
+async function openMedia() {
+  const f = $('form', mdlg);
+  f.innerHTML = '<p class="meta">Carregando…</p>'; mdlg.showModal();
+  try {
+    const r = await api(`/api/groups/${state.current}/media`);
+    const row = (x, inner) => `<li><small class="meta">${esc(x.sender || '')} · ${esc(stamp(x.created_at))}</small>${inner}</li>`;
+    f.innerHTML = `<h3>Mídia, links e docs</h3>
+      <div class="pr-tabs" role="tablist">
+        <button type="button" role="tab" class="sel" data-mt="media" aria-selected="true">Mídia (${r.media.length})</button>
+        <button type="button" role="tab" data-mt="links" aria-selected="false">Links (${r.links.length})</button>
+        <button type="button" role="tab" data-mt="docs" aria-selected="false">Docs (${r.docs.length})</button>
+      </div>
+      <ul class="pr-list md-list" data-ml="media">${r.media.map((x) => row(x, `<span>${TYPE[x.type] || 'Mídia'}${x.body ? ': ' + esc(x.body.slice(0, 120)) : ''}</span>`)).join('') || '<li class="meta">Nenhuma foto, vídeo ou áudio ainda.</li>'}</ul>
+      <ul class="pr-list md-list" data-ml="links" hidden>${r.links.map((x) => row(x, `<a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${esc(x.url)}</a>`)).join('') || '<li class="meta">Nenhum link ainda.</li>'}</ul>
+      <ul class="pr-list md-list" data-ml="docs" hidden>${r.docs.map((x) => row(x, `<span>📄 ${esc(x.body || 'Arquivo')}</span>`)).join('') || '<li class="meta">Nenhum arquivo ainda.</li>'}</ul>
+      <p class="meta pr-note">As fotos, vídeos e arquivos dos grupos ficam no celular da Connect; aqui aparece quem mandou e quando.</p>
+      <menu><button value="ok" class="primary">Fechar</button></menu>`;
+  } catch (err) { mdlg.close(); aviso(err.message, { erro: true }); }
+}
+mdlg.addEventListener('click', (e) => {
+  const t = e.target.closest('[data-mt]'); if (!t) return;
+  mdlg.querySelectorAll('[data-mt]').forEach((b) => { const on = b === t; b.classList.toggle('sel', on); b.setAttribute('aria-selected', on ? 'true' : 'false'); });
+  mdlg.querySelectorAll('[data-ml]').forEach((l) => { l.hidden = l.dataset.ml !== t.dataset.mt; });
+});
+
 // ---- condomínio do grupo (modal interno)
 const cdlg = $('#condo-dialog');
 async function openCondo() {
@@ -237,6 +459,13 @@ $('#gp-chat').addEventListener('click', async (e) => {
   const r = e.target.closest('[data-reply]'); if (r) { setReply(Number(r.dataset.reply)); return; }
   if (e.target.closest('#gp-unreply')) { setReply(null); return; }
   if (e.target.closest('#gp-poll')) { openPoll(); return; }
+  if (e.target.closest('#gp-more')) { toggleMenu(); return; }
+  const act = e.target.closest('[data-act]');
+  if (act) { toggleMenu(false); menuAct(act.dataset.act); return; }
+  if (e.target.closest('#gp-info-open')) { openInfo(); return; }
+  if (e.target.closest('#gp-find')) { openFind(); return; }
+  if (e.target.closest('#gp-find-close')) { closeFind(); return; }
+  const f = e.target.closest('[data-found]'); if (f) { jumpTo(Number(f.dataset.found)); return; }
   const pr = e.target.closest('[data-poll]'); if (pr) { openResult(Number(pr.dataset.poll)); return; }
   if (e.target.closest('#gp-condo')) { openCondo(); return; }
   if (e.target.closest('#gp-handled')) {
@@ -262,7 +491,7 @@ function connect() {
     let d = {}; try { d = JSON.parse(ev.data); } catch { /* evento sem dados */ }
     clearTimeout(timer);
     timer = setTimeout(() => {
-      const typing = document.activeElement?.id === 'gp-text';
+      const typing = ['gp-text', 'gp-find-q'].includes(document.activeElement?.id) || !$('#gp-findbar')?.hidden;
       if (d.group_id === state.current && !typing) openGroup(state.current).catch(() => {});
       else if (d.group_id === state.current) { api(`/api/groups/${state.current}/messages`).then((r) => { state.msgs = r.items; const box = $('#gp-msgs'); const end = box.scrollHeight - box.scrollTop - box.clientHeight < 40; box.innerHTML = r.items.map(bubble).join(''); if (end) box.scrollTop = box.scrollHeight; }).catch(() => {}); loadList().catch(() => {}); }
       else loadList().catch(() => {});

@@ -1,4 +1,5 @@
 import { aviso, confirmar, perguntar } from './dialog.js';
+import { avatar, photoUrl } from './avatar.js';
 // Connect Talk — caixa de entrada (JS puro, sem build)
 const csrf = document.querySelector('meta[name=csrf]').content;
 const isLab = document.body.dataset.lab === '1';
@@ -45,7 +46,8 @@ async function loadList() {
   // "Meus" mostra em cima quem espera na fila dos seus setores (supervisor: de todos), para ninguém ficar sem ver
   const [rows, waiting] = await Promise.all([api(`/api/conversations?tab=${state.tab}${q}`), state.tab === 'mine' ? api(`/api/conversations?tab=pending${q}`) : []]);
   const item = (c) => `
-    <li data-id="${c.id}" class="${state.current == c.id ? 'active' : ''}${c.status === 'pending' ? ' queued' : ''}">
+    <li data-id="${c.id}" class="with-av${state.current == c.id ? ' active' : ''}${c.status === 'pending' ? ' queued' : ''}">
+      ${avatar(initials(c.contact_name || c.phone), photoUrl('contato', c.contact_id, c.contact_photo_at))}
       <span class="name">${esc(c.contact_name || c.phone)}</span>
       ${c.unread > 0 && c.status !== 'closed' ? `<span class="unread">${c.unread}</span>` : `<span class="meta">${hhmm(c.last_message_at)}</span>`}
       <span class="meta"><span class="tag">${esc(c.sector_name || 'menu')}</span> ${esc(proto(c.protocol))}</span><span></span>
@@ -95,9 +97,9 @@ async function openConversation(id) {
   if (can_act && c.status !== 'bot') actions.push('<button data-act="schedule" title="Marcar uma mensagem para outro dia e hora">Agendar</button>');
   $('#chat').innerHTML = `
     <div class="chat-head">
-      <div><div class="who">${esc(contact.name || contact.phone)}</div>
+      <div class="who-av">${avatar(initials(contact.name || contact.phone), photoUrl('contato', contact.id, contact.photo_at))}<div><div class="who">${esc(contact.name || contact.phone)}</div>
       <div class="meta">${esc(contact.phone)} · Protocolo ${protoHtml(c)} · ${esc(sectorName(c.sector_id))} · ${statusText(c)}
-      ${c.assigned_user_id ? ' · ' + esc(state.users[c.assigned_user_id] || '#' + c.assigned_user_id) : ''}</div></div>
+      ${c.assigned_user_id ? ' · ' + esc(state.users[c.assigned_user_id] || '#' + c.assigned_user_id) : ''}</div></div></div>
       <div class="actions">${actions.join('')}</div>
     </div>
     <div class="msgs" id="msgs">${messages.map(renderMsg).join('')}</div>
@@ -181,7 +183,7 @@ async function renderContact(contact, c) {
     <li><p>${esc(n.body)}</p><small>${esc((n.user_name || '').split(' (')[0])} · ${hhmm(n.created_at)}
       ${n.user_id == state.me.id || canManageQuick() ? `<button type="button" class="link" data-delnote="${n.id}">apagar</button>` : ''}</small></li>`).join('');
   $('#contact-panel').innerHTML = `
-    <div class="cp-head"><span class="avatar">${esc(initials(contact.name))}</span>
+    <div class="cp-head">${avatar(initials(contact.name), photoUrl('contato', contact.id, contact.photo_at), '')}
       <div><b>${esc(contact.name || 'Sem nome')}</b>
       ${contact.erp_person_id ? `<span class="badge-ok">${esc(relLabel[d.vinculo] || 'Cadastro no ERP')}</span>` : '<span class="badge-off">Não identificado no ERP</span>'}
       ${!contact.erp_person_id && state.canAct ? '<button type="button" class="link" id="erp-register" title="A pessoa se identificou: cadastre no Connect ERP">Cadastrar no ERP</button>' : ''}</div></div>
