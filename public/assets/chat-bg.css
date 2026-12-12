@@ -1,0 +1,11 @@
+/* Connect Talk · fundo das conversas (Atendimentos e Grupos).
+   Padrão original de condomínio em traço fino (assets/bg/condominio.svg) sobre verde clarinho.
+   Arquivo separado do app.css de propósito: só as telas de conversa carregam. */
+:root{--chat-bg:#e3efe7}
+.chat,.gp-chat{background-color:var(--chat-bg)}
+.chat .msgs,.gp-chat .msgs{background:var(--chat-bg) url(/assets/bg/condominio.svg) 0 0/320px 320px repeat}
+/* balões com um pouco mais de contorno para não se perderem no desenho */
+.chat .msgs .msg,.gp-chat .msgs .msg{box-shadow:0 1px 1.5px rgba(11,92,52,.16)}
+.chat .msgs .msg.out,.gp-chat .msgs .msg.out{background:#d4f0de}
+.chat .msgs .msg.internal{background:var(--note)}
+@media (prefers-reduced-transparency:reduce){.chat .msgs,.gp-chat .msgs{background-image:none}}
