@@ -120,8 +120,8 @@ dialog:has(.quick){width:min(620px,94vw);padding:24px}
 .badge-ok{background:#e8f3ec;color:var(--primary-dark)}.badge-off{background:#f1f2f1;color:var(--muted)}
 #contact-panel dl{display:grid;grid-template-columns:90px 1fr;gap:4px 8px;margin:0;font-size:13px}
 #contact-panel dt,.cp-tags .dt{color:var(--muted)}#contact-panel dd{margin:0;overflow-wrap:anywhere}
-.cp-tags{display:grid;grid-template-columns:90px 1fr;gap:8px;margin-top:8px;font-size:13px}.cp-tags>div{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
-.chip-add{width:22px;height:22px;border-radius:50%;border:1px dashed var(--line);background:#fff;cursor:pointer;line-height:1;color:var(--muted)}
+.cp-tags{display:grid;grid-template-columns:90px 1fr;gap:8px;margin-top:8px;font-size:13px;align-items:center}.cp-tags>div{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+.chip-add{width:22px;height:22px;border-radius:50%;border:1px dashed var(--line);background:#fff;cursor:pointer;line-height:1;color:var(--muted);padding:0;display:grid;place-items:center;font-size:15px}
 .tag-picker{margin-top:8px;padding:8px;border:1px solid var(--line);border-radius:8px;display:grid;gap:4px;font-size:13px;background:#fff}
 .tag-picker label{display:flex;gap:6px;align-items:center;margin:0}.tag-picker input{width:auto;accent-color:var(--primary)}
 button.link{border:0;background:none;color:var(--primary);cursor:pointer;padding:0;font-size:12px;justify-self:start}
@@ -1014,3 +1014,4 @@ span.st-pill{padding-right:12px}
 /* emojis abrem do lado do rostinho (que fica à direita, dentro do campo), sem sair da tela (1.15.2) */
 .ck-composer .reply-wrap{position:relative}
 .ck-composer .emoji-pick{left:auto;right:0;width:min(340px,calc(100vw - 24px));max-width:100%}
+#contact-panel dd a{color:var(--primary-dark);font-weight:600;text-decoration:none}#contact-panel dd a:hover{text-decoration:underline}
