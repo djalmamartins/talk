@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.15.3] — 2026-12-12 — rostinho no centro do campo
+Pedido do Djalma em 12/12/2026: "fora de alinhamento" (rostinho acima do centro do campo de mensagem).
+### Corrigido
+- Com uma linha, o campo tem altura fixa e o rostinho fica no centro (o Safari somava uns pixels ao calcular a
+  altura). Com várias linhas (Shift+Enter), o campo cresce e o rostinho desce junto, como no WhatsApp.
+
 ## [1.17.0] — 2026-12-12 — cadastros novos do ERP sugeridos no convite do grupo
 Escolha do Djalma em 12/12/2026: "Sugerir e a equipe confirma". (A 1.16.0 é o topo da conversa, PR #33.)
 ### Adicionado
