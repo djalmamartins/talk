@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.15.1] — 2026-12-12 — ícones de traço nos grupos
+Pedido do Djalma em 12/12/2026: "coloca a lupa só em ícone".
+### Alterado
+- Lupa, menu ⋯ e os itens do menu e de "Dados do grupo" passam a usar ícones de traço iguais aos do resto do Talk,
+  no lugar dos emojis coloridos.
+
 ## [1.15.0] — 2026-12-12 — menu da mensagem, barra de envio e áudio iguais ao WhatsApp
 Pedidos do Djalma em 12/12/2026: menu da mensagem, barra de envio e áudio "igual o WhatsApp faz", no atendimento e nos
 grupos; "áudio no grupo não funciona". (Era o resto do PR #26; só a foto do perfil tinha entrado na 1.14.0.)

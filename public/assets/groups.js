@@ -17,6 +17,18 @@ const when = (d) => {
   const t = time(d); const today = new Date();
   return t.toDateString() === today.toDateString() ? hhmm(d) : t.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
 };
+// ícones de traço, iguais aos do resto do Talk (Djalma, 12/12: "lupa só em ícone")
+const ICO = {
+  search: '<circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/>',
+  more: '<circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/>',
+  info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>',
+  invite: '<path d="M4 6h16v12H4z"/><path d="M4 7l8 6 8-6"/>',
+  poll: '<path d="M6 20V10M12 20V4M18 20v-7"/>',
+  media: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M21 16l-5-5-8 8"/>',
+  condo: '<path d="M4 20V6l8-3v17M12 9h8v11M7 8h2M7 12h2M7 16h2M15 13h2M15 17h2M2 20h20"/>',
+  close: '<path d="M6 6l12 12M18 6L6 18"/>',
+};
+const ico = (n) => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${ICO[n]}</svg>`;
 const TYPE = { image: '📷 Foto', audio: '🎤 Áudio', video: '🎬 Vídeo', document: '📄 Arquivo', location: '📍 Localização', other: 'Mensagem' };
 
 async function api(path, opts = {}) {
@@ -130,15 +142,15 @@ async function openGroup(id) {
       </button>
       <div class="gp-actions">
         ${pending ? `<button type="button" id="gp-handled" title="Dar as marcações por vistas sem responder">Já vi (${pending})</button>` : ''}
-        <button type="button" class="gp-icon" id="gp-find" title="Pesquisar no grupo" aria-label="Pesquisar no grupo">🔍</button>
-        <button type="button" class="gp-icon" id="gp-more" aria-haspopup="menu" aria-expanded="false" aria-label="Mais opções" title="Mais opções">⋯</button>
+        <button type="button" class="gp-icon" id="gp-find" title="Pesquisar no grupo" aria-label="Pesquisar no grupo">${ico('search')}</button>
+        <button type="button" class="gp-icon" id="gp-more" aria-haspopup="menu" aria-expanded="false" aria-label="Mais opções" title="Mais opções">${ico('more')}</button>
         <div class="gp-menu" id="gp-menu" role="menu" hidden>
-          <button type="button" role="menuitem" data-act="info">ⓘ Dados do grupo</button>
-          <button type="button" role="menuitem" data-act="find">🔍 Pesquisar</button>
-          ${state.canSend ? '<button type="button" role="menuitem" data-act="invite">✉️ Enviar convite</button><button type="button" role="menuitem" data-act="poll">📊 Nova enquete</button>' : ''}
-          <button type="button" role="menuitem" data-act="media">🖼️ Mídia, links e docs</button>
-          ${r.group.erp_on ? `<hr><button type="button" role="menuitem" data-act="condo">🏢 ${r.group.condominium ? 'Condomínio: ' + esc(r.group.condominium.name) : 'Escolher o condomínio'}</button>` : ''}
-          <hr><button type="button" role="menuitem" data-act="close">✕ Fechar conversa</button>
+          <button type="button" role="menuitem" data-act="info">${ico('info')}Dados do grupo</button>
+          <button type="button" role="menuitem" data-act="find">${ico('search')}Pesquisar</button>
+          ${state.canSend ? '<button type="button" role="menuitem" data-act="invite">' + ico('invite') + 'Enviar convite</button><button type="button" role="menuitem" data-act="poll">' + ico('poll') + 'Nova enquete</button>' : ''}
+          <button type="button" role="menuitem" data-act="media">${ico('media')}Mídia, links e docs</button>
+          ${r.group.erp_on ? `<hr><button type="button" role="menuitem" data-act="condo">${ico('condo')}${r.group.condominium ? 'Condomínio: ' + esc(r.group.condominium.name) : 'Escolher o condomínio'}</button>` : ''}
+          <hr><button type="button" role="menuitem" data-act="close">${ico('close')}Fechar conversa</button>
         </div>
       </div>
     </header>
@@ -534,17 +546,17 @@ function infoHtml(d) {
     <div class="gi-top">
       ${avatar((d.name || '?').trim().slice(0, 1).toUpperCase(), photoUrl('grupo', d.id, d.photo_at), 'xl')}
       <h3>${esc(d.name)}</h3>
-      <p class="meta">Grupo${n != null ? ` · <b class="gi-n">${n} membro${n === 1 ? '' : 's'}</b>` : ''}${d.condominium ? ` · 🏢 ${esc(d.condominium.name)}` : ''}</p>
+      <p class="meta">Grupo${n != null ? ` · <b class="gi-n">${n} membro${n === 1 ? '' : 's'}</b>` : ''}${d.condominium ? ` · ${esc(d.condominium.name)}` : ''}</p>
       ${d.description ? `<p class="gi-desc">${esc(d.description)}</p>` : '<p class="meta">Sem descrição do grupo.</p>'}
     </div>
     <div class="gi-btns">
-      ${canInvite ? '<button type="button" data-gi="invite"><span aria-hidden="true">✉️</span>Convidar</button>' : ''}
-      <button type="button" data-gi="find"><span aria-hidden="true">🔍</span>Pesquisar</button>
-      ${canInvite ? '<button type="button" data-gi="poll"><span aria-hidden="true">📊</span>Enquete</button>' : ''}
+      ${canInvite ? '<button type="button" data-gi="invite">' + ico('invite') + 'Convidar</button>' : ''}
+      <button type="button" data-gi="find">${ico('search')}Pesquisar</button>
+      ${canInvite ? '<button type="button" data-gi="poll">' + ico('poll') + 'Enquete</button>' : ''}
     </div>
     ${d.error ? `<p class="inv-block">${esc(d.error)}</p>` : admin === false ? '<p class="inv-block">A Connect não é administradora deste grupo: dá para acompanhar e responder, mas o convite só sai quando um administrador tornar a Connect admin.</p>' : ''}
     <section class="gi-card"><h4>Mídia</h4>
-      <button type="button" class="gi-row" data-gi="media"><span>🖼️ Mídia, links e docs</span><span class="meta">${d.media.media + d.media.links + d.media.docs} ›</span></button>
+      <button type="button" class="gi-row" data-gi="media"><span class="gi-lbl">${ico('media')}Mídia, links e docs</span><span class="meta">${d.media.media + d.media.links + d.media.docs} ›</span></button>
     </section>
     ${d.members ? `<section class="gi-card"><h4>${d.members.length} membro${d.members.length === 1 ? '' : 's'}</h4>
       ${canInvite ? '<button type="button" class="gi-row gi-add" data-gi="invite"><span class="gi-plus" aria-hidden="true">+</span><span>Convidar por link no WhatsApp</span></button>' : ''}
