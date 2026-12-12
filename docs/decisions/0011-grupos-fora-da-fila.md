@@ -50,6 +50,12 @@ aparecia em lugar nenhum, e ninguém via quando um morador marcava a Connect no 
     Pesquisar e Enquete, Mídia/links/docs e a lista de membros (você primeiro, depois admins), cada um com o cadastro do
     ERP (condomínio e unidade) quando o telefone bate com um contato. Ficam de fora: Ligar, Vídeo, Silenciar, Selecionar
     mensagens e Sair do grupo (este último mexe no WhatsApp de verdade e só com pedido explícito).
+11. **Cadastros novos do ERP viram sugestão de convite** (1.17.0, 12/12/2026). Escolha do Djalma: "Sugerir e a equipe
+    confirma". O modal "Enviar convite" lista quem foi cadastrado no condomínio do grupo nos últimos 30 dias
+    (`GET /talk/condominiums/{id}/new-residents`, ERP 1.12.8, escopo `people.read`) e ainda não está no grupo nem recebeu
+    convite. Cada pessoa tem o botão **Convidar**, que manda o mesmo recado do convite manual. Nada sai sozinho. Quem já
+    está no grupo ou já foi convidado aparece embaixo, recolhido. Sem condomínio ligado ao grupo, o modal pede para
+    escolher (menu ⋯ › Condomínio).
 
 ## Pendente
 
@@ -60,6 +66,5 @@ aparecia em lugar nenhum, e ninguém via quando um morador marcava a Connect no 
 - O app do celular ainda não tem a tela Grupos.
 - Fotos de perfil de quem votou: o Talk mostra as iniciais (a foto exigiria uma chamada à Evolution por pessoa).
 - Membro que só aparece por LID e nunca escreveu no grupo fica sem nome em "não votaram" (aparece pelo telefone, se a Evolution souber).
-- Convite automático ao cadastrar a pessoa no condomínio (ERP): proposta no PR da 1.14.0, aguardando o Djalma.
 - O modal de convite busca só contatos que já falaram com a Connect (cache do ERP no Talk); pessoa do ERP que nunca
-  escreveu entra pelo número digitado.
+  escreveu entra pela lista de cadastros novos (30 dias) ou pelo número digitado.

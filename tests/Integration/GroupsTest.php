@@ -459,4 +459,47 @@ final class GroupsTest extends DbTestCase
         $this->assertStringContainsString('Connection Closed', (string) $d['error']);
         $this->assertSame('Jardins - Moradores', $d['name']);
     }
+
+    public function test_cadastros_novos_do_erp_viram_sugestao_de_convite(): void
+    {
+        $erpHttp = new FakeHttpClient();
+        $groups = $this->erpGroups($erpHttp);
+        $this->hook(['id' => 'G1', 'participant' => '5531988887777@s.whatsapp.net'], ['conversation' => 'oi']);
+        $gid = $groups->list()[0]['id'];
+
+        $s = $groups->suggestions($gid);
+        $this->assertFalse($s['available']);
+        $this->assertStringContainsString('condomínio', (string) $s['reason'], 'sem condomínio escolhido não pergunta ao ERP');
+        $this->assertSame([], $erpHttp->calls);
+
+        $groups->setCondominium($gid, 12, 'Residencial Jardins');
+        $this->db->insert('talk_group_invites', ['group_id' => $gid, 'phone' => '5531955554444', 'user_id' => $this->ana, 'status' => 'sent']);
+        $erpHttp->responses[] = ['status' => 200, 'body' => (string) json_encode(['data' => [
+            ['id' => 1, 'name' => 'Marina Costa', 'phone' => '31977001122', 'relationship' => 'tenant', 'unit' => 'B 204', 'registered_at' => '2026-12-10 10:00:00'],
+            ['id' => 2, 'name' => 'Bruno Já Membro', 'phone' => '5531988887777', 'relationship' => 'owner', 'unit' => 'A 101', 'registered_at' => '2026-12-09 10:00:00'],
+            ['id' => 3, 'name' => 'Fábio Convidado', 'phone' => '5531955554444', 'relationship' => 'owner', 'unit' => null, 'registered_at' => '2026-12-08 10:00:00'],
+            ['id' => 4, 'name' => 'Teste', 'phone' => '5500911112222', 'relationship' => 'owner', 'unit' => null, 'registered_at' => '2026-12-08 10:00:00'],
+        ]])];
+        $this->participants([['id' => '111@lid', 'phoneNumber' => '553188887777@s.whatsapp.net']]);
+        $s = $groups->suggestions($gid);
+        $this->assertStringContainsString('/talk/condominiums/12/new-residents?days=30', $erpHttp->calls[0]['url']);
+        $this->assertTrue($s['available']);
+        $this->assertSame(['Marina Costa'], array_column($s['pending'], 'name'));
+        $this->assertSame('5531977001122', $s['pending'][0]['phone']);
+        $this->assertSame([['Bruno Já Membro', 'member'], ['Fábio Convidado', 'invited']], array_map(static fn ($d) => [$d['name'], $d['status']], $s['done']));
+        $this->assertSame(0, $this->rows('talk_outbox'), 'sugerir não manda nada');
+
+        // a equipe confirma: o convite sai com o nome do ERP
+        $this->participants([]);
+        $this->http->responses[] = ['status' => 200, 'body' => '{"inviteUrl":"https://chat.whatsapp.com/AbC123"}'];
+        $r = $groups->invite(new StaffMember($this->ana), $gid, null, '5531977001122', null, 'Marina Costa');
+        $this->assertSame('Marina Costa', $r['name']);
+        $this->assertStringContainsString('Olá Marina!', end($this->http->calls)['body']['text']);
+
+        // ERP sem o escopo: explica
+        $erpHttp->responses[] = ['status' => 403, 'body' => '{"error":{"code":"insufficient_scope","message":"Este token não tem o escopo people.read."}}'];
+        $s = $groups->suggestions($gid);
+        $this->assertFalse($s['available']);
+        $this->assertStringContainsString('people.read', (string) $s['reason']);
+    }
 }

@@ -65,6 +65,7 @@
     <p class="meta">A pessoa recebe no WhatsApp dela o link do grupo <b id="inv-group"></b> e entra só se quiser. É mais educado do que adicionar direto.</p>
     <p class="inv-block" id="inv-block" role="alert" hidden></p>
     <div id="inv-body">
+      <section class="inv-sug" id="inv-sug" hidden aria-live="polite"></section>
       <label>Para quem<input id="inv-q" type="search" autocomplete="off" placeholder="Nome, condomínio ou telefone do contato" aria-controls="inv-results"></label>
       <ul class="inv-results" id="inv-results" role="listbox" aria-label="Contatos encontrados" hidden></ul>
       <p class="meta inv-chosen" id="inv-chosen" hidden></p>
