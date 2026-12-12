@@ -1,5 +1,7 @@
 import { aviso, confirmar, perguntar } from './dialog.js';
 import { avatar, photoUrl } from './avatar.js';
+import { bindEmojiPicker, bindPlusMenu, closeMsgMenu, composerHtml, contactDialog, copyText, flash, forwardDialog,
+  menuButton, openMsgMenu, reactionsHtml, recExt, syncComposer, voiceBubble, VoiceRecorder, wireVoice } from './chat-kit.js';
 // Connect Talk — caixa de entrada (JS puro, sem build)
 const csrf = document.querySelector('meta[name=csrf]').content;
 const isLab = document.body.dataset.lab === '1';
@@ -78,10 +80,11 @@ async function openConversation(id) {
   // atualização em tempo real da mesma conversa: guarda o rascunho e o arquivo escolhido
   const same = state.current == id && $('#reply');
   const draft = same ? { text: $('#reply').value, focus: document.activeElement === $('#reply'), pos: $('#reply').selectionStart } : null;
-  if (!same) { state.attach = null; recCancel(); }
+  if (!same) { state.attach = null; state.replyTo = null; voice.cancel(); closeMsgMenu(); }
   state.current = id;
   document.querySelector('.layout').classList.add('has-chat');
   const { conversation: c, contact, messages, can_act } = await api(`/api/conversations/${id}`);
+  state.contact = contact; state.msgs = messages;
   state.canAct = can_act;
   state.conv = c;
   const actions = [];
@@ -104,7 +107,7 @@ async function openConversation(id) {
     </div>
     <div class="msgs" id="msgs">${messages.map(renderMsg).join('')}</div>
     ${can_act && (c.status === 'open' || c.status === 'pending')
-      ? `<form class="composer" id="composer"><label class="attach" title="Enviar arquivo (imagem, áudio, vídeo, PDF, documento)"><input type="file" id="attach-input" hidden accept="image/jpeg,image/png,image/webp,audio/*,video/mp4,video/3gpp,application/pdf,.doc,.docx,.xls,.xlsx,.txt,.csv"><svg viewBox="0 0 24 24"><path d="M21 11l-8.5 8.5a5 5 0 01-7-7L14 4a3.5 3.5 0 015 5l-8.5 8.5a2 2 0 01-3-3L15 7"/></svg></label><button type="button" class="attach" id="emoji-btn" title="Emojis" aria-label="Emojis" aria-expanded="false"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><path d="M9 9.5h.01M15 9.5h.01"/></svg></button><button type="button" class="attach" id="mic-btn" title="Gravar áudio de voz" aria-label="Gravar áudio de voz"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></svg></button><div class="reply-wrap"><div id="rec-bar" class="rec-bar" role="status" aria-live="polite" hidden></div><div id="emoji-pick" class="emoji-pick" role="dialog" aria-label="Emojis" hidden></div><div id="attach-chip" class="attach-chip" hidden></div><ul id="quick-pick" class="quick-pick" hidden></ul><textarea id="reply" placeholder="Escreva a resposta… (/ para mensagens rápidas, Enter envia)"></textarea></div><button class="primary">Enviar</button></form>`
+      ? composerHtml({ placeholder: 'Digite uma mensagem', extra: '<ul id="quick-pick" class="quick-pick" hidden></ul>' })
       : `<div class="banner">${c.status === 'closed' ? 'Atendimento encerrado.' : c.status === 'bot' ? 'O cliente ainda está escolhendo o setor.' : 'Somente leitura.'}</div>`}`;
   const box = $('#msgs');
   box.scrollTop = box.scrollHeight;
@@ -113,7 +116,10 @@ async function openConversation(id) {
     if (draft.focus) { $('#reply').focus(); $('#reply').selectionStart = $('#reply').selectionEnd = draft.pos; }
   }
   if (state.attach && $('#reply')) { const f = state.attach; pickAttach(f, draft ? !draft.focus : true); }
-  if (rec.on) { if ($('#composer')) recPaint(); else recCancel(); }
+  if (voice.on) { if ($('#composer')) voice.attach(); else voice.cancel(); }
+  wireVoice(box);
+  paintReplying();
+  syncComposer('', !!state.attach);
   renderContact(contact, c);
   if (chargesCheck) showChargesButton(c.id, contact.erp_person_id);
   state.ctx = { nome: contact.name || '', protocolo: proto(c.helpdesk_protocol || c.protocol), setor: sectorName(c.sector_id), atendente: (state.me.name || '').split(' (')[0] };
@@ -140,10 +146,17 @@ function renderMsg(m) {
   if (m.type === 'jack') {
     return `<div class="sys-hint" title="Os termos que levaram à sugestão ficam no registro do supervisor">${esc(m.body)} · ${hhmm(m.created_at)}</div>`;
   }
+  const time = `<time>${m.edited ? '<span class="ck-edited">editada</span> ' : ''}${hhmm(m.created_at)} ${ack}</time>`;
+  if (m.deleted) {
+    return `<div class="msg ${m.direction} is-deleted" data-id="${m.id}"><span class="ck-deleted">🚫 ${m.direction === 'out' ? 'Você apagou esta mensagem' : 'O cliente apagou esta mensagem'}</span>${time}</div>`;
+  }
   const label = m.direction === 'internal' ? (m.type === 'transfer' ? '🔀 ' : m.type === 'status' ? '🔁 ' : m.type === 'resolution' ? '✅ ' : '📝 ') : m.type === 'rating' ? '<span class="rating-tag">⭐ Avaliação</span> ' : m.type === 'sac_reply' ? '<span class="rating-tag" title="Resposta da equipe no SAC do Connect ERP, enviada ao cliente">🎫 SAC</span> ' : '';
   const media = renderMedia(m);
-  const text = media && m.type === 'document' && m.direction === 'in' ? '' : waFormat(esc(m.body)); // documento recebido: o corpo é o nome
-  return `<div class="msg ${m.direction}${media ? ' has-media' : ''}">${m.direction === 'internal' ? who : ''}${label}${media}${text}<time>${hhmm(m.created_at)} ${ack}</time></div>`;
+  const voice = media.startsWith('<div class="vb"');
+  const text = voice || (media && m.type === 'document' && m.direction === 'in') ? '' : waFormat(esc(m.body)); // documento recebido: o corpo é o nome
+  const quote = m.reply_to ? `<blockquote class="ck-quote" data-goto="${m.reply_to.id}"><b>${m.reply_to.direction === 'out' ? 'Você' : esc(state.contact?.name || 'Cliente')}</b>${m.reply_to.body === null && m.reply_to.type === 'text' ? '<i>Mensagem apagada</i>' : esc(waPlain(m.reply_to.body || ({ image: '📷 Foto', audio: '🎤 Áudio', video: '🎬 Vídeo', document: '📄 Documento' }[m.reply_to.type] || '')).slice(0, 160))}</blockquote>` : '';
+  const menu = m.direction !== 'internal' ? menuButton() : '';
+  return `<div class="msg ${m.direction}${media ? ' has-media' : ''}${voice ? ' is-voice' : ''}" data-id="${m.id}">${menu}${m.forwarded ? '<span class="ck-fwd">↪ Encaminhada</span>' : ''}${m.direction === 'internal' ? who : ''}${quote}${label}${media}${text}${time}${reactionsHtml(m.reaction_in ? { [m.reaction_in]: 1 } : null, m.reaction_out)}</div>`;
 }
 const kb = (n) => (n > 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
 function renderMedia(m) {
@@ -153,7 +166,13 @@ function renderMedia(m) {
   const url = `/media/${m.id}`;
   if (m.type === 'image') return `<a href="${url}" target="_blank" rel="noopener"><img class="media-img" src="${url}" alt="${esc(m.media_name || 'imagem')}" loading="lazy"></a>`;
   // Áudio de voz do WhatsApp é Ogg/Opus: o Safari (Mac e iPad) pode não tocar, então ele cai na cópia em M4A
-  if (m.type === 'audio') return `<audio class="media-audio" controls preload="none"><source src="${url}" type="${esc(m.media_mime || 'audio/ogg')}"><source src="${url}?como=m4a" type="audio/mp4"></audio>`;
+  if (m.type === 'audio') {
+    // balão de áudio igual ao do WhatsApp: foto de quem mandou, play, onda e duração
+    const av = m.direction === 'in'
+      ? avatar(initials(state.contact?.name || state.contact?.phone), photoUrl('contato', state.contact?.id, state.contact?.photo_at))
+      : avatar(initials(state.users[m.author_user_id] || 'Connect'), '');
+    return voiceBubble(url, m.media_mime, av);
+  }
   if (m.type === 'video') return `<video class="media-video" controls preload="metadata" src="${url}"></video>`;
   const ext = (m.media_name || '').split('.').pop().toUpperCase().slice(0, 4) || 'ARQ';
   return `<a class="media-doc" href="${url}" target="_blank" rel="noopener"><span>${esc(ext)}</span><b>${esc(m.media_name || 'arquivo')}</b><small>${m.media_size ? kb(m.media_size) : ''}</small></a>`;
@@ -478,19 +497,20 @@ $('#close-dialog').addEventListener('close', async () => {
 document.addEventListener('submit', async (e) => {
   if (e.target.id === 'composer') {
     e.preventDefault();
-    if (rec.on) return recSend();
+    if (voice.on) return voice.send();
     const text = $('#reply').value.trim();
     if (state.attach) return sendAttach(text);
-    if (!text) return;
-    $('#reply').value = '';
-    try { await api(`/api/conversations/${state.current}/reply`, { method: 'POST', body: { text } }); await openConversation(state.current); }
-    catch (err) { toast(err.message); $('#reply').value = text; }
+    if (!text) return voice.start(); // campo vazio: o botão é o microfone, como no WhatsApp
+    const replyTo = state.replyTo;
+    $('#reply').value = ''; state.replyTo = null; paintReplying(); syncComposer('');
+    try { await api(`/api/conversations/${state.current}/reply`, { method: 'POST', body: { text, reply_to: replyTo } }); await openConversation(state.current); }
+    catch (err) { toast(err.message); $('#reply').value = text; state.replyTo = replyTo; paintReplying(); syncComposer(''); }
   }
   if (e.target.id === 'search-form') { e.preventDefault(); state.search = $('#search').value.trim(); loadList(); }
 });
 document.addEventListener('keydown', (e) => {
   if (e.target.id === 'reply' && quickPickKey(e)) return;
-  if (e.target.id === 'reply' && e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); e.target.form.requestSubmit(); }
+  if (e.target.id === 'reply' && e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (e.target.value.trim() || state.attach) e.target.form.requestSubmit(); } // Enter envia, Shift+Enter quebra a linha
 });
 
 // ------------------------------------------------------------ arquivos
@@ -503,29 +523,30 @@ function pickAttach(file, noFocus = false) {
   chip.innerHTML = `📎 <b>${esc(file.name)}</b> <small>${kb(file.size)}</small> <button type="button" id="attach-clear" title="Remover">✕</button>`;
   chip.hidden = false;
   $('#reply').placeholder = file.type.startsWith('audio/') ? 'Áudio não leva legenda. Enter envia.' : 'Legenda (opcional). Enter envia o arquivo.';
+  syncComposer('', true);
   if (!noFocus) $('#reply').focus();
 }
 function clearAttach() {
   state.attach = null;
   if ($('#attach-chip')) { $('#attach-chip').hidden = true; $('#attach-chip').innerHTML = ''; }
   if ($('#attach-input')) $('#attach-input').value = '';
-  if ($('#reply')) $('#reply').placeholder = 'Escreva a resposta… (/ para mensagens rápidas, Enter envia)';
+  if ($('#reply')) { $('#reply').placeholder = 'Digite uma mensagem'; syncComposer('', false); }
 }
 async function sendAttach(caption) {
   const fd = new FormData();
   fd.append('file', state.attach);
   if (caption) fd.append('caption', caption);
-  const btn = $('#composer button.primary'); btn.disabled = true; btn.textContent = 'Enviando…';
+  const btn = $('#send-btn'); btn.disabled = true;
   try {
     const res = await fetch(`/api/conversations/${state.current}/attach`, { method: 'POST', headers: { 'X-CSRF': csrf }, body: fd });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.error || (res.status === 413 ? 'Arquivo grande demais.' : 'Erro ao enviar o arquivo.'));
     clearAttach(); $('#reply').value = '';
     await openConversation(state.current);
-  } catch (err) { toast(err.message); btn.disabled = false; btn.textContent = 'Enviar'; }
+  } catch (err) { toast(err.message); btn.disabled = false; }
 }
 document.addEventListener('change', (e) => {
-  if (e.target.id === 'attach-input') pickAttach(e.target.files[0]);
+  if (e.target.id === 'attach-input' || e.target.id === 'media-input') pickAttach(e.target.files[0]);
 });
 document.addEventListener('click', (e) => {
   if (e.target.id === 'attach-clear') clearAttach();
@@ -546,116 +567,30 @@ document.addEventListener('drop', (e) => {
   e.preventDefault(); pickAttach(e.dataTransfer.files[0]);
 });
 
-// ------------------------------------------------------------ áudio gravado (nota de voz)
-// O microfone do compositor grava no navegador (PC, tablet e celular). O servidor converte para Ogg/Opus e o cliente
-// recebe como áudio de voz do WhatsApp. Gravar exige o Talk em https (ou localhost): é regra do navegador.
-const REC_MAX_S = 10 * 60;
-const rec = { on: false, recorder: null, stream: null, chunks: [], blob: null, url: null, mime: '', started: 0, timer: null, sending: false, done: null };
-const recMime = () => ['audio/ogg;codecs=opus', 'audio/webm;codecs=opus', 'audio/mp4', 'audio/webm']
-  .find((t) => window.MediaRecorder?.isTypeSupported?.(t)) || '';
-const recExt = (m) => (m.includes('ogg') ? 'ogg' : m.includes('mp4') ? 'm4a' : 'webm');
-const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
-
-async function recStart() {
-  if (rec.on) return;
-  if (!window.isSecureContext) {
-    return aviso('Para gravar áudio, abra o Talk pelo endereço com https://. O navegador só libera o microfone em conexão segura.', { titulo: 'Microfone indisponível', erro: true });
-  }
-  if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
-    return aviso('Este navegador não grava áudio. Use o Chrome, o Edge, o Firefox ou o Safari atualizados.', { titulo: 'Microfone indisponível', erro: true });
-  }
-  let stream;
-  try {
-    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
-  } catch (err) {
-    const msg = err?.name === 'NotFoundError' ? 'Nenhum microfone encontrado neste aparelho.'
-      : err?.name === 'NotAllowedError' ? 'O navegador não deixou usar o microfone. Libere o microfone para este site (no cadeado ao lado do endereço) e tente de novo.'
-      : 'Não consegui abrir o microfone. Feche outros programas que estejam usando o microfone e tente de novo.';
-    return aviso(msg, { titulo: 'Microfone', erro: true });
-  }
-  if (state.attach) clearAttach();
-  const mime = recMime();
-  let recorder;
-  try { recorder = new MediaRecorder(stream, mime ? { mimeType: mime, audioBitsPerSecond: 64000 } : undefined); }
-  catch { stream.getTracks().forEach((t) => t.stop()); return aviso('Este navegador não conseguiu gravar áudio.', { erro: true }); }
-  Object.assign(rec, { on: true, recorder, stream, chunks: [], blob: null, url: null, mime: recorder.mimeType || mime || 'audio/webm', started: Date.now(), sending: false });
-  rec.done = new Promise((resolve) => {
-    recorder.ondataavailable = (e) => { if (e.data?.size) rec.chunks.push(e.data); };
-    recorder.onstop = () => {
-      rec.stream?.getTracks().forEach((t) => t.stop());
-      rec.blob = rec.chunks.length ? new Blob(rec.chunks, { type: rec.mime }) : null;
-      resolve(rec.blob);
-    };
-  });
-  recorder.start(1000);
-  rec.timer = setInterval(() => {
-    const s = (Date.now() - rec.started) / 1000;
-    if ($('#rec-time')) $('#rec-time').textContent = mmss(s);
-    if (s >= REC_MAX_S) { recStop(); toast('Áudio chegou a 10 minutos: a gravação parou. Ouça e envie.'); }
-  }, 250);
-  recPaint();
-}
-async function recStop() {
-  if (!rec.on || !rec.recorder) return null;
-  clearInterval(rec.timer); rec.timer = null;
-  if (rec.recorder.state !== 'inactive') rec.recorder.stop();
-  const blob = await rec.done;
-  if (blob && !rec.url) rec.url = URL.createObjectURL(blob);
-  if (rec.on) recPaint();
-  return blob;
-}
-function recCancel() {
-  if (!rec.on && !rec.stream) return;
-  clearInterval(rec.timer);
-  if (rec.recorder && rec.recorder.state !== 'inactive') { rec.recorder.onstop = null; try { rec.recorder.stop(); } catch { /* já parou */ } }
-  rec.stream?.getTracks().forEach((t) => t.stop());
-  if (rec.url) URL.revokeObjectURL(rec.url);
-  Object.assign(rec, { on: false, recorder: null, stream: null, chunks: [], blob: null, url: null, timer: null, sending: false, done: null });
-  recPaint();
-}
-function recPaint() {
-  const form = $('#composer'); const bar = $('#rec-bar');
-  if (!form || !bar) return;
-  form.classList.toggle('is-rec', rec.on);
-  bar.hidden = !rec.on;
-  if (!rec.on) { bar.innerHTML = ''; return; }
-  const live = rec.recorder && rec.recorder.state !== 'inactive';
-  bar.innerHTML = rec.sending
-    ? '<span class="rec-dot is-off"></span> Enviando o áudio…'
-    : live
-      ? `<span class="rec-dot"></span><b id="rec-time">${mmss((Date.now() - rec.started) / 1000)}</b><span class="rec-hint">Gravando… Enviar manda o áudio.</span><button type="button" id="rec-stop" title="Parar para ouvir antes de enviar">■ Parar</button><button type="button" id="rec-cancel" title="Descartar o áudio">🗑 Descartar</button>`
-      : `${rec.url ? `<audio controls preload="metadata" src="${rec.url}"></audio>` : '<span class="rec-hint">Nada foi gravado.</span>'}<button type="button" id="rec-cancel" title="Descartar o áudio">🗑 Descartar</button>`;
-  const btn = $('#composer button.primary');
-  if (btn) { btn.disabled = rec.sending; btn.textContent = rec.sending ? 'Enviando…' : 'Enviar'; }
-}
-async function recSend() {
-  if (rec.sending) return;
-  const conv = state.current;
-  rec.sending = true; recPaint();
-  const blob = await recStop();
-  if (!blob || blob.size < 500) { recCancel(); return toast('O áudio ficou vazio. Grave de novo.'); }
-  if (blob.size > MAX_FILE) { rec.sending = false; recPaint(); return toast('Áudio maior que 16 MB. Grave um áudio mais curto.'); }
-  const fd = new FormData();
-  fd.append('file', blob, `audio.${recExt(rec.mime)}`);
-  fd.append('voice', '1');
-  try {
+// ------------------------------------------------------------ áudio gravado (nota de voz), igual ao WhatsApp
+// O microfone (o botão verde quando o campo está vazio) grava no navegador: onda ao vivo, tempo, lixeira, pausar e
+// enviar. O servidor converte para Ogg/Opus e o cliente recebe como áudio de voz. Gravar exige https (regra do navegador).
+const voice = new VoiceRecorder({
+  barSel: '#rec-bar',
+  aviso,
+  onChange: (on) => { $('#composer')?.classList.toggle('is-rec', on); if (on && state.attach) clearAttach(); },
+  onSend: async (blob, mime) => {
+    const conv = state.current;
+    const fd = new FormData();
+    fd.append('file', blob, `audio.${recExt(mime)}`);
+    fd.append('voice', '1');
     const res = await fetch(`/api/conversations/${conv}/attach`, { method: 'POST', headers: { 'X-CSRF': csrf }, body: fd });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.error || (res.status === 413 ? 'Áudio grande demais.' : 'Erro ao enviar o áudio.'));
-    recCancel();
-    if (state.current == conv) await openConversation(conv);
-  } catch (err) { rec.sending = false; recPaint(); toast(err.message); }
-}
-document.addEventListener('click', (e) => {
-  if (e.target.closest?.('#mic-btn')) recStart();
-  if (e.target.id === 'rec-stop') recStop();
-  if (e.target.id === 'rec-cancel') recCancel();
+    if (state.current == conv) setTimeout(() => openConversation(conv).catch(() => {}), 0);
+  },
 });
-// Enter envia o áudio, Esc descarta (o campo de texto fica escondido durante a gravação)
+document.addEventListener('click', (e) => { if (e.target.closest?.('#rec-bar')) voice.handle(e); });
+// Enter envia o áudio, Esc descarta
 document.addEventListener('keydown', (e) => {
-  if (!rec.on || !$('#composer') || !(e.target === document.body || e.target.closest?.('#composer'))) return;
-  if (e.key === 'Escape') { e.preventDefault(); recCancel(); }
-  else if (e.key === 'Enter' && !e.target.closest?.('button')) { e.preventDefault(); recSend(); }
+  if (!voice.on || !$('#composer')) return;
+  if (e.key === 'Escape') { e.preventDefault(); voice.cancel(); }
+  else if (e.key === 'Enter' && !e.target.closest?.('button')) { e.preventDefault(); voice.send(); }
 });
 
 // ------------------------------------------------------------ mensagens rápidas
@@ -764,7 +699,7 @@ function connect() {
   const es = new EventSource('/events');
   es.onopen = () => { $('#live').textContent = '● Online'; $('#live').classList.add('on'); };
   es.onerror = () => { $('#live').dataset.sse = '1'; $('#live').textContent = '● reconectando'; $('#live').classList.remove('on'); };
-  ['conversation.created', 'conversation.updated', 'conversation.transferred', 'message.created', 'message.ack', 'message.media'].forEach((t) =>
+  ['conversation.created', 'conversation.updated', 'conversation.transferred', 'message.created', 'message.ack', 'message.media', 'message.updated'].forEach((t) =>
     es.addEventListener(t, (ev) => {
       const d = JSON.parse(ev.data);
       window.talkEvent?.(t, d); // som, aviso na área de trabalho e sino (topbar.js)
@@ -806,36 +741,8 @@ window.talkOpen = (id) => openConversation(Number(id)).catch((err) => toast(err.
 })();
 
 
-// ------------------------------------------------------------ emojis no campo de resposta
-const EMOJIS = {
-  'Mais usados': '😊 🙂 😉 😄 😁 😅 😂 🥰 😍 🙏 👍 👏 🙌 💪 👋 🤝 ✅ ✔️ ❤️ 💚 💙 ⭐ 🎉 ✨',
-  'Rostos': '😀 😃 😆 🤗 🤩 😎 🤔 🫡 😌 😇 🥲 😢 😭 😔 😕 🙁 😮 😯 😬 😴 🤒 🤧 😷 🙃',
-  'Gestos': '👌 ✌️ 🤞 👊 ✋ 🖐️ 👆 👇 👉 👈 🫶 🙋 🤷 🙆 🙅 💁',
-  'Condomínio': '🏢 🏠 🔑 🚪 🛗 🚗 🅿️ 📦 📬 🔧 🔨 🧰 🪛 💡 🔌 💧 🚿 🚰 🔥 🧯 🧹 🗑️ 🌳 🐶',
-  'Atendimento': '📞 📱 💬 📧 📄 📋 📎 🧾 💰 💳 🏦 📅 ⏰ ⏳ 📍 ⚠️ ❗ ❓ 🚫 ⛔ 🆗 🆕 ☑️ ➡️',
-};
-function emojiPick(open) {
-  const pick = $('#emoji-pick'); const btn = $('#emoji-btn');
-  if (!pick) return;
-  if (open && !pick.innerHTML) {
-    pick.innerHTML = Object.entries(EMOJIS).map(([k, v]) => `<h5>${esc(k)}</h5><div>${v.split(' ').map((e) => `<button type="button" data-emoji="${e}" title="${e}">${e}</button>`).join('')}</div>`).join('');
-  }
-  pick.hidden = !open; btn.setAttribute('aria-expanded', String(open));
-  if (open) $('#quick-pick').hidden = true;
-}
-function insertAtCursor(ta, text) {
-  const a = ta.selectionStart ?? ta.value.length, b = ta.selectionEnd ?? a;
-  ta.value = ta.value.slice(0, a) + text + ta.value.slice(b);
-  ta.selectionStart = ta.selectionEnd = a + text.length;
-  ta.dispatchEvent(new Event('input', { bubbles: true }));
-}
-document.addEventListener('mousedown', (e) => {
-  const em = e.target.closest('#emoji-pick [data-emoji]');
-  if (em) { e.preventDefault(); insertAtCursor($('#reply'), em.dataset.emoji); $('#reply').focus(); return; } // continua aberto para escolher mais de um
-  if (e.target.closest('#emoji-btn')) { e.preventDefault(); emojiPick($('#emoji-pick').hidden); $('#reply').focus(); return; }
-  if ($('#emoji-pick') && !$('#emoji-pick').hidden && !e.target.closest('#emoji-pick')) emojiPick(false);
-});
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('#emoji-pick') && !$('#emoji-pick').hidden) emojiPick(false); });
+// ------------------------------------------------------------ emojis (dentro do campo, como no WhatsApp)
+bindEmojiPicker('#emoji-btn', '#emoji-pick', '#reply', () => { if ($('#quick-pick')) $('#quick-pick').hidden = true; });
 
 // "Cadastrar no ERP" (ADR 0760 do ERP): o ERP cadastra em nome do atendente; o Talk só guarda a cópia
 async function regUnits() {
@@ -871,3 +778,76 @@ $('#reg-dialog').addEventListener('close', async () => {
     await openConversation(state.current); loadList();
   } catch (err) { toast(err.message); }
 });
+
+// ------------------------------------------------------------ menu da mensagem e barra de envio (1.13.0), iguais ao WhatsApp
+function paintReplying() {
+  const el = $('#replying'); if (!el) return;
+  const m = (state.msgs || []).find((x) => x.id == state.replyTo);
+  if (!m) { state.replyTo = null; el.hidden = true; el.innerHTML = ''; return; }
+  const text = waPlain(m.body || ({ image: '📷 Foto', audio: '🎤 Áudio', video: '🎬 Vídeo', document: '📄 Documento' }[m.type] || '')).slice(0, 120);
+  el.hidden = false;
+  el.innerHTML = `<div><b>${m.direction === 'out' ? 'Você' : esc(state.contact?.name || 'Cliente')}</b><span>${esc(text)}</span></div><button type="button" id="replying-x" aria-label="Não responder a esta mensagem" title="Cancelar">✕</button>`;
+}
+const msgOf = (id) => (state.msgs || []).find((x) => x.id == id);
+const EDIT_MS = 15 * 60 * 1000; const REVOKE_MS = 48 * 3600 * 1000;
+const age = (m) => Date.now() - new Date(String(m.created_at).replace(' ', 'T')).getTime();
+async function msgAction(id, action, emoji) {
+  const m = msgOf(id); if (!m) return;
+  try {
+    if (action === 'react') { await api(`/api/messages/${id}/react`, { method: 'POST', body: { emoji } }); await openConversation(state.current); return; }
+    if (action === 'reply') { state.replyTo = id; paintReplying(); $('#reply')?.focus(); return; }
+    if (action === 'copy') { if (await copyText(waPlain(m.body || ''))) flash('Mensagem copiada'); return; }
+    if (action === 'forward') {
+      const to = await forwardDialog(api, (k, i, at, n) => avatar(initials(n), photoUrl(k === 'conversa' ? 'contato' : 'grupo', i, at)), waPlain(m.body || m.media_name || '').slice(0, 120));
+      if (!to) return;
+      // a conversa da lista traz o contato: a foto vem pelo contato
+      const r = await api(`/api/messages/${id}/forward`, { method: 'POST', body: { to } });
+      flash(r.sent > 1 ? `Encaminhada para ${r.sent}` : 'Mensagem encaminhada'); loadList(); return;
+    }
+    if (action === 'edit') {
+      const cur = String(m.body || '').replace(/^\*[^*\n]{1,80}:\*\n/, '');
+      const text = await perguntar('Editar mensagem', { valor: cur, multilinha: true, max: 4000, texto: 'O cliente vê "editada" no WhatsApp.' });
+      if (text === null || text.trim() === '' || text.trim() === cur) return;
+      await api(`/api/messages/${id}/edit`, { method: 'POST', body: { text } }); await openConversation(state.current); return;
+    }
+    if (action === 'delete') {
+      if (!(await confirmar('A mensagem some no WhatsApp do cliente. Aqui fica "Você apagou esta mensagem".', { titulo: 'Apagar para todos?', ok: 'Apagar para todos', perigo: true }))) return;
+      await api(`/api/messages/${id}/delete`, { method: 'POST' }); await openConversation(state.current);
+    }
+  } catch (err) { toast(err.message); }
+}
+function showMsgMenu(bubble) {
+  const m = msgOf(bubble.dataset.id); if (!m || m.deleted || m.direction === 'internal') return;
+  const live = state.canAct && (state.conv?.status === 'open' || state.conv?.status === 'pending');
+  const mine = m.direction === 'out' && (m.author_user_id == state.me.id);
+  const items = [];
+  if (live) items.push({ id: 'reply', label: 'Responder', icon: 'reply' });
+  items.push({ id: 'forward', label: 'Encaminhar', icon: 'forward' });
+  if (m.body) items.push({ id: 'copy', label: 'Copiar', icon: 'copy' });
+  if (live && mine && m.type === 'text' && !m.media_path && age(m) < EDIT_MS) items.push({ id: 'edit', label: 'Editar', icon: 'edit' });
+  if (live && m.direction === 'out' && (mine || state.me.supervisor) && age(m) < REVOKE_MS && m.ack !== 'pending' && m.ack !== 'failed') items.push({ id: 'delete', label: 'Apagar para todos', icon: 'delete', danger: true });
+  openMsgMenu(bubble, { react: live && m.ack !== 'pending', current: m.reaction_out, items, onPick: (a, emoji) => msgAction(m.id, a, emoji) });
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest?.('#msgs [data-msg-menu]');
+  if (b) { e.preventDefault(); showMsgMenu(b.closest('.msg')); return; }
+  if (e.target.closest?.('#replying-x')) { state.replyTo = null; paintReplying(); $('#reply')?.focus(); return; }
+  const q = e.target.closest?.('#msgs .ck-quote[data-goto]');
+  if (q) { const t = $(`#msgs .msg[data-id="${q.dataset.goto}"]`); if (t) { t.scrollIntoView({ block: 'center', behavior: 'smooth' }); t.classList.add('ck-flash-msg'); setTimeout(() => t.classList.remove('ck-flash-msg'), 1400); } }
+});
+// botão direito no balão também abre o menu
+document.addEventListener('contextmenu', (e) => {
+  const bubble = e.target.closest?.('#msgs .msg[data-id]');
+  if (!bubble || e.target.closest('a,audio,video') || window.getSelection()?.toString()) return;
+  e.preventDefault(); showMsgMenu(bubble);
+});
+bindPlusMenu('', async (k) => {
+  if (k === 'file') $('#attach-input')?.click();
+  else if (k === 'media') $('#media-input')?.click();
+  else if (k === 'contact') {
+    const c = await contactDialog(api); if (!c) return;
+    try { await api(`/api/conversations/${state.current}/contact`, { method: 'POST', body: c }); await openConversation(state.current); }
+    catch (err) { toast(err.message); }
+  }
+});
+document.addEventListener('input', (e) => { if (e.target.id === 'reply') syncComposer('', !!state.attach); });

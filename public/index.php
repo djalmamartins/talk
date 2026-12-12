@@ -894,7 +894,10 @@ try {
             $group = $m[1] === 'groups/messages';
             $b = $method === 'POST' ? $body() : [];
             if ($m[3] === 'private' && $group) {
-                $json($app['groups']->privateTarget($mid));
+                $mine = $me->supervisor ? null : $me->sectors();
+                $secs = array_values(array_filter($app['db']->all('SELECT id, name FROM talk_sectors WHERE active = 1 ORDER BY name'),
+                    static fn ($x) => $mine === null || in_array((int) $x['id'], $mine, true)));
+                $json($app['groups']->privateTarget($mid) + ['sectors' => array_map(static fn ($x) => ['id' => (int) $x['id'], 'name' => $x['name']], $secs)]);
             }
             if ($method !== 'POST') {
                 $json(['error' => 'Use POST.'], 405);
@@ -931,7 +934,7 @@ try {
             $gid = (int) $m[1];
             $b = $method === 'POST' ? $body() : [];
             match ($m[2] ?? 'messages') {
-                'messages' => $json($app['groups']->messages($gid, isset($_GET['before']) ? (int) $_GET['before'] : null)),
+                'messages' => $json($app['groups']->messages($gid, isset($_GET['before']) ? (int) $_GET['before'] : null) + ['me' => ['id' => $me->userId, 'supervisor' => $me->supervisor]]),
                 'reply' => $method === 'POST' ? $json($app['groups']->reply($me, $gid, (string) ($b['text'] ?? ''), isset($b['reply_to']) && $b['reply_to'] !== null ? (int) $b['reply_to'] : null), 201) : $json(['error' => 'Use POST.'], 405),
                 'poll' => $method === 'POST' ? $json($app['groups']->poll($me, $gid, (string) ($b['question'] ?? ''), (array) ($b['options'] ?? []), !empty($b['multiple']),
                     !empty($b['assembly_id']) ? ['assembly_id' => (int) $b['assembly_id'], 'item_id' => !empty($b['item_id']) ? (int) $b['item_id'] : null] : null), 201) : $json(['error' => 'Use POST.'], 405),

@@ -157,7 +157,7 @@ export function forwardDialog(api, avatarFor, preview) {
   const chosen = new Map();
   const ok = d.querySelector('button.primary');
   const paint = (r) => {
-    const row = (kind, x, sub) => `<label class="ck-fw-row">${avatarFor(kind, x.id, x.photo_at, x.name)}<span><b>${esc(x.name)}</b><small>${esc(sub)}</small></span>
+    const row = (kind, x, sub) => `<label class="ck-fw-row">${avatarFor(kind, x.contact_id ?? x.id, x.photo_at, x.name)}<span><b>${esc(x.name)}</b><small>${esc(sub)}</small></span>
       <input type="checkbox" data-k="${kind}:${x.id}" ${chosen.has(`${kind}:${x.id}`) ? 'checked' : ''}></label>`;
     const conv = r.conversations.map((c) => row('conversa', c, `${c.protocol} · ${c.status === 'pending' ? 'na fila' : 'em atendimento'}`)).join('');
     const grp = r.groups.map((g) => row('grupo', g, 'Grupo')).join('');
@@ -197,13 +197,16 @@ export const recExt = (m) => (m.includes('ogg') ? 'ogg' : m.includes('mp4') ? 'm
  * aviso: modal de erro do Talk.
  */
 export class VoiceRecorder {
-  constructor({ bar, onSend, onChange, aviso }) {
-    Object.assign(this, { bar, onSend, onChange, aviso });
+  constructor({ barSel, onSend, onChange, aviso }) {
+    Object.assign(this, { barSel, onSend, onChange, aviso });
     this.on = false; this.sending = false;
   }
 
-  /** O desenho é refeito quando a conversa é redesenhada: troca o lugar. */
-  attach(bar) { this.bar = bar; if (this.on) this.paint(); }
+  /** Lugar do desenho (a conversa é redesenhada a cada atualização, então procura de novo). */
+  get bar() { return document.querySelector(this.barSel); }
+
+  /** Depois de redesenhar a conversa: desenha de novo no lugar novo. */
+  attach() { if (this.on) { this.onChange?.(true); this.paint(); } }
 
   async start() {
     if (this.on) return;
@@ -454,3 +457,103 @@ document.addEventListener('click', (e) => {
   el.classList.add('is-playing'); el.querySelector('.vb-play').innerHTML = icon('pause');
   player.play().catch(() => stopPlayer());
 });
+
+// ------------------------------------------------------------ barra de envio igual à do WhatsApp
+// [+] [campo com o emoji dentro] [microfone verde que vira enviar quando há texto]. Enter envia, Shift+Enter quebra linha.
+const PLUS = {
+  file: ['Arquivo', '<path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z" fill="currentColor" stroke="none"/>', '#1f7ae0'],
+  media: ['Fotos e vídeos', '<rect x="3" y="4" width="18" height="16" rx="3" fill="currentColor" stroke="none"/><circle cx="9" cy="10" r="2" fill="#fff" stroke="none"/><path d="M5 18l5-5 3 3 3-3 3 3" stroke="#fff"/>', '#1d6fd6'],
+  poll: ['Enquete', '<rect x="4" y="5" width="13" height="3" rx="1.5" fill="currentColor" stroke="none"/><rect x="4" y="10.5" width="16" height="3" rx="1.5" fill="currentColor" stroke="none"/><rect x="4" y="16" width="9" height="3" rx="1.5" fill="currentColor" stroke="none"/>', '#f2a51a'],
+  contact: ['Contato', '<circle cx="12" cy="12" r="9" fill="currentColor" stroke="none"/><circle cx="12" cy="10" r="3" fill="#fff" stroke="none"/><path d="M6.8 17.5c1.2-2 3-3 5.2-3s4 1 5.2 3" stroke="#fff" fill="none"/>', '#e8553e'],
+};
+/**
+ * HTML da barra. p: prefixo dos ids ('' no atendimento, 'gp-' nos grupos). Ids: {p}composer, {p}reply, {p}emoji-btn,
+ * {p}emoji-pick, {p}rec-bar, {p}attach-chip, {p}attach-input, {p}media-input, {p}send-btn, {p}plus-menu, {p}replying.
+ */
+export function composerHtml({ p = '', placeholder = 'Digite uma mensagem', poll = false, extra = '' } = {}) {
+  const items = ['file', 'media', ...(poll ? ['poll'] : []), 'contact'];
+  return `<form class="composer ck-composer" id="${p}composer" autocomplete="off">
+    <div class="ck-plus-wrap">
+      <button type="button" class="ck-plus" id="${p}plus-btn" data-plus aria-label="Anexar" aria-haspopup="true" aria-expanded="false" title="Anexar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+      <div class="ck-plus-menu" id="${p}plus-menu" role="menu" hidden>${items.map((k) => `<button type="button" role="menuitem" data-plus-item="${k}"><span class="ck-plus-ico" style="color:${PLUS[k][2]}"><svg viewBox="0 0 24 24" aria-hidden="true">${PLUS[k][1]}</svg></span>${PLUS[k][0]}</button>`).join('')}</div>
+      <input type="file" id="${p}attach-input" hidden accept="application/pdf,.doc,.docx,.xls,.xlsx,.txt,.csv,audio/*,image/jpeg,image/png,image/webp,video/mp4,video/3gpp">
+      <input type="file" id="${p}media-input" hidden accept="image/jpeg,image/png,image/webp,video/mp4,video/3gpp">
+    </div>
+    <div class="reply-wrap">
+      <div id="${p}replying" class="ck-replying" hidden></div>
+      <div id="${p}rec-bar" class="vr-bar" role="group" aria-label="Gravando áudio" hidden></div>
+      <div id="${p}emoji-pick" class="emoji-pick" role="dialog" aria-label="Emojis" hidden></div>
+      <div id="${p}attach-chip" class="attach-chip" hidden></div>
+      ${extra}
+      <div class="ck-field"><textarea id="${p}reply" rows="1" maxlength="4000" placeholder="${esc(placeholder)}" aria-label="Mensagem"></textarea>
+        <button type="button" class="ck-emoji" id="${p}emoji-btn" title="Emojis" aria-label="Emojis" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><path d="M9 9.5h.01M15 9.5h.01"/></svg></button></div>
+    </div>
+    <button type="submit" class="ck-send is-mic" id="${p}send-btn" aria-label="Gravar áudio" title="Gravar áudio">${icon('mic')}</button>
+  </form>`;
+}
+/** Microfone quando o campo está vazio; enviar quando há texto ou arquivo. Também cresce o campo até 6 linhas. */
+export function syncComposer(p = '', hasAttach = false) {
+  const ta = document.getElementById(`${p}reply`); const btn = document.getElementById(`${p}send-btn`);
+  if (!ta || !btn) return;
+  ta.style.height = 'auto'; ta.style.height = `${Math.min(ta.scrollHeight, 140)}px`;
+  const send = hasAttach || ta.value.trim() !== '';
+  if (btn.classList.contains('is-mic') === !send) return;
+  btn.classList.toggle('is-mic', !send);
+  btn.innerHTML = icon(send ? 'send' : 'mic');
+  btn.setAttribute('aria-label', send ? 'Enviar' : 'Gravar áudio'); btn.title = send ? 'Enviar (Enter)' : 'Gravar áudio';
+}
+/** Abre e fecha o menu do "+"; onItem(k) recebe file, media, poll ou contact. */
+export function bindPlusMenu(p, onItem) {
+  const close = () => { const m = document.getElementById(`${p}plus-menu`); if (m) m.hidden = true; document.getElementById(`${p}plus-btn`)?.setAttribute('aria-expanded', 'false'); };
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest?.(`#${CSS.escape(p)}plus-btn`);
+    const menu = document.getElementById(`${p}plus-menu`);
+    if (btn && menu) { menu.hidden = !menu.hidden; btn.setAttribute('aria-expanded', String(!menu.hidden)); if (!menu.hidden) menu.querySelector('button')?.focus(); return; }
+    const it = e.target.closest?.(`#${CSS.escape(p)}plus-menu [data-plus-item]`);
+    if (it) { close(); onItem(it.dataset.plusItem); return; }
+    if (menu && !menu.hidden && !e.target.closest(`#${CSS.escape(p)}plus-menu`)) close();
+  });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
+}
+
+/** Janela "Contato": nome e telefone (busca nos contatos do Talk). Devolve {name, phone} ou null. */
+export function contactDialog(api) {
+  const d = document.createElement('dialog');
+  d.className = 'tk-modal ck-ct';
+  d.setAttribute('aria-label', 'Enviar contato');
+  d.innerHTML = `<form method="dialog">
+    <h3>Enviar contato</h3>
+    <label>Buscar nos contatos do Talk<input type="search" class="ck-ct-q" placeholder="Nome ou telefone"></label>
+    <ul class="ck-ct-list" role="listbox" aria-label="Contatos"></ul>
+    <label>Nome<input class="ck-ct-name" maxlength="80" required></label>
+    <label>Telefone com DDD<input class="ck-ct-phone" inputmode="tel" maxlength="20" required placeholder="(31) 99999-0000"></label>
+    <menu><button value="cancel" formnovalidate>Cancelar</button><button value="ok" class="primary">Enviar contato</button></menu>
+  </form>`;
+  document.body.append(d);
+  let t;
+  d.querySelector('.ck-ct-q').addEventListener('input', (e) => {
+    clearTimeout(t);
+    const q = e.target.value.trim();
+    t = setTimeout(async () => {
+      if (q.length < 2) { d.querySelector('.ck-ct-list').innerHTML = ''; return; }
+      try {
+        const r = await api(`/api/contacts?q=${encodeURIComponent(q)}&per_page=6`);
+        d.querySelector('.ck-ct-list').innerHTML = (r.items || []).slice(0, 6).map((c) => `<li><button type="button" data-n="${esc(c.name || '')}" data-p="${esc(c.phone)}"><b>${esc(c.name || 'Sem nome')}</b> <small>${esc(c.phone)}</small></button></li>`).join('');
+      } catch { /* sem busca: digita à mão */ }
+    }, 250);
+  });
+  d.querySelector('.ck-ct-q').addEventListener('keydown', (e) => { if (e.key === 'Enter') e.preventDefault(); });
+  d.querySelector('.ck-ct-list').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-p]'); if (!b) return;
+    d.querySelector('.ck-ct-name').value = b.dataset.n; d.querySelector('.ck-ct-phone').value = b.dataset.p;
+    d.querySelector('.ck-ct-name').focus();
+  });
+  return new Promise((resolve) => {
+    d.addEventListener('close', () => {
+      const ok = d.returnValue === 'ok';
+      const v = { name: d.querySelector('.ck-ct-name').value.trim(), phone: d.querySelector('.ck-ct-phone').value.trim() };
+      d.remove(); resolve(ok ? v : null);
+    }, { once: true });
+    d.showModal(); d.querySelector('.ck-ct-q').focus();
+  });
+}
