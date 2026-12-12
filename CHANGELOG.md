@@ -1,6 +1,6 @@
 # Changelog
 
-## [1.15.3] — 2026-12-12 — rostinho no centro do campo
+## [1.17.1] — 2026-12-12 — rostinho no centro do campo
 Pedido do Djalma em 12/12/2026: "fora de alinhamento" (rostinho acima do centro do campo de mensagem).
 ### Corrigido
 - Com uma linha, o campo tem altura fixa e o rostinho fica no centro (o Safari somava uns pixels ao calcular a
