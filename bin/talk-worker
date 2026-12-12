@@ -55,6 +55,10 @@ if (function_exists('pcntl_async_signals')) {
     pcntl_signal(SIGINT, function () use (&$stop) { $stop = true; });
 }
 fwrite(STDOUT, '[talk-worker] iniciado (pid ' . getmypid() . ")\n");
+// webhook dos números de QR Code com os eventos desta versão (mensagem editada e apagada, 1.13.0)
+if ($app['env']('APP_ENV') !== 'lab') {
+    fwrite(STDOUT, '[talk-worker] webhook atualizado em ' . $app['channels']->syncWebhooks() . " número(s)\n");
+}
 while (!$stop) {
     try {
         if (time() - $lastBeat >= 15) {

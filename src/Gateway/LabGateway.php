@@ -6,8 +6,25 @@ namespace ConnectTalk\Gateway;
 use ConnectTalk\Domain\SendResult;
 
 /** Canal de laboratório: não fala com o WhatsApp, só finge que enviou. */
-final class LabGateway implements WhatsAppGateway, GroupMessenger, ProfilePictures
+final class LabGateway implements WhatsAppGateway, GroupMessenger, ProfilePictures, MessageControls
 {
+    public function react(string $remoteJid, string $messageId, bool $fromMe, ?string $participant, string $emoji): void
+    {
+    }
+
+    public function revoke(string $remoteJid, string $messageId): void
+    {
+    }
+
+    public function edit(string $remoteJid, string $messageId, string $text): void
+    {
+    }
+
+    public function sendQuoted(string $remoteJid, string $text, array $quoted): SendResult
+    {
+        return $this->sendText($remoteJid, $text);
+    }
+
     public function profilePictureUrl(string $jidOrPhone): ?string
     {
         return null; // laboratório: ninguém tem foto (fica a letra)

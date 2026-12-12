@@ -25,8 +25,206 @@ final class GroupService
 
     public const ERP_TRIES = 5;
 
-    public function __construct(private Db $db, private GatewayFactory $gateways, private EventBus $events, private ?ErpRegistry $erp = null)
+    public function __construct(private Db $db, private GatewayFactory $gateways, private EventBus $events, private ?ErpRegistry $erp = null,
+        private ?\ConnectTalk\Media\MediaStore $media = null)
     {
+    }
+
+    // ------------------------------------------------------------ menu da mensagem (1.13.0)
+
+    /** Reação da Connect a uma mensagem do grupo ($emoji vazio tira a reação). */
+    public function react(StaffMember $u, int $messageId, string $emoji): array
+    {
+        $emoji = MessageMenu::checkEmoji($emoji);
+        [$m, $g] = $this->target($messageId);
+        $this->controls((int) $g['channel_id'])->react((string) $g['jid'], (string) $m['provider_message_id'], $m['direction'] === 'out',
+            $m['direction'] === 'in' ? $m['sender_jid'] : null, $emoji);
+        $this->db->run('UPDATE talk_group_messages SET reaction_out = ? WHERE id = ?', [$emoji !== '' ? $emoji : null, $messageId]);
+        $this->events->publish('group.message', null, null, $u->userId, ['group_id' => (int) $g['id'], 'message_id' => $messageId, 'mention' => false]);
+        return ['id' => $messageId, 'reaction' => $emoji !== '' ? $emoji : null];
+    }
+
+    /** Apaga para todos no grupo uma mensagem da Connect (até 2 dias depois, como o WhatsApp). O texto fica guardado. */
+    public function revoke(StaffMember $u, int $messageId): void
+    {
+        [$m, $g] = $this->target($messageId);
+        MessageMenu::checkOwn($u, $m['direction'], $m['user_id'] !== null ? (int) $m['user_id'] : null, (string) $m['created_at'], MessageMenu::REVOKE_HOURS * 60, 'apagar');
+        $this->controls((int) $g['channel_id'])->revoke((string) $g['jid'], (string) $m['provider_message_id']);
+        $this->db->run('UPDATE talk_group_messages SET deleted_at = NOW(), deleted_by = ? WHERE id = ?', [$u->userId, $messageId]);
+        $this->events->publish('group.message', null, null, $u->userId, ['group_id' => (int) $g['id'], 'message_id' => $messageId, 'mention' => false]);
+    }
+
+    /** Edita o texto de uma mensagem da Connect no grupo (até 15 minutos). O texto anterior fica guardado. */
+    public function edit(StaffMember $u, int $messageId, string $text): void
+    {
+        $text = MessageMenu::checkText($text);
+        [$m, $g] = $this->target($messageId);
+        if ($m['type'] !== 'text') {
+            throw new DomainError('Só dá para editar mensagem de texto.');
+        }
+        MessageMenu::checkOwn($u, $m['direction'], $m['user_id'] !== null ? (int) $m['user_id'] : null, (string) $m['created_at'], MessageMenu::EDIT_MINUTES, 'editar');
+        $this->controls((int) $g['channel_id'])->edit((string) $g['jid'], (string) $m['provider_message_id'], $text);
+        $this->db->run('UPDATE talk_group_messages SET original_body = COALESCE(original_body, body), body = ?, edited_at = NOW() WHERE id = ?', [$text, $messageId]);
+        $this->events->publish('group.message', null, null, $u->userId, ['group_id' => (int) $g['id'], 'message_id' => $messageId, 'mention' => false]);
+    }
+
+    /** Envia um arquivo (ou áudio gravado, $voice) no grupo. */
+    public function sendFile(StaffMember $u, int $groupId, string $bytes, ?string $mime, ?string $name, ?string $caption, bool $voice = false): array
+    {
+        if ($this->media === null) {
+            throw new DomainError('Envio de arquivos não configurado.', 500);
+        }
+        $g = $this->find($groupId);
+        $this->messenger((int) $g['channel_id']);
+        if ($voice) {
+            [$bytes, $mime] = $this->media->voiceNote($bytes, $mime);
+            $caption = null;
+            $name = 'audio-' . date('Ymd-His') . ($mime === 'audio/ogg' ? '.ogg' : '');
+        }
+        $caption = trim((string) $caption);
+        if (mb_strlen($caption) > 1000) {
+            throw new DomainError('Legenda: até 1000 caracteres.');
+        }
+        $file = $this->media->save($bytes, $mime, $name);
+        if ($voice && $file['type'] !== 'audio') {
+            throw new DomainError('A gravação não é um áudio.');
+        }
+        return $this->sendStored($u, $g, $file, $file['type'] === 'audio' ? null : ($caption !== '' ? $caption : null), false);
+    }
+
+    /**
+     * Encaminha para o grupo: texto ou arquivo já guardado no Talk. $file: path, mime, name, size, type.
+     * @return array{id:int, status:string}
+     */
+    public function forwardInto(StaffMember $u, int $groupId, ?string $body, ?array $file): array
+    {
+        $g = $this->find($groupId);
+        if ($file !== null) {
+            return $this->sendStored($u, $g, $file, $body, true);
+        }
+        $text = MessageMenu::checkText((string) $body);
+        $gw = $this->messenger((int) $g['channel_id']);
+        $id = $this->db->insert('talk_group_messages', ['group_id' => $groupId, 'direction' => 'out', 'user_id' => $u->userId,
+            'type' => 'text', 'body' => $text, 'status' => 'sending', 'forwarded' => 1]);
+        $this->send($id, fn () => $gw->sendGroupText((string) $g['jid'], $text));
+        $this->afterSend($u, $groupId, $id, self::preview('text', $text));
+        return $this->one($id);
+    }
+
+    private function sendStored(StaffMember $u, array $g, array $file, ?string $caption, bool $forwarded): array
+    {
+        $gw = $this->gateways->forChannel((int) $g['channel_id']);
+        $this->messenger((int) $g['channel_id']); // número ativo e de QR Code
+        $id = $this->db->insert('talk_group_messages', ['group_id' => (int) $g['id'], 'direction' => 'out', 'user_id' => $u->userId,
+            'type' => $file['type'], 'body' => $caption, 'status' => 'sending', 'forwarded' => $forwarded ? 1 : 0,
+            'media_path' => $file['path'], 'media_mime' => $file['mime'], 'media_name' => $file['name'], 'media_size' => $file['size'] ?? null]);
+        $gw = $gw instanceof \ConnectTalk\Gateway\TestNumberGuard ? $gw->inner() : $gw;
+        $this->send($id, fn () => $gw->sendMedia((string) $g['jid'], (string) $file['type'], $this->media->absolute((string) $file['path']),
+            (string) $file['mime'], (string) $file['name'], $caption));
+        $this->afterSend($u, (int) $g['id'], $id, self::preview((string) $file['type'], $caption));
+        return $this->one($id);
+    }
+
+    /**
+     * Mensagem do grupo para encaminhar: texto e, se foi enviada pelo Talk, o arquivo.
+     * @return array{body:?string, file:?array, type:string}
+     */
+    public function forwardSource(int $messageId): array
+    {
+        $m = $this->db->one('SELECT * FROM talk_group_messages WHERE id = ?', [$messageId]);
+        if (!$m || $m['deleted_at'] !== null) {
+            throw new DomainError('Mensagem não encontrada.', 404);
+        }
+        if ($m['media_path'] !== null) {
+            return ['type' => $m['type'], 'body' => $m['body'], 'file' => ['path' => $m['media_path'], 'mime' => $m['media_mime'], 'name' => $m['media_name'],
+                'size' => $m['media_size'], 'type' => $m['type']]];
+        }
+        if (in_array($m['type'], ['image', 'audio', 'video', 'document'], true)) {
+            throw new DomainError('Este arquivo só está no celular da Connect: encaminhe por lá.');
+        }
+        if (trim((string) $m['body']) === '') {
+            throw new DomainError('Mensagem sem texto para encaminhar.');
+        }
+        return ['type' => 'text', 'body' => (string) $m['body'], 'file' => null];
+    }
+
+    /** Arquivo enviado pelo Talk no grupo, para ver na tela. @return array{media_path:string, media_mime:string, media_name:?string} */
+    public function mediaFor(int $messageId): array
+    {
+        $m = $this->db->one('SELECT media_path, media_mime, media_name FROM talk_group_messages WHERE id = ? AND deleted_at IS NULL', [$messageId]);
+        if (!$m || $m['media_path'] === null) {
+            throw new DomainError('Arquivo não encontrado.', 404);
+        }
+        return $m;
+    }
+
+    /** Responder em particular: quem escreveu no grupo (telefone) e um trecho, para abrir a conversa com a pessoa. */
+    public function privateTarget(int $messageId): array
+    {
+        $m = $this->db->one("SELECT id, sender_jid, sender_name, body, type FROM talk_group_messages WHERE id = ? AND direction = 'in'", [$messageId]);
+        if (!$m) {
+            throw new DomainError('Mensagem não encontrada.', 404);
+        }
+        $phone = self::phoneOf($m['sender_jid']);
+        if ($phone === null) {
+            throw new DomainError('O WhatsApp não mostrou o telefone desta pessoa (só um código interno): responda pelo celular.');
+        }
+        return ['phone' => $phone, 'name' => $m['sender_name'], 'quote' => mb_substr(trim((string) ($m['body'] ?: self::preview((string) $m['type'], null))), 0, 200)];
+    }
+
+    /** Reação, mensagem apagada ou editada que chegou do WhatsApp num grupo. */
+    public function applyEvent(int $channelId, \ConnectTalk\Domain\MessageEvent $e): void
+    {
+        $m = $this->db->one('SELECT m.id, m.group_id, m.reactions, m.direction FROM talk_group_messages m JOIN talk_groups g ON g.id = m.group_id
+                              WHERE g.channel_id = ? AND g.jid = ? AND m.provider_message_id = ?', [$channelId, (string) $e->groupJid, $e->targetId]);
+        if (!$m) {
+            return;
+        }
+        if ($e->kind === 'reaction') {
+            if ($e->fromMe) {
+                $this->db->run('UPDATE talk_group_messages SET reaction_out = ? WHERE id = ?', [$e->value !== '' ? $e->value : null, $m['id']]);
+            } else {
+                $all = json_decode((string) $m['reactions'], true) ?: [];
+                $who = (string) ($e->senderJid ?? '?');
+                if ((string) $e->value === '') {
+                    unset($all[$who]);
+                } else {
+                    $all[$who] = mb_substr((string) $e->value, 0, 16);
+                }
+                $json = $all ? json_encode(array_slice($all, -60, null, true), JSON_UNESCAPED_UNICODE) : null;
+                $this->db->run('UPDATE talk_group_messages SET reactions = ? WHERE id = ?', [$json, $m['id']]);
+            }
+        } elseif ($e->kind === 'revoke') {
+            $this->db->run('UPDATE talk_group_messages SET deleted_at = COALESCE(deleted_at, NOW()) WHERE id = ?', [$m['id']]);
+        } elseif ($e->kind === 'edit') {
+            $this->db->run('UPDATE talk_group_messages SET original_body = COALESCE(original_body, body), body = ?, edited_at = NOW() WHERE id = ?', [$e->value, $m['id']]);
+        }
+        $this->events->publish('group.message', null, null, null, ['group_id' => (int) $m['group_id'], 'message_id' => (int) $m['id'], 'mention' => false]);
+    }
+
+    /** @return array{0:array, 1:array} [mensagem, grupo] — a mensagem precisa ter saído pelo WhatsApp */
+    private function target(int $messageId): array
+    {
+        $m = $this->db->one('SELECT * FROM talk_group_messages WHERE id = ?', [$messageId]);
+        if (!$m || $m['deleted_at'] !== null) {
+            throw new DomainError('Mensagem não encontrada.', 404);
+        }
+        if ($m['provider_message_id'] === null) {
+            throw new DomainError('Esta mensagem ainda não saiu pelo WhatsApp.');
+        }
+        return [$m, $this->find((int) $m['group_id'])];
+    }
+
+    private function controls(int $channelId): \ConnectTalk\Gateway\MessageControls
+    {
+        if (!$this->canSend($channelId)) {
+            throw new DomainError('O número deste grupo está desativado em Conexão WhatsApp.');
+        }
+        $c = $this->gateways->controlsFor($channelId);
+        if ($c === null) {
+            throw new DomainError('Este número não faz isso (só QR Code).');
+        }
+        return $c;
     }
 
     /** Guarda a mensagem que chegou do grupo (ou que a Connect mandou pelo celular). */
@@ -109,7 +307,8 @@ final class GroupService
         $g = $this->find($groupId);
         $rows = $this->db->all(
             'SELECT m.id, m.direction, m.sender_jid, m.sender_name, m.type, m.body, m.mentions_us, m.handled_at, m.reply_to_id, m.status, m.last_error,
-                    m.created_at, u.name AS user_name, r.body AS reply_body, r.sender_name AS reply_sender
+                    m.created_at, m.user_id, m.reactions, m.reaction_out, m.forwarded, m.deleted_at, m.edited_at, m.media_path, m.media_mime, m.media_name, m.media_size,
+                    u.name AS user_name, r.body AS reply_body, r.sender_name AS reply_sender, r.deleted_at AS reply_deleted
                FROM talk_group_messages m
                LEFT JOIN talk_users u ON u.id = m.user_id
                LEFT JOIN talk_group_messages r ON r.id = m.reply_to_id
@@ -124,10 +323,22 @@ final class GroupService
             'sender' => $r['direction'] === 'out' ? ($r['user_name'] ?? $r['sender_name'] ?? 'Connect') : ($r['sender_name'] ?: self::phoneOf($r['sender_jid'])),
             'sender_phone' => $r['direction'] === 'in' ? self::phoneOf($r['sender_jid']) : null,
             'mention' => (bool) $r['mentions_us'], 'handled' => $r['handled_at'] !== null,
-            'reply_to' => $r['reply_to_id'] !== null ? ['id' => (int) $r['reply_to_id'], 'body' => $r['reply_body'], 'sender' => $r['reply_sender']] : null,
+            'reply_to' => $r['reply_to_id'] !== null ? ['id' => (int) $r['reply_to_id'], 'body' => $r['reply_deleted'] !== null ? null : $r['reply_body'], 'sender' => $r['reply_sender']] : null,
             'status' => $r['status'], 'error' => $r['last_error'], 'created_at' => $r['created_at'],
             'poll' => $polls[(int) $r['id']] ?? null,
+            'user_id' => $r['user_id'] !== null ? (int) $r['user_id'] : null,
+            // menu da mensagem (1.13.0): reações (emoji => quantas), a nossa, encaminhada, apagada e editada
+            'reactions' => array_count_values(array_values(json_decode((string) $r['reactions'], true) ?: [])),
+            'reaction_out' => $r['reaction_out'], 'forwarded' => (bool) $r['forwarded'],
+            'deleted' => $r['deleted_at'] !== null, 'edited' => $r['edited_at'] !== null,
+            'media' => $r['media_path'] !== null && $r['deleted_at'] === null ? ['url' => '/media/grupo/' . (int) $r['id'], 'mime' => $r['media_mime'], 'name' => $r['media_name'], 'size' => $r['media_size'] !== null ? (int) $r['media_size'] : null] : null,
         ], array_reverse($rows));
+        foreach ($items as &$it) {
+            if ($it['deleted']) {
+                $it['body'] = null; // apagada para todos: o texto fica no banco (auditoria), a tela mostra "apagada"
+            }
+        }
+        unset($it);
         return ['group' => ['id' => (int) $g['id'], 'name' => $g['name'] ?: 'Grupo sem nome', 'photo_at' => $g['photo_at'] ?? null, 'can_send' => $this->canSend((int) $g['channel_id']),
             'erp_on' => $this->erp !== null,
             'condominium' => $g['erp_condominium_id'] !== null ? ['id' => (int) $g['erp_condominium_id'], 'name' => $g['erp_condominium_name']] : null], 'items' => $items];

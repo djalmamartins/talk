@@ -205,6 +205,10 @@ class ConversationService
                 'provider_message_id' => $in->providerMessageId,
                 'ack' => 'received',
                 'via_channel_id' => $via,
+                // o cliente respondeu citando uma mensagem desta conversa (1.13.0)
+                'reply_to_id' => $in->quotedId !== null
+                    ? ($this->db->one('SELECT id FROM talk_messages WHERE provider_message_id = ? AND conversation_id = ?', [$in->quotedId, $conv['id']])['id'] ?? null)
+                    : null,
             ]);
             if ($via !== null) {
                 $this->sendOnlyNotice($this->get((int) $conv['id']), $via, $central, $contact);
@@ -915,13 +919,13 @@ class ConversationService
     }
 
     /** Responde ao cliente. Se estava na fila, aceita automaticamente. */
-    public function reply(int $convId, StaffMember $u, string $text, ?string $signature = null): int
+    public function reply(int $convId, StaffMember $u, string $text, ?string $signature = null, ?int $replyTo = null): int
     {
         $text = trim($text);
         if ($text === '') {
             throw new DomainError('Mensagem vazia.');
         }
-        return $this->db->transaction(function () use ($convId, $u, $text, $signature) {
+        return $this->db->transaction(function () use ($convId, $u, $text, $signature, $replyTo) {
             $conv = $this->lock($convId);
             $this->authorize($u, $conv);
             if ($conv['status'] === 'closed' || $conv['status'] === 'bot') {
@@ -936,7 +940,10 @@ class ConversationService
                 $this->events->publish('conversation.updated', $convId, $this->sector($conv), $u->userId, $this->summary($conv));
             }
             $body = $signature ? "*{$signature}:*\n{$text}" : $text;
-            return $this->queueOutbound($conv, $body, $u->userId);
+            if ($replyTo !== null && !$this->db->one("SELECT id FROM talk_messages WHERE id = ? AND conversation_id = ? AND direction <> 'internal' AND deleted_at IS NULL", [$replyTo, $convId])) {
+                throw new DomainError('A mensagem citada não está nesta conversa.');
+            }
+            return $this->queueOutbound($conv, $body, $u->userId, replyTo: $replyTo);
         });
     }
 
@@ -982,6 +989,33 @@ class ConversationService
                 $body = $signature ? "*{$signature}:*" . ($caption !== '' ? "\n{$caption}" : '') : ($caption !== '' ? $caption : null);
             }
             return $this->queueOutbound($conv, (string) $body, $u->userId, $file['type'], 0, $file);
+        });
+    }
+
+    /**
+     * Encaminhar (1.13.0): manda para esta conversa um texto ou um arquivo já guardado no Talk, marcado como
+     * encaminhado. Mesma regra do responder: precisa poder atender e a conversa estar na fila ou em atendimento.
+     */
+    public function forwardInto(int $convId, StaffMember $u, ?string $body, string $type, ?array $file): int
+    {
+        return $this->db->transaction(function () use ($convId, $u, $body, $type, $file) {
+            $conv = $this->lock($convId);
+            $this->authorize($u, $conv);
+            if ($conv['status'] !== 'open' && $conv['status'] !== 'pending') {
+                throw new DomainError("A conversa {$conv['protocol']} não está em atendimento.");
+            }
+            if (self::sendOnly($this->db->one('SELECT kind, purpose FROM talk_channels WHERE id = ?', [$conv['channel_id']]))) {
+                throw new DomainError('Este número só envia boletos e avisos.');
+            }
+            if ($conv['status'] === 'pending') {
+                $this->db->run("UPDATE talk_conversations SET status = 'open', assigned_user_id = ?, accepted_at = COALESCE(accepted_at, NOW()) WHERE id = ?", [$u->userId, $convId]);
+                $conv = $this->get($convId);
+                $this->events->publish('conversation.updated', $convId, $this->sector($conv), $u->userId, $this->summary($conv));
+            }
+            if ($file === null && trim((string) $body) === '') {
+                throw new DomainError('Mensagem sem texto para encaminhar.');
+            }
+            return $this->queueOutbound($conv, (string) ($body ?? ''), $u->userId, $file !== null ? (string) $file['type'] : 'text', 0, $file, forwarded: true);
         });
     }
 
@@ -1380,7 +1414,7 @@ class ConversationService
         $this->db->run('UPDATE talk_messages SET via_channel_id = ? WHERE id = ?', [$via, $id]);
     }
 
-    public function queueOutbound(array $conv, string $text, ?int $userId, string $type = 'text', int $typingSeconds = 0, ?array $file = null): int
+    public function queueOutbound(array $conv, string $text, ?int $userId, string $type = 'text', int $typingSeconds = 0, ?array $file = null, ?int $replyTo = null, bool $forwarded = false): int
     {
         $msgId = $this->db->insert('talk_messages', [
             'conversation_id' => $conv['id'],
@@ -1393,6 +1427,8 @@ class ConversationService
             'media_name' => $file['name'] ?? null,
             'media_size' => $file['size'] ?? null,
             'ack' => 'pending',
+            'reply_to_id' => $replyTo,
+            'forwarded' => $forwarded ? 1 : 0,
         ]);
         $phone = $this->db->one('SELECT phone FROM talk_contacts WHERE id = ?', [$conv['contact_id']])['phone'];
         $this->db->insert('talk_outbox', [

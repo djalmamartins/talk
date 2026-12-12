@@ -518,10 +518,11 @@ try {
     }
 
     // ---------------------------------------------------------------- arquivos (com conferência de acesso)
-    if (preg_match('#^/media/(\d+)$#', $path, $m)) {
+    // /media/grupo/{id}: arquivo que o Talk mandou num grupo (1.13.0); grupos são de toda a equipe
+    if (preg_match('#^/media/(grupo/)?(\d+)$#', $path, $m)) {
         $me = $user();
         session_write_close();
-        $file = $app['inbox']->mediaFor($me, (int) $m[1]);
+        $file = $m[1] !== '' ? $app['groups']->mediaFor((int) $m[2]) : $app['inbox']->mediaFor($me, (int) $m[2]);
         $abs = $app['media']->absolute((string) $file['media_path']);
         $mime = (string) $file['media_mime'];
         // ?como=m4a: o app do iPhone pede o áudio do WhatsApp (Ogg/Opus) numa cópia que o aparelho toca
@@ -887,6 +888,40 @@ try {
             $app['groups']->setCondominium($gid, !empty($b['id']) ? (int) $b['id'] : null, (string) ($b['name'] ?? ''));
             $json(['ok' => true]);
         }
+        // menu da mensagem (1.13.0): reagir, apagar, editar, encaminhar (atendimento e grupos) e responder em particular
+        if (preg_match('#^/api/(messages|groups/messages)/(\d+)/(react|delete|edit|forward|private)$#', $path, $m)) {
+            $mid = (int) $m[2];
+            $group = $m[1] === 'groups/messages';
+            $b = $method === 'POST' ? $body() : [];
+            if ($m[3] === 'private' && $group) {
+                $json($app['groups']->privateTarget($mid));
+            }
+            if ($method !== 'POST') {
+                $json(['error' => 'Use POST.'], 405);
+            }
+            match ($m[3]) {
+                'react' => $json($group ? $app['groups']->react($me, $mid, (string) ($b['emoji'] ?? '')) : $app['menu']->react($me, $mid, (string) ($b['emoji'] ?? ''))),
+                'delete' => $json(['ok' => true] + ($group ? ($app['groups']->revoke($me, $mid) ?? []) : ($app['menu']->revoke($me, $mid) ?? []))),
+                'edit' => $json(['ok' => true] + ($group ? ($app['groups']->edit($me, $mid, (string) ($b['text'] ?? '')) ?? []) : ($app['menu']->edit($me, $mid, (string) ($b['text'] ?? '')) ?? []))),
+                'forward' => $json(['sent' => $app['menu']->forward($me, $group ? 'grupo' : 'conversa', $mid, (array) ($b['to'] ?? []))]),
+                default => $json(['error' => 'Rota não encontrada.'], 404),
+            };
+        }
+        // destinos para encaminhar: conversas que a pessoa pode responder e os grupos
+        if ($path === '/api/forward-targets' && $method === 'GET') {
+            $q = trim((string) ($_GET['q'] ?? ''));
+            $convs = array_values(array_filter(
+                array_merge($app['inbox']->list($me, 'mine', null, 60), $app['inbox']->list($me, 'pending', null, 60)),
+                static fn ($c) => $q === '' || mb_stripos((string) $c['contact_name'] . ' ' . $c['phone'] . ' ' . $c['protocol'], $q) !== false
+            ));
+            $json(['conversations' => array_map(static fn ($c) => ['id' => (int) $c['id'], 'name' => $c['contact_name'] ?: $c['phone'], 'phone' => $c['phone'],
+                'protocol' => $c['protocol'], 'contact_id' => (int) $c['contact_id'], 'photo_at' => $c['contact_photo_at'], 'status' => $c['status']], array_slice($convs, 0, 40)),
+                'groups' => array_map(static fn ($g) => ['id' => $g['id'], 'name' => $g['name'], 'photo_at' => $g['photo_at']], array_slice($app['groups']->list($q !== '' ? $q : null), 0, 40))]);
+        }
+        if (preg_match('#^/api/groups/(\d+)/attach$#', $path, $m) && $method === 'POST') {
+            [$bytes, $mime, $fname] = $upload();
+            $json($app['groups']->sendFile($me, (int) $m[1], $bytes, $mime, $fname, isset($_POST['caption']) ? (string) $_POST['caption'] : null, ($_POST['voice'] ?? '') === '1'), 201);
+        }
         if (preg_match('#^/api/groups/(\d+)(?:/(messages|reply|poll|handled))?$#', $path, $m)) {
             $gid = (int) $m[1];
             $b = $method === 'POST' ? $body() : [];
@@ -909,7 +944,7 @@ try {
                 case null:
                     $conv = $svc->get($id);
                     $messages = $app['inbox']->messages($me, $id);
-                    $contact = $app['db']->one('SELECT id, name, phone, erp_person_id, erp_snapshot FROM talk_contacts WHERE id = ?', [$conv['contact_id']]);
+                    $contact = $app['db']->one('SELECT id, name, phone, photo_at, erp_person_id, erp_snapshot FROM talk_contacts WHERE id = ?', [$conv['contact_id']]);
                     $json(['conversation' => $conv, 'contact' => $contact, 'messages' => $messages,
                         'can_act' => $app['policy']->canAct($me, $conv)]);
                 case 'accept':
@@ -932,7 +967,8 @@ try {
                         ($_POST['sign'] ?? '1') !== '0' ? explode(' (', (string) ($_SESSION['user_name'] ?? ''))[0] : null,
                         ($_POST['voice'] ?? '') === '1')]);
                 case 'reply':
-                    $json(['message_id' => $svc->reply($id, $me, (string) ($b['text'] ?? ''), ($b['sign'] ?? true) ? explode(' (', (string) ($_SESSION['user_name'] ?? ''))[0] : null)]);
+                    $json(['message_id' => $svc->reply($id, $me, (string) ($b['text'] ?? ''), ($b['sign'] ?? true) ? explode(' (', (string) ($_SESSION['user_name'] ?? ''))[0] : null,
+                        !empty($b['reply_to']) ? (int) $b['reply_to'] : null)]);
                 case 'transfer':
                     $json($svc->transfer(
                         $id,
