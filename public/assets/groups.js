@@ -97,10 +97,10 @@ const bubbles = (items, unread = 0) => {
   if (unread > 0) { let n = 0; for (let i = items.length - 1; i >= 0; i--) { if (items[i].direction === 'in' && ++n === unread) { cut = i; break; } } }
   return items.map((m, i) => (i === cut ? `<div class="gp-unread-sep" role="separator"><span>Mensagens não lidas: ${unread}</span></div>` : '') + bubble(m, items[i - 1], items[i + 1])).join('');
 };
-const sameRun = (a, b) => !!a && !!b && a.direction === 'in' && b.direction === 'in' && a.sender_key === b.sender_key;
+const sameRun = (a, b) => !!a && !!b && a.direction === b.direction && a.direction !== 'system' && a.sender_key === b.sender_key && !b.mention;
 function bubble(m, prev, next) {
   // como no WhatsApp: nome no primeiro balão da sequência, foto embaixo, ao lado do último
-  const firstOfRun = m.direction === 'in' && !sameRun(prev, m);
+  const firstOfRun = !sameRun(prev, m);
   const lastOfRun = m.direction === 'in' && !sameRun(m, next);
   const media = mediaHtml(m);
   const isVoice = media.startsWith('<div class="vb"');
@@ -114,8 +114,8 @@ function bubble(m, prev, next) {
   const flag = m.mention ? `<span class="gp-flag${m.handled ? ' done' : ''}">${m.handled ? 'Marcou a Connect · respondido' : 'Marcou a Connect'}</span>` : '';
   const st = m.direction === 'out' ? (m.status === 'failed' ? ` · <span class="gp-fail" title="${esc(m.error || '')}">não enviada</span>` : m.status === 'sending' ? ' · enviando' : '') : '';
   const compact = !m.deleted && (m.type === 'text' || m.type === 'contact') && !m.reply_to && !m.forwarded && (m.body || '').length < 400;
-  return `<div class="msg ${m.direction}${compact ? ' compact' : ''}${m.mention ? ' gp-mention' : ''}${m.mention && !m.handled ? ' open' : ''}${media ? ' has-media' : ''}${isVoice ? ' is-voice' : ''}${m.deleted ? ' is-deleted' : ''}" data-id="${m.id}">
-    ${lastOfRun ? `<span class="gp-av">${avatar(initials(m.sender || '?'), memberPhoto(m))}</span>` : ''}${m.deleted ? '' : menuButton()}${flag}${m.direction === 'in' && !firstOfRun ? '' : who}${m.forwarded ? '<span class="ck-fwd">↪ Encaminhada</span>' : ''}${quote}<div class="gp-body${m.type === 'poll' ? ' gp-poll-body' : ''}">${body}</div>
+  return `<div class="msg ${m.direction}${firstOfRun ? '' : ' cont'}${compact ? ' compact' : ''}${m.mention ? ' gp-mention' : ''}${m.mention && !m.handled ? ' open' : ''}${media ? ' has-media' : ''}${isVoice ? ' is-voice' : ''}${m.deleted ? ' is-deleted' : ''}" data-id="${m.id}">
+    ${lastOfRun ? `<span class="gp-av">${avatar(initials(m.sender || '?'), memberPhoto(m))}</span>` : ''}${m.deleted ? '' : menuButton()}${flag}${firstOfRun ? who : ''}${m.forwarded ? '<span class="ck-fwd">↪ Encaminhada</span>' : ''}${quote}<div class="gp-body${m.type === 'poll' ? ' gp-poll-body' : ''}">${body}</div>
     <time>${m.edited ? '<span class="ck-edited">editada</span> ' : ''}${esc(hhmm(m.created_at))}${st}</time>${m.deleted ? '' : `<span class="gp-hover">
       <button type="button" data-hv="forward" title="Encaminhar" aria-label="Encaminhar">${icon('forward')}</button>
       ${state.canSend && (m.direction === 'in' || m.status === 'sent') ? `<button type="button" data-hv="react" title="Reagir" aria-label="Reagir">${icon('smile')}</button>` : ''}</span>`}${m.deleted ? '' : reactionsHtml(m.reactions, m.reaction_out)}
