@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.21.3] — 2026-12-13 — Atendimentos no tablet: conversa maior, dados do contato embaixo
+Djalma (13/12/2026): "no tablet, em vez de ser 3 colunas no atendimento, poderia aumentar o tamanho da onde faz as conversas e passar para baixo a parte da onde fica o usuário".
+### Alterado
+- Tablet deitado e telas médias (menu aberto até 1366 px, recolhido até 1194 px): Atendimentos passa de 3 para 2 colunas, fila e
+  conversa ocupando a altura toda; os dados do contato (Informações, Protocolos, Notas) descem para baixo, lado a lado em 3 colunas.
+  Rola dentro da área de atendimento; ao abrir outra conversa volta para o topo.
+- Tablet em pé (601 a 900 px): a conversa ocupa a largura toda e os dados do contato vêm logo abaixo (antes abriam numa gaveta por cima).
+- "Dados do contato" (clicar no nome ou no menu ⋯) rola até o painel embaixo e pisca, como já fazia na tela larga.
+- PC (3 colunas) e celular (gaveta por cima) continuam iguais. Só CSS e JS, sem migração.
+
 ## [1.18.3] — 2026-12-13 — rabinho no balão
 Djalma (12/12/2026): "tem como colocar o rabinho no balão".
 ### Alterado

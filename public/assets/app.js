@@ -99,6 +99,7 @@ async function openConversation(id) {
   if (!same) { state.attach = null; state.replyTo = null; voice.cancel(); closeMsgMenu(); }
   state.current = id;
   document.querySelector('.layout').classList.add('has-chat');
+  if (!same) document.querySelector('.layout').scrollTop = 0; // tablet: dados embaixo; conversa nova começa no topo
   const { conversation: c, contact, messages, can_act } = await api(`/api/conversations/${id}`);
   state.contact = contact; state.msgs = messages;
   state.canAct = can_act;
@@ -441,11 +442,15 @@ function chMenu(open) {
   if (on) m.querySelector('button,a')?.focus();
 }
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('#ch-menu') && !$('#ch-menu').hidden) { chMenu(false); $('#ch-more').focus(); } });
-// Dados do contato: na tela larga o painel já está à direita (só pisca); na estreita abre por cima da conversa
+// Dados do contato: na tela larga o painel já está à direita (só pisca); no tablet ele fica embaixo da conversa
+// (rola até ele e pisca); no celular abre por cima da conversa
 function showSide() {
   const lay = document.querySelector('.layout');
-  if (matchMedia('(max-width:900px)').matches) { lay.classList.add('show-side'); return; }
-  const side = $('#side'); side.scrollTop = 0; side.classList.remove('ch-flash'); void side.offsetWidth; side.classList.add('ch-flash');
+  if (matchMedia('(max-width:600px)').matches) { lay.classList.add('show-side'); return; }
+  const side = $('#side');
+  if (side.offsetTop > $('#chat').offsetTop + 10) side.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+  else side.scrollTop = 0;
+  side.classList.remove('ch-flash'); void side.offsetWidth; side.classList.add('ch-flash');
 }
 $('#side-close')?.addEventListener('click', () => document.querySelector('.layout').classList.remove('show-side'));
 
