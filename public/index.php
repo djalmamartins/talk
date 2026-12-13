@@ -991,6 +991,10 @@ try {
                     $contact = $app['db']->one('SELECT id, name, phone, photo_at, erp_person_id, erp_snapshot FROM talk_contacts WHERE id = ?', [$conv['contact_id']]);
                     $json(['conversation' => $conv, 'contact' => $contact, 'messages' => $messages,
                         'can_act' => $app['policy']->canAct($me, $conv)]);
+                case 'messages': // mais antigas, ao rolar para cima (1.19.0)
+                    $json(['messages' => $app['inbox']->messages($me, $id, isset($_GET['before']) ? (int) $_GET['before'] : null)]);
+                case 'find': // busca dentro da conversa (1.19.0)
+                    $json(['results' => $app['inbox']->searchIn($me, $id, (string) ($_GET['q'] ?? ''))]);
                 case 'accept':
                     $json($svc->accept($id, $me));
                 case 'status':
