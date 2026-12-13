@@ -1063,3 +1063,14 @@ span.st-pill{padding-right:12px}
 .msg:has(> .ck-reactions){margin-bottom:16px}
 .gp-msgs .msg.cont:has(> .ck-reactions){margin-bottom:16px}
 .msg.in.is-voice time{padding-right:58px}
+/* 1.18.3: rabinho do balão, discreto e embaixo, só no último balão de cada sequência.
+   Atendimentos: sequência = mesmo lado seguido. Grupos: o JS marca .cont (mesmo lado e mesma pessoa). */
+.msgs:not(.gp-msgs) > .msg.in:not(:has(+ .msg.in)),.gp-msgs > .msg.in:not(:has(+ .msg.cont)){border-bottom-left-radius:0}
+.msgs:not(.gp-msgs) > .msg.out:not(:has(+ .msg.out)),.gp-msgs > .msg.out:not(:has(+ .msg.cont)){border-bottom-right-radius:0}
+.msgs:not(.gp-msgs) > .msg.in:not(:has(+ .msg.in))::before,.gp-msgs > .msg.in:not(:has(+ .msg.cont))::before,
+.msgs:not(.gp-msgs) > .msg.out:not(:has(+ .msg.out))::before,.gp-msgs > .msg.out:not(:has(+ .msg.cont))::before{content:"";position:absolute;bottom:0;width:8px;height:10px;background:var(--bubble);pointer-events:none;filter:drop-shadow(0 1px 0 rgba(0,0,0,.06))}
+.msgs:not(.gp-msgs) > .msg.in:not(:has(+ .msg.in))::before,.gp-msgs > .msg.in:not(:has(+ .msg.cont))::before{left:-7px;clip-path:path('M8 0 C8 6 6 9 0 10 L8 10 Z')}
+.msgs:not(.gp-msgs) > .msg.out:not(:has(+ .msg.out))::before,.gp-msgs > .msg.out:not(:has(+ .msg.cont))::before{right:-7px;clip-path:path('M0 0 C0 6 2 9 8 10 L0 10 Z')}
+.gp-msgs > .msg.gp-mention.in:not(:has(+ .msg.cont))::before{left:-10px}
+.gp-msgs > .msg.gp-mention.open.in:not(:has(+ .msg.cont))::before{background:#e7f6ed}
+.sim-thread .msg::before{display:none!important}
