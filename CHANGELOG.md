@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.18.5] — 2026-12-13 — backup do WhatsApp e segunda cópia em outro disco
+Revisão geral de 13/12/2026, item 4: o backup ficava só no disco do Pi e não guardava as sessões do WhatsApp.
+### Adicionado
+- Serviço `backup-whatsapp` (`deploy/backup-whatsapp.sh`): todo dia, na hora do backup, guarda o banco da Evolution e a
+  pasta das instâncias em `backups/whatsapp-AAAAMMDD-HHMM/`. Restaurar com `deploy/restore-whatsapp.sh`: um Pi novo
+  volta a receber mensagens sem ler o QR Code de novo.
+- `BACKUP_COPY_DIR`: segundo disco (pendrive ou HD externo). Cada cópia, do Talk e do WhatsApp, vai também para lá; se o
+  disco não estiver ligado, o log avisa e o backup principal segue.
+- Guias `docs/producao.md` e `docs/raspberry-pi.md` atualizados.
+
 ## [1.18.4] — 2026-12-13 — tempo real sem travar e Talk firme com o ERP fora do ar
 Revisão geral de 13/12/2026 (Djalma: "vamos melhorar tudo"), itens 1, 2, 3 e 6.
 ### Corrigido
