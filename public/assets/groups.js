@@ -106,7 +106,7 @@ function bubble(m, prev, next) {
   const media = mediaHtml(m);
   const isVoice = media.startsWith('<div class="vb"');
   const body = m.deleted ? `<span class="ck-deleted">🚫 ${m.direction === 'out' ? 'A Connect apagou esta mensagem' : 'Mensagem apagada'}</span>`
-    : m.type === 'poll' && m.poll ? pollBody(m.poll) : m.type === 'text' || m.type === 'contact' || m.type === 'poll' ? esc(m.body || '')
+    : m.type === 'poll' && m.poll ? pollBody(m.poll) : m.type === 'text' || m.type === 'contact' || m.type === 'poll' ? mentionsHtml(esc(m.body || ''))
       : media ? `${media}${m.body && m.type !== 'document' && !isVoice ? `<div>${esc(m.body)}</div>` : ''}`
         : m.type === 'location' ? locationHtml(m.body)
         : `<span class="gp-type">${TYPE[m.type] || 'Mensagem'}</span>${m.body ? `<br>${esc(m.body)}` : ''}<small class="meta gp-phone-only">Veja no celular da Connect.</small>`;
@@ -177,7 +177,7 @@ async function openGroup(id) {
       <ul class="gp-found" id="gp-found" hidden></ul>
     </div>
     <div class="msgs gp-msgs" id="gp-msgs">${bubbles(r.items, r.group.unread_before || 0) || '<p class="meta" style="margin:auto">Sem mensagens ainda.</p>'}</div>
-    ${state.canSend ? composerHtml({ p: 'gp-', placeholder: 'Digite uma mensagem', poll: true }) : '<p class="meta gp-off">O número deste grupo está desativado ou não envia para grupos.</p>'}`;
+    ${state.canSend ? composerHtml({ p: 'gp-', placeholder: 'Digite uma mensagem', poll: true, extra: '<ul id="gp-mention-pick" class="quick-pick mention-pick" role="listbox" aria-label="Marcar alguém" hidden></ul>' }) : '<p class="meta gp-off">O número deste grupo está desativado ou não envia para grupos.</p>'}`;
   const box = $('#gp-msgs'); box.scrollTop = box.scrollHeight;
   wireVoice(box);
   if (voice.on) voice.attach();
@@ -205,8 +205,9 @@ async function send(e) {
   if (!text) { state.voiceGroup = state.current; voice.start(); return; } // campo vazio: o botão é o microfone
   const btn = $('#gp-send-btn'); btn.disabled = true;
   try {
-    await api(`/api/groups/${state.current}/reply`, { method: 'POST', body: { text, reply_to: state.replyTo } });
-    ta.value = ''; state.replyTo = null; await openGroup(state.current);
+    const { text: out, mentions } = applyMentions(text);
+    await api(`/api/groups/${state.current}/reply`, { method: 'POST', body: { text: out, reply_to: state.replyTo, mentions } });
+    ta.value = ''; state.replyTo = null; mention.map = {}; await openGroup(state.current);
   } catch (err) { aviso(err.message, { erro: true }); await openGroup(state.current).catch(() => {}); }
   finally { if ($('#gp-send-btn')) $('#gp-send-btn').disabled = false; }
 }
@@ -276,6 +277,71 @@ document.addEventListener('paste', (e) => {
   const f = [...(e.clipboardData?.files || [])][0];
   if (f) { e.preventDefault(); pickAttach(f); }
 });
+
+// ---- @menção (1.21.0): "@" no campo abre a lista de membros; no envio vira "@telefone" e o WhatsApp mostra o nome
+const mention = { map: {}, items: [], sel: 0 };
+const mentionable = () => (details[state.current]?.members || []).filter((m) => !m.me && m.phone);
+function mentionQuery() {
+  const ta = $('#gp-reply'); if (!ta) return null;
+  const m = ta.value.slice(0, ta.selectionStart).match(/(^|\s)@([^\s@]{0,30})$/);
+  return m ? m[2] : null;
+}
+const fold = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+async function paintMention() {
+  const ul = $('#gp-mention-pick'); if (!ul) return;
+  const q = mentionQuery();
+  if (q === null) { ul.hidden = true; return; }
+  if (!details[state.current]) {
+    ul.hidden = false; ul.innerHTML = '<li class="meta">Carregando membros…</li>';
+    await loadDetails(state.current).catch(() => {});
+    if (mentionQuery() === null) { ul.hidden = true; return; }
+  }
+  const f = fold(q); const digits = q.replace(/\D/g, '');
+  mention.items = mentionable().filter((m) => !f || fold(m.name).includes(f) || (digits && m.phone.includes(digits))).slice(0, 8);
+  mention.sel = Math.min(mention.sel, Math.max(0, mention.items.length - 1));
+  ul.innerHTML = mention.items.map((m, i) => `<li role="option" data-mention="${i}"${i === mention.sel ? ' class="sel" aria-selected="true"' : ''}><b>${esc(m.name || fmtPhone(m.phone))}</b><span>${esc(fmtPhone(m.phone))}${m.admin ? ' · admin' : ''}</span></li>`).join('')
+    || `<li class="meta">${details[state.current]?.members ? 'Ninguém com esse nome no grupo.' : 'Não deu para ler os membros agora.'}</li>`;
+  ul.hidden = false;
+}
+function pickMention(i) {
+  const m = mention.items[i]; const ta = $('#gp-reply'); if (!m || !ta) return;
+  const label = (m.name || fmtPhone(m.phone)).replace(/\s+/g, ' ').trim();
+  const before = ta.value.slice(0, ta.selectionStart).replace(/@([^\s@]{0,30})$/, `@${label} `);
+  ta.value = before + ta.value.slice(ta.selectionStart);
+  ta.selectionStart = ta.selectionEnd = before.length;
+  mention.map[label] = m.phone; mention.sel = 0;
+  $('#gp-mention-pick').hidden = true; ta.focus(); syncComposer('gp-', !!state.attach);
+}
+// troca "@Nome" pelo "@telefone" que o WhatsApp entende e devolve quem foi marcado
+function applyMentions(text) {
+  const mentions = [];
+  let out = text;
+  for (const [label, phone] of Object.entries(mention.map).sort((a, b) => b[0].length - a[0].length)) {
+    if (out.includes('@' + label)) { out = out.split('@' + label).join('@' + phone); mentions.push(phone); }
+  }
+  return { text: out, mentions };
+}
+document.addEventListener('input', (e) => { if (e.target.id === 'gp-reply') paintMention(); });
+document.addEventListener('click', (e) => {
+  const li = e.target.closest('#gp-mention-pick [data-mention]');
+  if (li) { pickMention(Number(li.dataset.mention)); return; }
+  if (!e.target.closest('#gp-mention-pick') && e.target.id !== 'gp-reply' && $('#gp-mention-pick')) $('#gp-mention-pick').hidden = true;
+});
+document.addEventListener('keydown', (e) => {
+  const ul = $('#gp-mention-pick');
+  if (e.target.id !== 'gp-reply' || !ul || ul.hidden || !mention.items.length) return;
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); mention.sel = (mention.sel + (e.key === 'ArrowDown' ? 1 : -1) + mention.items.length) % mention.items.length; paintMention(); }
+  else if ((e.key === 'Enter' && !e.shiftKey) || e.key === 'Tab') { e.preventDefault(); e.stopImmediatePropagation(); pickMention(mention.sel); }
+  else if (e.key === 'Escape') { e.preventDefault(); ul.hidden = true; }
+}, true);
+// "@5531…" no texto (nossas mensagens e as dos membros) aparece com o nome, como no WhatsApp
+function mentionsHtml(html) {
+  const members = details[state.current]?.members || [];
+  return html.replace(/@(\d{10,15})\b/g, (all, phone) => {
+    const m = members.find((x) => x.phone === phone);
+    return `<span class="gp-at">@${esc(m ? (m.me ? 'Connect' : m.name || fmtPhone(phone)) : fmtPhone(phone))}</span>`;
+  });
+}
 
 // ---- menu da mensagem, igual ao do WhatsApp
 const EDIT_MS = 15 * 60 * 1000; const REVOKE_MS = 48 * 3600 * 1000;

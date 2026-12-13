@@ -1100,3 +1100,6 @@ span.st-pill{padding-right:12px}
 .msg.is-sticker.out{margin-left:auto}
 .msg.is-sticker::before,.msg.is-sticker::after{display:none!important}
 .msg.is-sticker time{background:rgba(255,255,255,.85);border-radius:8px;padding:1px 6px;display:table;margin:2px 0 0 auto}
+/* 1.21.0: @menção nos grupos */
+.mention-pick li.sel{background:#eef5f0}
+.gp-at{color:#12804A;font-weight:600}

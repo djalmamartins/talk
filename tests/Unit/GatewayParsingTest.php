@@ -255,5 +255,19 @@ final class GatewayParsingTest extends TestCase
             'location' => ['latitude' => -19.5, 'longitude' => -43.5]]]]]]]]]);
         $this->assertSame('-19.5,-43.5', $this->cloud()->parseWebhook($cloud)[0]->body);
     }
+
+    public function test_evolution_marca_pessoas_no_grupo(): void
+    {
+        // 1.21.0: @menção vai no campo "mentioned" da Evolution v2, também respondendo (citação)
+        $http = new FakeHttpClient();
+        $gw = new EvolutionGateway(['base_url' => 'http://evo', 'instance' => 'i', 'api_key' => 'k', 'webhook_secret' => 's'], $http);
+        $gw->sendGroupText('120363@g.us', 'Oi @5531966665555', null, ['5531966665555']);
+        $this->assertSame(['number' => '120363@g.us', 'text' => 'Oi @5531966665555', 'mentioned' => ['5531966665555']], $http->calls[0]['body']);
+        $gw->sendGroupText('120363@g.us', 'Oi @5531966665555', ['id' => 'G1', 'text' => 'x'], ['5531966665555']);
+        $this->assertSame(['5531966665555'], $http->calls[1]['body']['mentioned']);
+        $this->assertSame('G1', $http->calls[1]['body']['quoted']['key']['id']);
+        $gw->sendGroupText('120363@g.us', 'sem marcação');
+        $this->assertArrayNotHasKey('mentioned', $http->calls[2]['body']);
+    }
 }
 
