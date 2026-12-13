@@ -94,7 +94,7 @@ No Talk, entre com o e-mail e a senha do ERP do supervisor (ou **Entrar pelo Con
 - **Faltou luz ou internet:** tudo volta sozinho quando o Pi religa.
 - **Ver se está tudo ligado:** `cd ~/talk/deploy && sudo docker compose ps` e `https://talk.connectcondominios.com.br/health`.
 - **Ver os logs:** `sudo docker compose logs --tail 50 app worker whatsapp`.
-- **Atualizar:** `cd ~/talk && git pull && bash deploy/instalar-pi.sh`.
+- **Atualizar:** siga `docs/atualizar-pi.md` (backup, `git checkout main && git pull`, `bash deploy/instalar-pi.sh`, conferir e, se precisar, voltar).
 - **Backup:** todo dia às 2h, do Talk e do motor do WhatsApp, em `BACKUP_DIR` (padrão `deploy/backups`). Ligue um
   pendrive ou HD externo e ponha o caminho dele em `BACKUP_COPY_DIR` no `.env`: cada cópia vai também para lá. Uma vez
   por semana, leve uma cópia para fora do escritório. Restaurar: `docs/producao.md`, seção "Restaurar".
