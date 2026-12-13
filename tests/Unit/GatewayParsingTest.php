@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace ConnectTalk\Tests\Unit;
 
 use ConnectTalk\Domain\InboundMessage;
+use ConnectTalk\Domain\IncomingCall;
 use ConnectTalk\Domain\StatusUpdate;
 use ConnectTalk\Gateway\CloudApiGateway;
 use ConnectTalk\Gateway\EvolutionGateway;
@@ -269,5 +270,33 @@ final class GatewayParsingTest extends TestCase
         $gw->sendGroupText('120363@g.us', 'sem marcação');
         $this->assertArrayNotHasKey('mentioned', $http->calls[2]['body']);
     }
-}
 
+    public function test_evolution_le_ligacao_recebida_so_no_offer(): void
+    {
+        $gw = new EvolutionGateway(['base_url' => 'http://evo', 'instance' => 'i', 'api_key' => 'k', 'webhook_secret' => 's'], new FakeHttpClient());
+        $call = fn (array $d) => $gw->parseWebhook(json_encode(['event' => 'call', 'data' => $d + ['id' => 'CALL1', 'from' => '5531999998888@s.whatsapp.net']]));
+        $items = $call(['status' => 'offer', 'isVideo' => true]);
+        $this->assertEquals([new IncomingCall('CALL1', '5531999998888', true)], $items);
+        $this->assertEquals([new IncomingCall('CALL1', '5531999998888', false)], $call(['status' => 'offer', 'from' => '5531999998888:7@s.whatsapp.net']));
+        $this->assertSame([], $call(['status' => 'reject']));      // fim da mesma ligação
+        $this->assertSame([], $call(['status' => 'terminate']));
+        $this->assertSame([], $call(['status' => 'offer', 'isGroup' => true]));
+        $this->assertSame([], $call(['status' => 'offer', 'from' => '123456789@lid'])); // sem telefone
+    }
+
+    public function test_evolution_configura_recusa_de_ligacao_sem_mexer_no_resto(): void
+    {
+        $http = new FakeHttpClient();
+        $http->responses = [
+            ['status' => 200, 'body' => '{"rejectCall":false,"msgCall":"","groupsIgnore":false,"alwaysOnline":true,"readMessages":false,"readStatus":false,"syncFullHistory":false,"wavoipToken":null}'],
+            ['status' => 201, 'body' => '{}'],
+        ];
+        $gw = new EvolutionGateway(['base_url' => 'http://evo', 'instance' => 'i', 'api_key' => 'k', 'webhook_secret' => 's'], $http);
+        $this->assertTrue($gw->setCallSettings('Não atendemos ligação.'));
+        $this->assertSame('http://evo/settings/find/i', $http->calls[0]['url']);
+        $this->assertSame('http://evo/settings/set/i', $http->calls[1]['url']);
+        $this->assertSame(['rejectCall' => true, 'msgCall' => 'Não atendemos ligação.', 'groupsIgnore' => false, 'alwaysOnline' => true,
+            'readMessages' => false, 'readStatus' => false, 'syncFullHistory' => false], $http->calls[1]['body']);
+        $this->assertContains('CALL', EvolutionGateway::WEBHOOK_EVENTS);
+    }
+}

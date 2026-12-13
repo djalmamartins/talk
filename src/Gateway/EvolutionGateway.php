@@ -6,6 +6,7 @@ namespace ConnectTalk\Gateway;
 use ConnectTalk\Domain\GroupMessage;
 use ConnectTalk\Domain\GroupPollVote;
 use ConnectTalk\Domain\InboundMessage;
+use ConnectTalk\Domain\IncomingCall;
 use ConnectTalk\Domain\MessageEvent;
 use ConnectTalk\Domain\SendResult;
 use ConnectTalk\Domain\StatusUpdate;
@@ -18,8 +19,8 @@ use ConnectTalk\Http\HttpClient;
 final class EvolutionGateway implements WhatsAppGateway, GroupMessenger, ProfilePictures, MessageControls
 {
     /** @param ?\Closure $sleep pausa entre as tentativas de pegar o QR (nos testes, nenhuma) */
-    /** Eventos que o Talk ouve (1.13.0: + mensagem editada e apagada para todos). */
-    public const WEBHOOK_EVENTS = ['MESSAGES_UPSERT', 'MESSAGES_UPDATE', 'MESSAGES_EDITED', 'MESSAGES_DELETE', 'CONNECTION_UPDATE'];
+    /** Eventos que o Talk ouve (1.13.0: + mensagem editada e apagada para todos; 1.22.0: + ligação recusada). */
+    public const WEBHOOK_EVENTS = ['MESSAGES_UPSERT', 'MESSAGES_UPDATE', 'MESSAGES_EDITED', 'MESSAGES_DELETE', 'CONNECTION_UPDATE', 'CALL'];
 
     public function __construct(private array $config, private HttpClient $http, private int $qrWaitSeconds = 10, private ?\Closure $sleep = null)
     {
@@ -85,6 +86,27 @@ final class EvolutionGateway implements WhatsAppGateway, GroupMessenger, Profile
             'events' => self::WEBHOOK_EVENTS,
         ]], ['apikey' => (string) $this->config['api_key']]);
         return $w['status'] < 300;
+    }
+
+    /**
+     * Ligações (1.22.0): a própria Evolution recusa a chamada na hora (rejectCall) e responde com $message (msgCall).
+     * A rota settings/set exige todas as opções, então lê as atuais e só troca as duas (grupos continuam chegando).
+     */
+    public function setCallSettings(string $message): bool
+    {
+        $key = ['apikey' => (string) $this->config['api_key']];
+        $now = $this->http->request('GET', $this->instanceUrl('settings/find'), null, $key);
+        $cur = $now['status'] < 300 ? (json_decode($now['body'], true) ?: []) : [];
+        $bool = static fn (string $k): bool => (bool) ($cur[$k] ?? false);
+        $body = [
+            'rejectCall' => true, 'msgCall' => $message,
+            'groupsIgnore' => $bool('groupsIgnore'), 'alwaysOnline' => $bool('alwaysOnline'), 'readMessages' => $bool('readMessages'),
+            'readStatus' => $bool('readStatus'), 'syncFullHistory' => $bool('syncFullHistory'),
+        ];
+        if (is_string($cur['wavoipToken'] ?? null) && $cur['wavoipToken'] !== '') {
+            $body['wavoipToken'] = $cur['wavoipToken'];
+        }
+        return $this->http->postJson($this->instanceUrl('settings/set'), $body, $key)['status'] < 300;
     }
 
     private function instanceUrl(string $path): string
@@ -199,6 +221,12 @@ final class EvolutionGateway implements WhatsAppGateway, GroupMessenger, Profile
             if (!is_array($d)) {
                 continue;
             }
+            if ($event === 'call') {
+                if (($c = self::call($d)) !== null) {
+                    $out[] = $c;
+                }
+                continue;
+            }
             if ($event === 'messages.edited') {
                 // protocolMessage: REVOKE (apagou para todos) ou MESSAGE_EDIT (editou), com a chave da mensagem alvo
                 if (($e = self::protocolEvent($d)) !== null) {
@@ -303,6 +331,22 @@ final class EvolutionGateway implements WhatsAppGateway, GroupMessenger, Profile
             }
         }
         return $out;
+    }
+
+    /**
+     * Ligação recebida (evento CALL do Baileys: id, from, status, isVideo, isGroup). Só o "offer" (começou a tocar)
+     * conta; os avisos seguintes da mesma chamada (reject, terminate, timeout) e as de grupo ficam de fora. O número vem
+     * em "from"; se ainda for um LID (código interno), não dá para achar a pessoa e a ligação é ignorada.
+     */
+    private static function call(array $d): ?IncomingCall
+    {
+        $from = (string) ($d['from'] ?? '');
+        if (strtolower((string) ($d['status'] ?? '')) !== 'offer' || !empty($d['isGroup']) || empty($d['id'])
+            || !str_ends_with($from, '@s.whatsapp.net')) {
+            return null;
+        }
+        $phone = explode(':', explode('@', $from)[0])[0]; // "5531…:12@s.whatsapp.net" (aparelho) vira só o número
+        return $phone !== '' ? new IncomingCall((string) $d['id'], $phone, (bool) ($d['isVideo'] ?? false)) : null;
     }
 
     /** Mensagem de grupo: quem escreveu, o texto, quem foi marcado e a qual mensagem respondeu. */

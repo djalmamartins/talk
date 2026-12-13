@@ -1,5 +1,23 @@
 # Changelog
 
+## [1.23.0] — 2026-12-13 — recusar ligações com aviso
+Pedido do Djalma em 13/12/2026: "quando alguém ligar, falar que não recebe chamada de vídeo nem ligação".
+### Adicionado
+- Número de QR Code recusa na hora ligação de voz e chamada de vídeo e responde com um aviso. Quem faz é a própria
+  Evolution (`rejectCall` + `msgCall` em `settings/set`), então funciona mesmo se o Talk demorar a receber o webhook.
+  O Talk manda essas configurações ao conectar o número, ao salvar o aviso e sempre que o worker sobe (junto com o
+  webhook, que agora ouve também o evento `CALL`). As outras opções da instância (grupos etc.) continuam como estão.
+- Texto padrão: "Olá! Este número não recebe ligações nem chamadas de vídeo. Mas pode falar com a gente por mensagem
+  aqui mesmo, que vamos te atender. 😊". Cada número pode ter o seu em Conexão WhatsApp → ⚙ → "Aviso para quem ligar
+  neste número" (em branco = padrão). A lista dos números mostra o aviso em uso.
+- Na conversa aparece o balão "📞 Ligação de voz recusada" (ou "🎥 Chamada de vídeo recusada") e a cópia do aviso que
+  saiu. Sem conversa aberta, a ligação abre uma na fila, como uma mensagem; ligar de novo numa conversa aberta não
+  conta como resposta ao menu nem muda o setor.
+- Migração `043_recusar_ligacoes.sql` (coluna `talk_channels.call_reply`).
+### Observação
+- Ligação de quem o WhatsApp só identifica pelo LID (sem telefone) é recusada pela Evolution, mas não entra na conversa.
+- Número da API oficial (Meta) não recebe ligação: nada muda nele.
+
 ## [1.21.2] — 2026-12-13 — um só esc() para todas as telas
 Revisão geral de 13/12/2026, item 9 (parte 1).
 ### Alterado

@@ -805,6 +805,8 @@ dialog.tk-modal::backdrop{background:rgba(17,21,18,.38)}
 .ck-fwd{display:block;font-size:12px;font-style:italic;color:var(--muted);margin-bottom:2px}
 .ck-edited{font-style:italic}
 .ck-deleted{font-style:italic;color:var(--muted)}
+.msg.is-call .ck-call{display:block;font-weight:600}
+.msg.is-call small.meta{display:block;font-size:.78em;margin-top:2px}
 .msg.is-deleted{opacity:.85}
 .ck-reactions{position:absolute;bottom:-12px;left:8px;display:inline-flex;align-items:center;gap:2px;background:#fff;border-radius:12px;padding:1px 6px;font-size:13px;box-shadow:0 1px 3px rgba(0,0,0,.18);white-space:nowrap}
 .msg.out .ck-reactions{left:auto;right:8px}
