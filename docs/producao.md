@@ -86,11 +86,17 @@ As migrations rodam sozinhas ao subir o `app`. Antes de atualizar, faça um back
   - Cada pasta tem `banco.sql.gz` (o banco inteiro), `arquivos.tar.gz` (fotos, áudios e PDFs das
     conversas) e `SHA256SUMS` (para conferir se o arquivo não corrompeu).
   - Guarda `BACKUP_KEEP_DAYS` dias (padrão 14).
-- **Na hora:** `docker compose exec backup bash /scripts/backup.sh`.
-- **Copie a pasta `deploy/backups` para fora do PC** (HD externo, Google Drive, outro computador).
-  Backup que fica só no mesmo PC não protege contra defeito no disco.
-- As sessões dos números de QR Code ficam no volume `whatsapp_db` e não entram no backup. Se ele se
-  perder, basta ler o QR Code de novo em "Conexão WhatsApp".
+- **Motor do WhatsApp (1.18.5):** na mesma hora, o serviço `backup-whatsapp` guarda em
+  `backups/whatsapp-AAAAMMDD-HHMM/` o banco da Evolution (`evolution.sql.gz`) e a pasta das instâncias
+  (`instancias.tar.gz`): são as sessões dos números de QR Code. Com elas, um aparelho novo volta a receber
+  mensagens sem ler o QR Code de novo (se a sessão não tiver vencido no celular).
+- **Segundo disco (1.18.5):** com `BACKUP_COPY_DIR` no `.env` (ex.: `/media/backup/talk`, um pendrive ou HD
+  externo), cada cópia vai também para lá, e as velhas são apagadas do mesmo jeito. Se o disco não estiver
+  ligado, o log do serviço avisa com "ERRO: não consegui copiar".
+- **Na hora:** `docker compose exec backup bash /scripts/backup.sh` e
+  `docker compose exec backup-whatsapp sh /scripts/backup-whatsapp.sh`.
+- **Uma vez por semana, leve uma cópia para fora do escritório** (Google Drive, outro computador).
+  Backup que fica só no mesmo lugar não protege contra roubo, incêndio ou raio.
 - O `.env` **não** entra no backup, porque tem as senhas e a `TALK_KEY`. Guarde-o à parte.
 
 ## Restaurar um backup
@@ -104,6 +110,13 @@ docker compose start app worker
   pelos da cópia.
 - Testado em 14/11/2026: as tabelas, os registros e os arquivos voltaram como estavam no momento
   da cópia.
+
+Sessões do WhatsApp (num aparelho novo, depois do `restore.sh`):
+```bash
+./restore-whatsapp.sh backups/whatsapp-20261215-0200
+```
+- Para o motor, troca as sessões pelas da cópia e sobe o motor de novo. Confira em "Conexão WhatsApp";
+  se algum número aparecer desconectado, leia o QR Code de novo.
 
 ## Segurança
 - Só as portas 80 e 443 ficam abertas, e apenas pelo Caddy. O banco não tem porta exposta.
