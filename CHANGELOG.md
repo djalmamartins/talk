@@ -1,5 +1,14 @@
 # Changelog
 
+## [Próxima] — teste de carga e mensagem perdida em rajada
+
+- **Teste de carga** (`tools/carga/rodar.sh`, `bin/teste-carga.php`, `deploy/carga/`): sobe uma instalação separada
+  e simula o WhatsApp mandando mensagens e 3 atendentes com a tela aberta. Mede o tempo do webhook, o tempo para a
+  mensagem aparecer na tela, o tempo das telas, os erros e o uso de CPU e memória. Resultado e como rodar no Pi em
+  `docs/teste-de-carga.md`. O pedido (5000 mensagens de 1000 contatos em 1 hora, com 3 atendentes) passou sem nenhum erro.
+- **Correção:** com 15 ou mais mensagens por segundo de contatos novos, duas entradas travavam uma à outra no banco
+  (deadlock) e a mensagem se perdia com erro 500. Agora a entrada tenta de novo, até 6 vezes (`Db::transactionRetrying`).
+
 ## [1.18.3] — 2026-12-13 — rabinho no balão
 Djalma (12/12/2026): "tem como colocar o rabinho no balão".
 ### Alterado
