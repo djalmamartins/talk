@@ -1,6 +1,6 @@
 // Connect Talk — avatar com a foto do perfil do WhatsApp (1.13.0). Mostra as iniciais e, por cima, a foto guardada no
 // Talk (/media/foto/…); se a pessoa não tem foto ou a foto não carrega, ficam as iniciais.
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+import { esc } from './esc.js';
 export const initials = (n) => (n || '?').replace(/\(.*\)/, '').trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase() || '?';
 /** Endereço da foto: kind 'contato' ou 'grupo'; at = quando a foto mudou (vazio = sem foto). */
 export const photoUrl = (kind, id, at) => (id && at ? `/media/foto/${kind}/${id}?v=${String(at).replace(/\D/g, '')}` : '');

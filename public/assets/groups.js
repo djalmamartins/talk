@@ -6,7 +6,7 @@ import { bindEmojiPicker, bindPlusMenu, closeMsgMenu, composerHtml, contactDialo
 // responde no grupo e vê em destaque (verde) quando alguém marca a Connect. Enquete só existe aqui.
 const csrf = document.querySelector('meta[name=csrf]').content;
 const $ = (s, el = document) => el.querySelector(s);
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+import { esc } from './esc.js';
 const params = new URLSearchParams(location.search);
 const state = { group: null, assemblies: [], q: '', marks: params.get('marcacoes') === '1', current: params.get('g') ? Number(params.get('g')) : null, replyTo: null, msgs: [], canSend: true };
 const fmtPhone = (p) => { const m = String(p ?? '').match(/^55(\d{2})(\d{4,5})(\d{4})$/); return m ? `(${m[1]}) ${m[2]}-${m[3]}` : (p || ''); };
