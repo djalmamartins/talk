@@ -239,4 +239,21 @@ final class GatewayParsingTest extends TestCase
         $this->assertSame('5531987235451', $gw->parseWebhook($body(['remoteJid' => '187743727853723@lid', 'senderPn' => '5531987235451@s.whatsapp.net']))[0]->fromPhone);
         $this->assertSame('5531987235451', $gw->parseWebhook($body(['remoteJid' => '5531987235451@s.whatsapp.net']))[0]->fromPhone);
     }
+
+    public function test_localizacao_guarda_coordenadas_e_nome_do_lugar(): void
+    {
+        // 1.20.1: a tela monta o cartão com o link do mapa a partir da primeira linha
+        $gw = new EvolutionGateway(['base_url' => 'http://evo', 'instance' => 'i', 'api_key' => 'k', 'webhook_secret' => 's'], new FakeHttpClient());
+        $payload = json_encode(['event' => 'messages.upsert', 'data' => ['key' => ['remoteJid' => '5531999998888@s.whatsapp.net', 'fromMe' => false, 'id' => 'L1'],
+            'message' => ['locationMessage' => ['degreesLatitude' => -19.93245, 'degreesLongitude' => -43.93812, 'name' => 'Portaria', 'address' => 'Rua A, 1']]]]);
+        $this->assertSame("-19.93245,-43.93812\nPortaria — Rua A, 1", $gw->parseWebhook($payload)[0]->body);
+        $live = json_encode(['event' => 'messages.upsert', 'data' => ['key' => ['remoteJid' => '5531999998888@s.whatsapp.net', 'fromMe' => false, 'id' => 'L2'],
+            'message' => ['liveLocationMessage' => ['degreesLatitude' => -19.9, 'degreesLongitude' => -43.9]]]]);
+        $this->assertSame('location', $gw->parseWebhook($live)[0]->type);
+        $this->assertSame('-19.9,-43.9', $gw->parseWebhook($live)[0]->body);
+        $cloud = json_encode(['entry' => [['changes' => [['value' => ['messages' => [['from' => '5531999998888', 'id' => 'wamid.L', 'type' => 'location',
+            'location' => ['latitude' => -19.5, 'longitude' => -43.5]]]]]]]]]);
+        $this->assertSame('-19.5,-43.5', $this->cloud()->parseWebhook($cloud)[0]->body);
+    }
 }
+

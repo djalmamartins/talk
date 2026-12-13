@@ -1,6 +1,6 @@
 import { aviso, confirmar, perguntar } from './dialog.js';
 import { avatar, photoUrl } from './avatar.js';
-import { bindEmojiPicker, bindPlusMenu, closeMsgMenu, composerHtml, contactDialog, copyText, flash, forwardDialog, icon, menuButton, openMsgMenu,
+import { bindEmojiPicker, bindPlusMenu, closeMsgMenu, composerHtml, contactDialog, copyText, flash, forwardDialog, icon, menuButton, openMsgMenu, locationHtml, isSticker,
   reactionsHtml, recExt, syncComposer, voiceBubble, VoiceRecorder, wireVoice } from './chat-kit.js';
 // Connect Talk — Grupos (1.12.0). Grupo nunca abre atendimento nem entra na fila: aqui a equipe acompanha,
 // responde no grupo e vê em destaque (verde) quando alguém marca a Connect. Enquete só existe aqui.
@@ -79,6 +79,7 @@ function mediaHtml(m) {
   if (md.state === 'pending') return '<div class="media-off">⏳ Baixando arquivo…</div>';
   if (md.state === 'failed') return '<div class="media-off">⚠ Arquivo indisponível no WhatsApp. Veja no celular da Connect.</div>';
   const url = md.url;
+  if (isSticker(m.type, md.mime, m.body)) return `<img class="media-sticker" src="${url}" alt="Figurinha" loading="lazy">`;
   if (m.type === 'image') return `<a href="${url}" target="_blank" rel="noopener"><img class="media-img" src="${url}" alt="${esc(md.name || 'imagem')}" loading="lazy"></a>`;
   if (m.type === 'video') return `<video class="media-video" controls preload="metadata" src="${url}"></video>`;
   if (m.type === 'audio') {
@@ -107,14 +108,15 @@ function bubble(m, prev, next) {
   const body = m.deleted ? `<span class="ck-deleted">🚫 ${m.direction === 'out' ? 'A Connect apagou esta mensagem' : 'Mensagem apagada'}</span>`
     : m.type === 'poll' && m.poll ? pollBody(m.poll) : m.type === 'text' || m.type === 'contact' || m.type === 'poll' ? esc(m.body || '')
       : media ? `${media}${m.body && m.type !== 'document' && !isVoice ? `<div>${esc(m.body)}</div>` : ''}`
-        : `<span class="gp-type">${TYPE[m.type] || 'Mensagem'}</span>${m.body ? `<br>${esc(m.body)}` : ''}${m.type !== 'location' ? '<small class="meta gp-phone-only">Veja no celular da Connect.</small>' : ''}`;
+        : m.type === 'location' ? locationHtml(m.body)
+        : `<span class="gp-type">${TYPE[m.type] || 'Mensagem'}</span>${m.body ? `<br>${esc(m.body)}` : ''}<small class="meta gp-phone-only">Veja no celular da Connect.</small>`;
   const who = m.direction === 'in'
     ? `<b class="gp-who" style="--h:${hue(m.sender_key || m.sender)}">${esc(m.sender || 'Participante')}${m.sender_phone && m.sender !== m.sender_phone ? ` <small>${esc(fmtPhone(m.sender_phone))}</small>` : ''}</b>` : `<b class="gp-who">${esc(m.sender || 'Connect')}</b>`;
   const quote = m.reply_to ? `<blockquote class="gp-quote ck-quote" data-goto="${m.reply_to.id}"><b>${esc(m.reply_to.sender || 'Connect')}</b>${m.reply_to.body === null ? '<i>Mensagem apagada</i>' : esc((m.reply_to.body || '').slice(0, 140))}</blockquote>` : '';
   const flag = m.mention ? `<span class="gp-flag${m.handled ? ' done' : ''}">${m.handled ? 'Marcou a Connect · respondido' : 'Marcou a Connect'}</span>` : '';
   const st = m.direction === 'out' ? (m.status === 'failed' ? ` · <span class="gp-fail" title="${esc(m.error || '')}">não enviada</span>` : m.status === 'sending' ? ' · enviando' : '') : '';
   const compact = !m.deleted && (m.type === 'text' || m.type === 'contact') && !m.reply_to && !m.forwarded && (m.body || '').length < 400;
-  return `<div class="msg ${m.direction}${firstOfRun ? '' : ' cont'}${compact ? ' compact' : ''}${m.mention ? ' gp-mention' : ''}${m.mention && !m.handled ? ' open' : ''}${media ? ' has-media' : ''}${isVoice ? ' is-voice' : ''}${m.deleted ? ' is-deleted' : ''}" data-id="${m.id}">
+  return `<div class="msg ${m.direction}${firstOfRun ? '' : ' cont'}${compact ? ' compact' : ''}${m.mention ? ' gp-mention' : ''}${m.mention && !m.handled ? ' open' : ''}${media ? ' has-media' : ''}${isVoice ? ' is-voice' : ''}${media.startsWith('<img class="media-sticker') ? ' is-sticker' : ''}${m.deleted ? ' is-deleted' : ''}" data-id="${m.id}">
     ${lastOfRun ? `<span class="gp-av">${avatar(initials(m.sender || '?'), memberPhoto(m))}</span>` : ''}${m.deleted ? '' : menuButton()}${flag}${firstOfRun ? who : ''}${m.forwarded ? '<span class="ck-fwd">↪ Encaminhada</span>' : ''}${quote}<div class="gp-body${m.type === 'poll' ? ' gp-poll-body' : ''}">${body}</div>
     <time>${m.edited ? '<span class="ck-edited">editada</span> ' : ''}${esc(hhmm(m.created_at))}${st}</time>${m.deleted ? '' : `<span class="gp-hover">
       <button type="button" data-hv="forward" title="Encaminhar" aria-label="Encaminhar">${icon('forward')}</button>

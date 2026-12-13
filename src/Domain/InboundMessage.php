@@ -20,4 +20,14 @@ final class InboundMessage
         public readonly ?string $quotedId = null,
     ) {
     }
+
+    /**
+     * Texto guardado de uma localização (1.20.1): "lat,lng" na primeira linha (a tela monta o link do mapa) e, se vier,
+     * o nome e o endereço do lugar na segunda.
+     */
+    public static function locationBody(mixed $lat, mixed $lng, ?string $name = null, ?string $address = null): string
+    {
+        $place = trim(implode(' — ', array_filter([trim((string) $name), trim((string) $address)], static fn ($x) => $x !== '')));
+        return sprintf('%s,%s', is_numeric($lat) ? (float) $lat : '', is_numeric($lng) ? (float) $lng : '') . ($place !== '' ? "\n" . mb_substr($place, 0, 300) : '');
+    }
 }

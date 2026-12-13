@@ -1089,3 +1089,14 @@ span.st-pill{padding-right:12px}
 .cp-starred li>span:nth-child(2){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cp-starred li:hover{background:#eef5f0}
 .cp-starred time{font-size:11px;color:var(--muted,#667)}
+/* 1.20.1: localização e figurinha recebidas, como no WhatsApp */
+.ck-loc{display:flex;gap:10px;align-items:center;min-width:220px;max-width:300px;padding:10px 12px;margin:2px 0 4px;border-radius:10px;background:rgba(18,128,74,.08);color:inherit;text-decoration:none}
+.ck-loc:hover{background:rgba(18,128,74,.14)}
+.ck-loc-pin{font-size:26px;line-height:1}
+.ck-loc b{display:block;font-weight:600}
+.ck-loc small{display:block;color:#12804A;font-size:12px}
+.media-sticker{display:block;width:150px;height:150px;object-fit:contain}
+.msg.is-sticker{background:transparent!important;box-shadow:none!important;padding:0;width:150px;max-width:150px}
+.msg.is-sticker.out{margin-left:auto}
+.msg.is-sticker::before,.msg.is-sticker::after{display:none!important}
+.msg.is-sticker time{background:rgba(255,255,255,.85);border-radius:8px;padding:1px 6px;display:table;margin:2px 0 0 auto}

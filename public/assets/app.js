@@ -1,7 +1,7 @@
 import { aviso, confirmar, perguntar } from './dialog.js';
 import { avatar, initials, photoUrl } from './avatar.js';
 import { bindEmojiPicker, bindPlusMenu, closeMsgMenu, composerHtml, contactDialog, copyText, flash, forwardDialog,
-  menuButton, openMsgMenu, reactionsHtml, recExt, syncComposer, voiceBubble, VoiceRecorder, wireVoice } from './chat-kit.js';
+  menuButton, openMsgMenu, locationHtml, isSticker, reactionsHtml, recExt, syncComposer, voiceBubble, VoiceRecorder, wireVoice } from './chat-kit.js';
 // Connect Talk — caixa de entrada (JS puro, sem build)
 const csrf = document.querySelector('meta[name=csrf]').content;
 const isLab = document.body.dataset.lab === '1';
@@ -209,10 +209,11 @@ function renderMsg(m) {
   const label = m.direction === 'internal' ? (m.type === 'transfer' ? '🔀 ' : m.type === 'status' ? '🔁 ' : m.type === 'resolution' ? '✅ ' : '📝 ') : m.type === 'rating' ? '<span class="rating-tag">⭐ Avaliação</span> ' : m.type === 'sac_reply' ? '<span class="rating-tag" title="Resposta da equipe no SAC do Connect ERP, enviada ao cliente">🎫 SAC</span> ' : '';
   const media = renderMedia(m);
   const voice = media.startsWith('<div class="vb"');
-  const text = voice || (media && m.type === 'document' && m.direction === 'in') ? '' : waFormat(esc(m.body)); // documento recebido: o corpo é o nome
+  const text = voice || (media && m.type === 'document' && m.direction === 'in') ? '' : m.type === 'location' ? locationHtml(m.body) : waFormat(esc(m.body));
+  const sticker = isSticker(m.type, m.media_mime, m.body) && media.startsWith('<img'); // documento recebido: o corpo é o nome
   const quote = m.reply_to ? `<blockquote class="ck-quote" data-goto="${m.reply_to.id}"><b>${m.reply_to.direction === 'out' ? 'Você' : esc(state.contact?.name || 'Cliente')}</b>${m.reply_to.body === null && m.reply_to.type === 'text' ? '<i>Mensagem apagada</i>' : esc(waPlain(m.reply_to.body || ({ image: '📷 Foto', audio: '🎤 Áudio', video: '🎬 Vídeo', document: '📄 Documento' }[m.reply_to.type] || '')).slice(0, 160))}</blockquote>` : '';
   const menu = m.direction !== 'internal' ? menuButton() : '';
-  return `<div class="msg ${m.direction}${media ? ' has-media' : ''}${voice ? ' is-voice' : ''}" data-id="${m.id}">${menu}${m.forwarded ? '<span class="ck-fwd">↪ Encaminhada</span>' : ''}${m.direction === 'internal' ? who : ''}${quote}${label}${media}${text}${time}${reactionsHtml(m.reaction_in ? { [m.reaction_in]: 1 } : null, m.reaction_out)}</div>`;
+  return `<div class="msg ${m.direction}${media ? ' has-media' : ''}${voice ? ' is-voice' : ''}${sticker ? ' is-sticker' : ''}" data-id="${m.id}">${menu}${m.forwarded ? '<span class="ck-fwd">↪ Encaminhada</span>' : ''}${m.direction === 'internal' ? who : ''}${quote}${label}${media}${text}${time}${reactionsHtml(m.reaction_in ? { [m.reaction_in]: 1 } : null, m.reaction_out)}</div>`;
 }
 const kb = (n) => (n > 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
 function renderMedia(m) {
@@ -220,6 +221,7 @@ function renderMedia(m) {
   if (m.media_path.startsWith('failed:')) return '<div class="media-off">⚠ Arquivo indisponível no WhatsApp</div>';
   if (!m.media_path.startsWith('media/')) return '<div class="media-off">⏳ Baixando arquivo…</div>';
   const url = `/media/${m.id}`;
+  if (isSticker(m.type, m.media_mime, m.body)) return `<img class="media-sticker" src="${url}" alt="Figurinha" loading="lazy">`;
   if (m.type === 'image') return `<a href="${url}" target="_blank" rel="noopener"><img class="media-img" src="${url}" alt="${esc(m.media_name || 'imagem')}" loading="lazy"></a>`;
   // Áudio de voz do WhatsApp é Ogg/Opus: o Safari (Mac e iPad) pode não tocar, então ele cai na cópia em M4A
   if (m.type === 'audio') {
