@@ -47,6 +47,8 @@ $boletosEvery = max(30, (int) $app['env']('BOLETOS_SYNC_SECONDS', '60')); // bol
 $lastPhotos = 0; // foto do perfil do WhatsApp de contatos e grupos (1.13.0)
 $photosOn = $app['env']('PROFILE_PHOTOS', 'on') !== 'off';
 $lastBeat = 0;
+$lastPurge = 0; // limpeza dos eventos do tempo real com mais de EVENTS_KEEP_DAYS dias (1.18.4)
+$keepDays = max(1, (int) $app['env']('EVENTS_KEEP_DAYS', '7'));
 $errors = 0;
 $stop = false;
 if (function_exists('pcntl_async_signals')) {
@@ -85,6 +87,13 @@ while (!$stop) {
         if (time() - $lastPolls >= 30) {
             $lastPolls = time();
             $app['groups']->syncErp();
+        }
+        if (time() - $lastPurge >= 3600) {
+            $lastPurge = time();
+            $gone = $app['events']->purge($keepDays);
+            if ($gone > 0) {
+                fwrite(STDOUT, "[talk-worker] $gone evento(s) do tempo real com mais de $keepDays dias apagados\n");
+            }
         }
         if ($photosOn && time() - $lastPhotos >= 10) {
             $lastPhotos = time();

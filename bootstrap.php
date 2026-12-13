@@ -160,6 +160,7 @@ return [
     'photos' => new \ConnectTalk\Service\ProfilePhotos($db, $gateways, $http, rtrim((string) $env('TALK_STORAGE', __DIR__ . '/storage'), '/'),
         (int) $env('PROFILE_PHOTO_HOURS', '24')),
     'sse' => new SseStream($db, $policy),
+    'events' => $events,
     'gateways' => $gateways,
     'jack' => $jack,
     'jack_monitor' => new \ConnectTalk\Jack\Monitor($db, $jack, $sacOn), // tela Serviço da Jack

@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.18.4] — 2026-12-13 — tempo real sem travar e Talk firme com o ERP fora do ar
+Revisão geral de 13/12/2026 (Djalma: "vamos melhorar tudo"), itens 1, 2, 3 e 6.
+### Corrigido
+- Tempo real: com 100 ou mais eventos seguidos que o atendente não vê (envio em massa, outro setor movimentado), a tela
+  dele parava de atualizar até recarregar. O stream agora anda até o fim de cada lote (`SseStream::batch`), avisa o
+  navegador até onde leu (linha só com `id:`) e, com lote cheio, lê de novo sem esperar.
+- ERP fora do ar deixava o Talk lento: cada clique e cada reconexão do tempo real esperavam o ERP de novo (até 10 s).
+  Agora, se o ERP não responde, a pessoa segue dentro e o Talk só pergunta de novo depois de 2 minutos; e toda conexão
+  (ERP, motor do WhatsApp, Meta) desiste em 3 s se o outro lado não atender (`CURLOPT_CONNECTTIMEOUT`).
+### Adicionado
+- O worker apaga, de hora em hora, os eventos do tempo real com mais de `EVENTS_KEEP_DAYS` dias (padrão 7). Antes a
+  tabela `talk_events` crescia para sempre no SSD do Pi. Sem migração.
+- Testes automáticos no GitHub (`.github/workflows/testes.yml`) em cada PR e na main: PHPUnit em MariaDB 11.4 e PHP 8.2,
+  sintaxe do PHP e das telas (JS) e os testes do app do celular.
+
 ## [1.18.3] — 2026-12-13 — rabinho no balão
 Djalma (12/12/2026): "tem como colocar o rabinho no balão".
 ### Alterado
