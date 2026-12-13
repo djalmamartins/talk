@@ -12,6 +12,7 @@ const TYPES = [
   'message.created',
   'message.ack',
   'message.media',
+  'group.message',
 ];
 
 /**

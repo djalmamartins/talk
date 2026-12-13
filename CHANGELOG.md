@@ -1,5 +1,24 @@
 # Changelog
 
+## [1.22.0] — 2026-12-13 — app do celular igual à web (app 1.3.0)
+Revisão geral de 13/12/2026, item 10. Só o app (`mobile/`); o servidor não muda.
+### Adicionado
+- Aba **Grupos**: a lista dos grupos do WhatsApp com busca e "Me marcaram", e o grupo com o nome de quem escreveu (cor
+  por pessoa), "@telefone" com o nome do membro, fotos, áudios, documentos, localização, figurinha, reações e enquete
+  (votos por opção). Responde com texto (toque e segure para citar), arquivo ou áudio de voz; "Marcar como vistas"
+  quando marcam a Connect. Atualiza sozinho pelo tempo real (`group.message`).
+- **2ª via do boleto** na conversa: lista os boletos em aberto do morador (do ERP) e um toque em Enviar manda ao
+  cliente, com o PDF quando o banco libera; mostra o motivo quando o contato não está no cadastro.
+- Localização em cartão com "Abrir no mapa" e figurinha sem balão, como na web (1.20.1).
+### Alterado
+- Cores verdes da web (1.10.1): destaque `#12804A`, balão enviado e fundo da conversa em verde clarinho. O ícone
+  continua grafite.
+- O áudio gravado no app vai como mensagem de voz (`voice=1`, Ogg/Opus), como na web; antes ia como arquivo de áudio.
+- *Negrito* do WhatsApp nas mensagens (a assinatura `*Nome:*` aparece em negrito, sem os asteriscos).
+### Testes
+- `npm test` (11 ok, com localização, figurinha, negrito e menção); `npx expo export --platform android` compila.
+  Telas conferidas no navegador (react-native-web) contra o Talk do laboratório. Falta testar num celular de verdade.
+
 ## [1.21.2] — 2026-12-13 — um só esc() para todas as telas
 Revisão geral de 13/12/2026, item 9 (parte 1).
 ### Alterado

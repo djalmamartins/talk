@@ -4,7 +4,7 @@ App dos atendentes da Connect, em React Native (Expo), na pasta [`mobile/`](../m
 [ADR 0007](decisions/0007-app-movel-react-native.md). Layout aprovado pelo Djalma em 27/11/2026 (padrão da lista de
 mensagens do iPhone, com as cores e o símbolo da Connect).
 
-## O que o app faz (app 1.2.0, Talk 1.8.0)
+## O que o app faz (app 1.3.0, Talk 1.22.0)
 
 | Aba / tela | O que mostra | Rota do Talk |
 |---|---|---|
@@ -12,7 +12,8 @@ mensagens do iPhone, com as cores e o símbolo da Connect).
 | Fila | Quem espera, filtro por setor, tempo de espera (fica laranja depois de `QUEUE_WARN_MINUTES`), botão Atender | `GET /api/queue`, `POST /api/conversations/{id}/accept` |
 | Meus | Minhas conversas: Todos, Não lidas, Aguardando, Encerrados; botão de lápis para Contatos e nova conversa | `GET /api/conversations?tab=mine` (e `closed`) |
 | Contatos | Busca por nome, telefone, condomínio ou unidade; ficha com o que veio do ERP, conversas anteriores e notas; "Mandar mensagem" e "Nova conversa com um número" | `GET /api/contacts`, `GET /api/contacts/{id}`, `POST /api/conversations/start` |
-| Conversa | Mensagens, foto inline (toque abre em tela cheia), áudio com tocador, documento e vídeo que abrem no visualizador do celular, nota interna, resposta com `/` para respostas rápidas, anexo (foto ou documento), gravar áudio (microfone), Atender, Transferir (setor, pessoa, motivo), Aguardando cliente, Encerrar, Reabrir | `GET /api/conversations/{id}`, `/media/{id}` (no iPhone, áudio do WhatsApp com `?como=m4a`) e as ações `reply`, `notes`, `attach`, `transfer`, `status`, `close`, `read` |
+| Conversa | Mensagens (com o *negrito* do WhatsApp), foto inline (toque abre em tela cheia), localização em cartão com "Abrir no mapa", figurinha sem balão, áudio com tocador, documento e vídeo que abrem no visualizador do celular, nota interna, resposta com `/` para respostas rápidas, anexo (foto ou documento), gravar áudio (microfone), Atender, Transferir (setor, pessoa, motivo), Aguardando cliente, 2ª via do boleto (lista do ERP e Enviar), Encerrar, Reabrir | `GET /api/conversations/{id}`, `/media/{id}` (no iPhone, áudio do WhatsApp com `?como=m4a`) e as ações `reply`, `notes`, `attach`, `transfer`, `status`, `charges`, `close`, `read` |
+| Grupos | Os grupos do WhatsApp, fora da fila: busca, filtro "Me marcaram", o grupo com nome de quem escreveu, "@telefone" com o nome, fotos, áudios, documentos, localização, figurinha, reações e enquete (só os votos; quem votou fica na web); responder (toque e segure para citar), anexo e áudio de voz; "Marcar como vistas" quando marcam a Connect | `GET /api/groups`, `GET /api/groups/{id}/messages`, `POST …/reply`, `…/attach`, `…/handled`, `/media/grupo/{id}` |
 | Avisos | O mesmo sino da web (fila, transferências, não lidas, agendamentos, avaliações) | `GET /api/notifications` |
 | Você | Nome, papel, setores, endereço do Talk, versão e Sair | `GET /api/me`, `POST /api/app/logout` |
 
@@ -39,10 +40,12 @@ mandou, e a conversa já fica com essa pessoa (fica registrada em Agendamentos c
 está se a pessoa não a vê.
 
 **Gravar áudio:** o botão do microfone aparece com o campo vazio. Grava em M4A (AAC, mono, 64 kbps), até 10 minutos; o
-Talk manda ao WhatsApp como mensagem de voz. O microfone só é pedido na primeira gravação.
+Talk converte para Ogg/Opus e manda ao WhatsApp como mensagem de voz (`voice=1`, igual à web; antes da 1.3.0 o app mandava
+como arquivo de áudio). Funciona no atendimento e nos grupos. O microfone só é pedido na primeira gravação.
 
 Ainda não está no app (fica na web): agendamentos, envio em massa, painel, equipe, conexões do WhatsApp, configurações,
-abrir chamado no SAC e 2ª via.
+abrir chamado no SAC, criar enquete, convite e dados do grupo, menu da mensagem (reagir, apagar, editar, encaminhar),
+busca na conversa, fixar e favoritas.
 
 **Áudio no iPhone:** o iPhone não toca o formato do áudio do WhatsApp (Ogg/Opus). O app pede ao Talk uma cópia em M4A,
 que o servidor faz uma vez com o `ffmpeg` e guarda ao lado do original. A imagem de produção já instala o `ffmpeg`; fora
@@ -96,7 +99,8 @@ Testes rápidos sem celular: `npm test` (funções de data e texto) e `npx expo 
 2. Ícone: o balão "talk" grafite sobre o floral cinza da Connect, escolhido pelo Djalma em 01/12/2026 (o mesmo
    `public/assets/icons/talk.svg` da web). Os PNGs de `mobile/assets/` saem desse SVG: ícone 1024, Android adaptativo
    (fundo floral, frente com o balão, monocromático), abertura (`splash`) sobre `#ECEEED` e notificação em branco.
-   As cores do app são o grafite do ícone (`src/lib/theme.js`); o floral do fundo é `src/components/Floral.js`.
+   O ícone continua grafite; as cores do app seguem a web desde a 1.3.0: destaque verde `#12804A`, balão enviado
+   `#E2F3E9` e fundo da conversa `#E3EFE7` (`src/lib/theme.js`). O floral do fundo é `src/components/Floral.js`.
 3. `npx eas-cli@latest build --profile production --platform all` e `npx eas-cli@latest submit`.
 4. Para a Apple: conta de teste para a revisão (um usuário do ERP só com acesso ao Talk e dados fictícios), política de
    privacidade publicada e a explicação de que o app é de uso interno da Connect. Se a Apple pedir, dá para distribuir só

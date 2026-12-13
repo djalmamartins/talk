@@ -1,4 +1,4 @@
-// Abas do app: Fila, Meus, Avisos e Você, numa barra flutuante arredondada (padrão escolhido pelo Djalma em 27/11/2026).
+// Abas do app: Fila, Meus, Grupos, Avisos e Você, numa barra flutuante arredondada (padrão escolhido pelo Djalma em 27/11/2026).
 // No tablet (largura de 768 para cima) a tela se divide: abas e lista à esquerda, conversa aberta à direita.
 import { useCallback, useEffect, useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
@@ -16,6 +16,7 @@ import { listWidth } from '../../lib/split';
 const ICONS = {
   index: ['list', 'list-outline'],
   meus: ['chatbubble', 'chatbubble-outline'],
+  grupos: ['people', 'people-outline'],
   avisos: ['notifications', 'notifications-outline'],
   voce: ['person-circle', 'person-circle-outline'],
 };
@@ -88,6 +89,7 @@ export default function TabsLayout() {
     >
       <Tabs.Screen name="index" options={{ title: 'Fila' }} />
       <Tabs.Screen name="meus" options={{ title: 'Meus' }} />
+      <Tabs.Screen name="grupos" options={{ title: 'Grupos' }} />
       <Tabs.Screen name="avisos" options={{ title: 'Avisos' }} />
       <Tabs.Screen name="voce" options={{ title: 'Você' }} />
     </Tabs>

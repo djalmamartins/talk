@@ -7,6 +7,7 @@ import {
   FlatList,
   Image,
   KeyboardAvoidingView,
+  Linking,
   Modal,
   Platform,
   Pressable,
@@ -24,8 +25,8 @@ import { Talk, mediaSource } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { useDebounced, useRealtime } from '../lib/realtime';
 import { colors } from '../lib/theme';
-import { clock, displayName } from '../lib/format';
-import { Avatar, Chip, RoundButton } from './ui';
+import { clock, displayName, isSticker, locationParts } from '../lib/format';
+import { Avatar, Chip, RoundButton, WaText } from './ui';
 import { AudioAttachment, FileAttachment } from './Attachment';
 import { VoiceRecorder } from './VoiceRecorder';
 import { openMedia } from '../lib/media';
@@ -48,6 +49,7 @@ export function ConversationView({ id, onClose, embedded = false }) {
   const [sending, setSending] = useState(false);
   const [quick, setQuick] = useState([]);
   const [transferOpen, setTransferOpen] = useState(false);
+  const [chargesOpen, setChargesOpen] = useState(false);
   const [recording, setRecording] = useState(false);
   const readSent = useRef(false);
 
@@ -188,6 +190,7 @@ export function ConversationView({ id, onClose, embedded = false }) {
           {mine && conv?.stage !== 'waiting_customer' ? (
             <Chip label="Aguardando cliente" onPress={() => act(() => Talk.setStatus(convId, 'waiting_customer'))} />
           ) : null}
+          {mine ? <Chip label="2ª via" onPress={() => setChargesOpen(true)} /> : null}
           {mine ? <Chip label="Encerrar" onPress={close} /> : null}
           {conv?.status === 'closed' && canAct ? <Chip label="Reabrir" onPress={() => act(() => Talk.setStatus(convId, 'open'))} /> : null}
         </ScrollView>
@@ -277,6 +280,8 @@ export function ConversationView({ id, onClose, embedded = false }) {
         <View style={{ height: insets.bottom }} />
       )}
 
+      <ChargesSheet open={chargesOpen} convId={convId} onClose={() => setChargesOpen(false)} onSent={load} />
+
       <TransferSheet
         open={transferOpen}
         me={me}
@@ -315,9 +320,20 @@ function Bubble({ m, author }) {
   }
   const out = m.direction === 'out';
   const ready = String(m.media_path || '').startsWith('media/'); // "failed:…" ou ainda baixando do WhatsApp
+  if (m.type === 'image' && ready && isSticker(m.type, m.media_mime, m.body)) {
+    // figurinha: sem balão, no tamanho do celular, com a hora embaixo
+    return (
+      <View style={[styles.sticker, out ? { alignSelf: 'flex-end' } : { alignSelf: 'flex-start' }]} accessibilityLabel="Figurinha">
+        <Image source={mediaSource(m.id)} style={styles.stickerImg} resizeMode="contain" />
+        <Text style={styles.stickerTime}>{clock(m.created_at)}</Text>
+      </View>
+    );
+  }
   const isImage = m.type === 'image' && ready;
+  const loc = m.type === 'location' ? locationParts(m.body) : null;
   return (
     <View style={[styles.bubble, out ? styles.out : styles.in]}>
+      {loc ? <LocationCard loc={loc} /> : null}
       {isImage ? (
         <Pressable onPress={() => openMedia(m).catch((e) => Alert.alert('Não deu para abrir', e.message))} accessibilityRole="imagebutton" accessibilityLabel="Abrir foto">
           <Image source={mediaSource(m.id)} style={styles.image} resizeMode="cover" />
@@ -333,12 +349,94 @@ function Bubble({ m, author }) {
           </Text>
         </View>
       ) : null}
-      {m.body && !(m.type === 'document' && m.body === m.media_name) ? <Text style={styles.msgText}>{m.body}</Text> : null}
+      {m.body && !loc && !(m.type === 'document' && m.body === m.media_name) ? <WaText text={m.body} style={styles.msgText} /> : null}
       <Text style={styles.time}>
         {clock(m.created_at)}
         {out ? (m.ack === 'read' ? '  ✓✓' : m.ack === 'delivered' ? '  ✓✓' : m.ack === 'failed' ? '  falhou' : m.ack === 'pending' ? '  …' : '  ✓') : ''}
       </Text>
     </View>
+  );
+}
+
+/** Localização em cartão: pino, nome do lugar e "Abrir no mapa" (Google Maps), como na web. */
+export function LocationCard({ loc }) {
+  return (
+    <Pressable
+      onPress={() => Linking.openURL(loc.url).catch(() => Alert.alert('Não deu para abrir o mapa'))}
+      accessibilityRole="link"
+      accessibilityLabel={`Abrir no mapa: ${loc.place}`}
+      style={styles.loc}
+    >
+      <Text style={styles.locPin}>📍</Text>
+      <View style={{ flexShrink: 1 }}>
+        <Text style={styles.locName}>{loc.place}</Text>
+        <Text style={styles.locSub}>{loc.coords} · Abrir no mapa</Text>
+      </View>
+    </Pressable>
+  );
+}
+
+/** 2ª via: lista os boletos em aberto do morador (do ERP) e manda o escolhido ao cliente, com o PDF quando o banco libera. */
+function ChargesSheet({ open, convId, onClose, onSent }) {
+  const insets = useSafeAreaInsets();
+  const [data, setData] = useState(null);
+  const [error, setError] = useState(null);
+  const [sending, setSending] = useState(null);
+  useEffect(() => {
+    if (!open) return;
+    setData(null);
+    setError(null);
+    Talk.charges(convId)
+      .then(setData)
+      .catch((e) => setError(e.message));
+  }, [open, convId]);
+
+  const send = async (c) => {
+    setSending(c.id);
+    try {
+      const r = await Talk.sendCharge(convId, c.id);
+      onClose();
+      onSent();
+      if (r?.warning) Alert.alert('Boleto enviado', r.warning);
+    } catch (e) {
+      Alert.alert('Boleto não enviado', e.message);
+    } finally {
+      setSending(null);
+    }
+  };
+
+  const charges = data?.charges || [];
+  return (
+    <Modal visible={open} animationType="slide" transparent onRequestClose={onClose}>
+      <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel="Fechar" />
+      <View style={[styles.sheet, { paddingBottom: insets.bottom + 16, maxHeight: '80%' }]}>
+        <Text style={styles.sheetTitle}>2ª via do boleto</Text>
+        {error ? <Text style={styles.hSub}>{error}</Text> : null}
+        {!data && !error ? <ActivityIndicator color={colors.primary} style={{ marginVertical: 16 }} /> : null}
+        {data && (data.reason || !data.available) ? <Text style={styles.hSub}>{data.reason}</Text> : null}
+        <ScrollView contentContainerStyle={{ gap: 8 }}>
+          {charges.map((c) => (
+            <View key={c.id} style={styles.charge}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.chargeAmount}>{c.amount}</Text>
+                <Text style={styles.hSub}>
+                  {[c.reference, `vence ${c.due}`, c.pdf_available ? 'com PDF' : null].filter(Boolean).join(' · ')}
+                </Text>
+              </View>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Enviar boleto de ${c.amount}`}
+                disabled={sending !== null}
+                onPress={() => send(c)}
+                style={[styles.chargeBtn, sending !== null && { opacity: 0.5 }]}
+              >
+                {sending === c.id ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.chargeBtnText}>Enviar</Text>}
+              </Pressable>
+            </View>
+          ))}
+        </ScrollView>
+      </View>
+    </Modal>
   );
 }
 
@@ -432,6 +530,17 @@ const styles = StyleSheet.create({
   input: { flex: 1, minHeight: 44, maxHeight: 120, borderWidth: 1, borderColor: '#CFD8D3', borderRadius: 22, paddingHorizontal: 16, paddingTop: 11, paddingBottom: 11, fontSize: 15, color: colors.text, backgroundColor: '#F6F7F6' },
   iconBtn: { width: 40, height: 44, alignItems: 'center', justifyContent: 'center' },
   send: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' },
+  sticker: { gap: 2 },
+  stickerImg: { width: 150, height: 150 },
+  stickerTime: { alignSelf: 'flex-end', fontSize: 11, color: colors.muted, backgroundColor: 'rgba(255,255,255,0.85)', borderRadius: 8, paddingHorizontal: 6, overflow: 'hidden' },
+  loc: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: 'rgba(255,255,255,0.7)', borderRadius: 10, padding: 10, maxWidth: 260 },
+  locPin: { fontSize: 26 },
+  locName: { fontSize: 14, fontWeight: '600', color: colors.text },
+  locSub: { fontSize: 12, color: colors.primaryDark },
+  charge: { flexDirection: 'row', alignItems: 'center', gap: 12, borderWidth: 1, borderColor: colors.line, borderRadius: 14, padding: 12 },
+  chargeAmount: { fontSize: 17, fontWeight: '700', color: colors.ink },
+  chargeBtn: { height: 40, minWidth: 84, paddingHorizontal: 16, borderRadius: 20, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' },
+  chargeBtnText: { color: '#FFFFFF', fontSize: 15, fontWeight: '600' },
   backdrop: { flex: 1, backgroundColor: 'rgba(17,21,18,0.35)' },
   sheet: { backgroundColor: '#FFFFFF', borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 20, gap: 10 },
   sheetTitle: { fontSize: 22, fontWeight: '700', color: colors.ink },
