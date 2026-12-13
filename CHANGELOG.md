@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.20.1] — 2026-12-13 — localização e figurinha como no WhatsApp
+Revisão geral de 13/12/2026, item 8 (extras do WhatsApp).
+### Alterado
+- Localização recebida (fixa ou em tempo real, QR Code e API oficial) vira um cartão com o pino, o nome e o endereço
+  do lugar e "Abrir no mapa" (Google Maps), em Atendimentos e em Grupos. Antes aparecia só "lat,lng". Na lista:
+  "📍 Localização".
+- Figurinha aparece sem balão, no tamanho do celular (150 px), com a hora embaixo. Na lista: "💟 Figurinha".
+  A figurinha é a imagem webp sem legenda (o WhatsApp manda as fotos em JPEG); não precisa de migração.
+
 ## [1.20.0] — 2026-12-13 — fixar conversa e mensagem favorita
 Revisão geral de 13/12/2026, item 8 (extras do WhatsApp).
 ### Adicionado

@@ -46,7 +46,7 @@ final class InboxQuery
         $sql = 'SELECT c.id, c.protocol, c.status, c.stage, c.sector_id, s.name AS sector_name, c.assigned_user_id, c.unread,
                        c.last_message_at, c.contact_id, ct.name AS contact_name, ct.phone, ct.photo_at AS contact_photo_at, ct.erp_person_id, ct.erp_snapshot,
                        (SELECT GROUP_CONCAT(tg.tag_id ORDER BY tg.tag_id) FROM talk_contact_tags tg WHERE tg.contact_id = c.contact_id) AS tag_ids,
-                       (SELECT IF(m.deleted_at IS NOT NULL, \'🚫 Mensagem apagada\', COALESCE(NULLIF(m.body, \'\'), CASE m.type WHEN \'image\' THEN \'📷 Foto\' WHEN \'audio\' THEN \'🎤 Áudio\' WHEN \'video\' THEN \'🎬 Vídeo\' WHEN \'document\' THEN \'📄 Documento\' WHEN \'contact\' THEN \'👤 Contato\' END))
+                       (SELECT IF(m.deleted_at IS NOT NULL, \'🚫 Mensagem apagada\', IF(m.type = \'location\', \'📍 Localização\', COALESCE(NULLIF(m.body, \'\'), CASE m.type WHEN \'image\' THEN IF(m.media_mime = \'image/webp\', \'💟 Figurinha\', \'📷 Foto\') WHEN \'audio\' THEN \'🎤 Áudio\' WHEN \'video\' THEN \'🎬 Vídeo\' WHEN \'document\' THEN \'📄 Documento\' WHEN \'contact\' THEN \'👤 Contato\' END)))
                           FROM talk_messages m WHERE m.conversation_id = c.id AND m.direction <> \'internal\' ORDER BY m.id DESC LIMIT 1) AS last_body
                        , (pin.conversation_id IS NOT NULL) AS pinned
                 FROM talk_conversations c

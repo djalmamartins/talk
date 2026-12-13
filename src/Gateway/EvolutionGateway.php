@@ -269,7 +269,7 @@ final class EvolutionGateway implements WhatsAppGateway, GroupMessenger, Profile
                     isset($msg['documentMessage']) => ['document', $msg['documentMessage']['fileName'] ?? null, $msg['documentMessage']['mimetype'] ?? null],
                     isset($msg['contactMessage']) => ['contact', self::contactText([$msg['contactMessage']]), null],
                     isset($msg['contactsArrayMessage']) => ['contact', self::contactText($msg['contactsArrayMessage']['contacts'] ?? []), null],
-                    isset($msg['locationMessage']) => ['location', ($msg['locationMessage']['degreesLatitude'] ?? '') . ',' . ($msg['locationMessage']['degreesLongitude'] ?? ''), null],
+                    isset($msg['locationMessage']) || isset($msg['liveLocationMessage']) => ['location', self::location($msg['locationMessage'] ?? $msg['liveLocationMessage']), null],
                     default => ['other', null, null],
                 };
                 $hasMedia = in_array($type, ['image', 'audio', 'video', 'document'], true);
@@ -343,7 +343,7 @@ final class EvolutionGateway implements WhatsAppGateway, GroupMessenger, Profile
             isset($msg['documentMessage']) => ['document', $msg['documentMessage']['fileName'] ?? null],
             isset($msg['contactMessage']) => ['contact', self::contactText([$msg['contactMessage']])],
             isset($msg['contactsArrayMessage']) => ['contact', self::contactText($msg['contactsArrayMessage']['contacts'] ?? [])],
-            isset($msg['locationMessage']) => ['location', ($msg['locationMessage']['degreesLatitude'] ?? '') . ',' . ($msg['locationMessage']['degreesLongitude'] ?? '')],
+            isset($msg['locationMessage']) || isset($msg['liveLocationMessage']) => ['location', self::location($msg['locationMessage'] ?? $msg['liveLocationMessage'])],
             is_array($poll) => ['poll', self::pollText($poll)],
             default => ['other', null],
         };
@@ -620,5 +620,11 @@ final class EvolutionGateway implements WhatsAppGateway, GroupMessenger, Profile
             $lines[] = '👤 ' . ($name !== '' ? $name : 'Contato') . ($phones ? ': ' . implode(', ', array_unique($phones)) : '');
         }
         return $lines ? implode("\n", $lines) : '👤 Contato';
+    }
+
+    /** Localização (fixa ou em tempo real) no texto guardado: "lat,lng" e, se vier, nome e endereço (1.20.1). */
+    private static function location(array $l): string
+    {
+        return \ConnectTalk\Domain\InboundMessage::locationBody($l['degreesLatitude'] ?? null, $l['degreesLongitude'] ?? null, $l['name'] ?? null, $l['address'] ?? null);
     }
 }

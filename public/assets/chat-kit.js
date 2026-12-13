@@ -564,3 +564,21 @@ export function contactDialog(api) {
     d.showModal(); d.querySelector('.ck-ct-q').focus();
   });
 }
+
+/**
+ * Localização recebida (1.20.1), como no WhatsApp: cartão com o pino, o nome do lugar e o link do mapa.
+ * O texto guardado é "lat,lng" e, na linha de baixo, nome e endereço (InboundMessage::locationBody).
+ */
+export function locationHtml(body) {
+  const e = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const [first, ...rest] = String(body || '').split('\n');
+  const [lat, lng] = first.split(',').map(Number);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng) || first.trim() === '') return `<span class="gp-type">📍 Localização</span>${body ? `<br>${e(body)}` : ''}`;
+  const href = `https://www.google.com/maps?q=${lat},${lng}`;
+  return `<a class="ck-loc" href="${href}" target="_blank" rel="noopener noreferrer" title="Abrir no mapa"><span class="ck-loc-pin" aria-hidden="true">📍</span>`
+    + `<span><b>${e(rest.join(' ').trim() || 'Localização')}</b><small>${lat.toFixed(5)}, ${lng.toFixed(5)} · Abrir no mapa</small></span></a>`;
+}
+
+/** Figurinha: imagem webp sem legenda (o WhatsApp manda as fotos em JPEG). Aparece sem balão, como no celular. */
+export const isSticker = (type, mime, body) => type === 'image' && mime === 'image/webp' && !body;
+
