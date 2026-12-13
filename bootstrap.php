@@ -149,7 +149,8 @@ return [
         (string) $env('EXPO_ACCESS_TOKEN', '')),
     'push_on' => $env('PUSH', 'on') !== 'off',
     'conversations' => $conversations,
-    'inbox' => new InboxQuery($db, $policy),
+    'inbox' => $inbox = new InboxQuery($db, $policy),
+    'favorites' => new \ConnectTalk\Service\Favorites($db, $policy, $inbox), // fixar e estrela (1.20.0)
     'groups' => $groups,
     'webhook' => new WebhookHandler($gateways, $conversations, $groups, $menu),
     'menu' => $menu,

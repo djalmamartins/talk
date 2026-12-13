@@ -53,6 +53,8 @@ const ICO = {
   user: '<circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-6 8-6s8 2 8 6"/>',
   back: '<path d="M15 5l-7 7 7 7"/>',
   search: '<circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/>',
+  pin: '<path d="M14.5 3.5l6 6-2 .8-3.6 3.6.4 4.1-1.4 1.4-3.6-3.6L5 21l-.5-.5 5.2-5.3-3.6-3.6 1.4-1.4 4.1.4 3.6-3.6z"/>',
+  star: '<path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/>',
 };
 const ico = (n) => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${ICO[n]}</svg>`;
 const sectorName = (id) => state.sectors.find((s) => s.id == id)?.name || '—';
@@ -68,7 +70,7 @@ async function loadList() {
     <li data-id="${c.id}" class="with-av${state.current == c.id ? ' active' : ''}${c.status === 'pending' ? ' queued' : ''}">
       ${avatar(initials(c.contact_name || c.phone), photoUrl('contato', c.contact_id, c.contact_photo_at))}
       <span class="name">${esc(c.contact_name || c.phone)}</span>
-      ${c.unread > 0 && c.status !== 'closed' ? `<span class="unread">${c.unread}</span>` : `<span class="meta">${hhmm(c.last_message_at)}</span>`}
+      ${c.unread > 0 && c.status !== 'closed' ? `<span class="unread">${c.unread}</span>` : `<span class="meta">${Number(c.pinned) ? `<span class="pin-mark" title="Conversa fixada">${ico('pin')}</span>` : ''}${hhmm(c.last_message_at)}</span>`}
       <span class="meta"><span class="tag">${esc(c.sector_name || 'menu')}</span> ${esc(proto(c.protocol))}</span><span></span>
       <span class="last">${c.status === 'open' && c.stage ? `<span class="stage st-${c.stage}">${c.stage === 'waiting_customer' ? 'Aguardando cliente' : 'Aguardando retorno'}</span> ` : ''}${esc(waPlain(c.last_body))}</span>
       ${c.tag_ids ? `<span class="chips">${tagChips(c.tag_ids.split(',').map(Number))}</span>` : ''}
@@ -104,7 +106,8 @@ async function openConversation(id) {
   const find = same && $('#ch-findbar') && !$('#ch-findbar').hidden ? { q: $('#ch-find-q').value, focus: document.activeElement === $('#ch-find-q') } : null;
   state.current = id;
   document.querySelector('.layout').classList.add('has-chat');
-  const { conversation: c, contact, messages, can_act } = await api(`/api/conversations/${id}`);
+  const { conversation: c, contact, messages, can_act, pinned } = await api(`/api/conversations/${id}`);
+  state.pinned = !!pinned;
   const firstId = messages.length ? messages[0].id : Infinity;
   state.older = (state.older || []).filter((m) => m.id < firstId);
   if (!same) state.olderEnd = messages.length < 50;
@@ -126,7 +129,7 @@ async function openConversation(id) {
   if (chargesCheck) menu.push('<span id="charges-slot" hidden></span>');
   if (c.helpdesk_ticket_id && c.helpdesk_url) menu.push(`<a role="menuitem" href="${esc(c.helpdesk_url)}" target="_blank" rel="noopener">${ico('ticket')}Ver chamado no SAC</a>`);
   else if (can_act && c.status !== 'bot' && !c.helpdesk_ticket_id) menu.push(mi('ticket', 'ticket', 'Abrir chamado no SAC'));
-  menu.push('<hr>', mi('find', 'search', 'Pesquisar na conversa', ' class="ch-find-mi"'), mi('copy-proto', 'copy', 'Copiar protocolo'), mi('contact', 'user', 'Dados do contato'));
+  menu.push('<hr>', mi('pin', 'pin', state.pinned ? 'Desafixar conversa' : 'Fixar conversa'), mi('find', 'search', 'Pesquisar na conversa', ' class="ch-find-mi"'), mi('copy-proto', 'copy', 'Copiar protocolo'), mi('contact', 'user', 'Dados do contato'));
   const sub = [fmtPhone(contact.phone), sectorName(c.sector_id), c.assigned_user_id ? (state.users[c.assigned_user_id] || '#' + c.assigned_user_id).split(' (')[0] : ''].filter(Boolean).map(esc).join(' · ');
   const sacTag = c.helpdesk_protocol && c.helpdesk_protocol !== c.protocol ? proto(c.helpdesk_protocol) : (c.helpdesk_ticket_id ? 'SAC' : '');
   const tags = `<span class="ch-tags"><button type="button" class="ch-tag" data-act="copy-proto" title="Protocolo do atendimento (clique para copiar)">${esc(proto(c.protocol))}</button>${sacTag
@@ -199,7 +202,7 @@ function renderMsg(m) {
   if (m.type === 'jack') {
     return `<div class="sys-hint" title="Os termos que levaram à sugestão ficam no registro do supervisor">${esc(m.body)} · ${hhmm(m.created_at)}</div>`;
   }
-  const time = `<time>${m.edited ? '<span class="ck-edited">editada</span> ' : ''}${hhmm(m.created_at)} ${ack}</time>`;
+  const time = `<time>${m.starred ? `<span class="ck-star" title="Favorita">${ico('star')}</span>` : ''}${m.edited ? '<span class="ck-edited">editada</span> ' : ''}${hhmm(m.created_at)} ${ack}</time>`;
   if (m.deleted) {
     return `<div class="msg ${m.direction} is-deleted" data-id="${m.id}"><span class="ck-deleted">🚫 ${m.direction === 'out' ? 'Você apagou esta mensagem' : 'O cliente apagou esta mensagem'}</span>${time}</div>`;
   }
@@ -263,12 +266,25 @@ async function renderContact(contact, c) {
       ${panel?.sac ? `<dt>No SAC</dt><dd><span class="st st-sac">${esc(panel.sac.label || panel.sac.status)}</span>${panel.sac.last_reply_at ? ` <small class="meta">última resposta ${esc(hhmm(panel.sac.last_reply_at))}</small>` : ''}</dd>` : ''}</dl>
       <div class="cp-tags"><span class="dt">Etiquetas</span><div>${tags}<button type="button" class="chip-add" id="tag-edit" title="Etiquetas do contato">+</button></div></div>
       <div id="tag-picker" class="tag-picker" hidden></div></section>
+    <section id="cp-starred-box" hidden><h4>Mensagens favoritas</h4><ul class="cp-starred" id="cp-starred"></ul></section>
     <section><h4>Protocolos desta pessoa</h4><div id="cp-hist-box">${histHtml(panel)}</div></section>
     <section><h4>Notas do contato</h4>
       <form id="cnote-form" class="cnote-form"><textarea id="cnote" rows="2" maxlength="1000" placeholder="Ex.: prefere contato depois das 18h"></textarea><button>Salvar</button></form>
       <ul class="cp-notes">${notes}</ul></section>`;
   if (state.pickerOpen === c.id) { $('#tag-picker').hidden = false; renderTagPicker(); }
+  renderStarred();
 }
+// favoritas da pessoa nesta conversa (1.20.0): clique leva até a mensagem
+async function renderStarred() {
+  const conv = state.current;
+  const r = await api(`/api/conversations/${conv}/starred`).catch(() => null);
+  const box = $('#cp-starred-box');
+  if (!box || conv !== state.current || !r) return;
+  box.hidden = !r.messages.length;
+  $('#cp-starred').innerHTML = r.messages.map((m) => `<li data-star-go="${m.id}" title="Ir até a mensagem"><span class="ck-star">${ico('star')}</span>
+    <span>${esc(waPlain(m.body || ({ image: '📷 Foto', audio: '🎤 Áudio', video: '🎬 Vídeo', document: '📄 Documento' }[m.type] || '')).slice(0, 90))}</span><time>${hhmm(m.created_at)}</time></li>`).join('');
+}
+document.addEventListener('click', (e) => { const li = e.target.closest('[data-star-go]'); if (li) { document.querySelector('.layout').classList.remove('show-side'); jumpTo(Number(li.dataset.starGo)); } });
 // protocolos da pessoa, do mais novo para o mais antigo, 5 por página (o atual aparece marcado)
 function histHtml(h) {
   if (!h?.history?.length) return '<p class="meta">Primeiro atendimento desta pessoa.</p>';
@@ -417,6 +433,11 @@ document.addEventListener('click', async (e) => {
   if (act === 'back') { document.querySelector('.layout').classList.remove('has-chat', 'show-side'); return; }
   if (act === 'contact') { showSide(); return; }
   if (act === 'find') { openFind(); return; }
+  if (act === 'pin') {
+    try { const r = await api(`/api/conversations/${state.current}/pin`, { method: 'POST', body: { on: !state.pinned } }); state.pinned = r.pinned; flash(r.pinned ? 'Conversa fixada no topo' : 'Conversa desafixada'); loadList(); openConversation(state.current); }
+    catch (err) { toast(err.message); }
+    return;
+  }
   if (act === 'copy-proto') { if (state.conv && await copyText(proto(state.conv.protocol))) flash('Protocolo copiado'); return; }
   if (act === 'schedule') { location.href = `/agendamentos?c=${state.current}&voltar=1`; return; }
   if (!act || !state.current) return;
@@ -964,6 +985,13 @@ async function msgAction(id, action, emoji) {
     if (action === 'react') { await api(`/api/messages/${id}/react`, { method: 'POST', body: { emoji } }); await openConversation(state.current); return; }
     if (action === 'reply') { state.replyTo = id; paintReplying(); $('#reply')?.focus(); return; }
     if (action === 'copy') { if (await copyText(waPlain(m.body || ''))) flash('Mensagem copiada'); return; }
+    if (action === 'star') {
+      const r = await api(`/api/messages/${id}/star`, { method: 'POST', body: { on: !m.starred } });
+      m.starred = r.starred;
+      const el = document.querySelector(`#msgs .msg[data-id="${id}"]`);
+      if (el) el.outerHTML = renderMsg(m);
+      flash(r.starred ? 'Mensagem favoritada' : 'Estrela removida'); renderStarred(); return;
+    }
     if (action === 'forward') {
       const to = await forwardDialog(api, (k, i, at, n) => avatar(initials(n), photoUrl(k === 'conversa' ? 'contato' : 'grupo', i, at)), waPlain(m.body || m.media_name || '').slice(0, 120));
       if (!to) return;
@@ -991,6 +1019,7 @@ function showMsgMenu(bubble) {
   if (live) items.push({ id: 'reply', label: 'Responder', icon: 'reply' });
   items.push({ id: 'forward', label: 'Encaminhar', icon: 'forward' });
   if (m.body) items.push({ id: 'copy', label: 'Copiar', icon: 'copy' });
+  items.push({ id: 'star', label: m.starred ? 'Desfavoritar' : 'Favoritar', icon: 'star' });
   if (live && mine && m.type === 'text' && !m.media_path && age(m) < EDIT_MS) items.push({ id: 'edit', label: 'Editar', icon: 'edit' });
   if (live && m.direction === 'out' && (mine || state.me.supervisor) && age(m) < REVOKE_MS && m.ack !== 'pending' && m.ack !== 'failed') items.push({ id: 'delete', label: 'Apagar para todos', icon: 'delete', danger: true });
   openMsgMenu(bubble, { react: live && m.ack !== 'pending', current: m.reaction_out, items, onPick: (a, emoji) => msgAction(m.id, a, emoji) });
