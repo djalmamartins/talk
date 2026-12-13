@@ -1079,3 +1079,13 @@ span.st-pill{padding-right:12px}
 .chat #ch-findbar{z-index:5}
 .ch-menu .ch-find-mi{display:none}
 @container chat (max-width:360px){.ch-find-btn{display:none}.ch-menu .ch-find-mi{display:flex}}
+/* 1.20.0: conversa fixada e mensagem favorita */
+.pin-mark .ico{width:14px;height:14px;vertical-align:-2px;margin-right:4px;fill:currentColor;stroke:none}
+.pin-mark{color:var(--muted,#667)}
+.ck-star .ico{width:12px;height:12px;vertical-align:-1px;margin-right:3px;fill:currentColor}
+.ck-star{color:#b08900}
+.cp-starred{list-style:none;margin:0;padding:0}
+.cp-starred li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:6px;align-items:center;padding:6px 8px;border-radius:8px;cursor:pointer}
+.cp-starred li>span:nth-child(2){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cp-starred li:hover{background:#eef5f0}
+.cp-starred time{font-size:11px;color:var(--muted,#667)}

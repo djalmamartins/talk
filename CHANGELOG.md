@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.20.0] — 2026-12-13 — fixar conversa e mensagem favorita
+Revisão geral de 13/12/2026, item 8 (extras do WhatsApp).
+### Adicionado
+- Fixar conversa (menu ⋯ do topo): até 3 por atendente, no topo da lista com o alfinete. Cada um fixa as suas; quem
+  perde a conversa (transferência) perde a fixada.
+- Mensagem favorita (menu da mensagem → Favoritar): estrela no balão e a lista "Mensagens favoritas" no painel do
+  contato; um clique leva até a mensagem. Também é de cada atendente. Nada disso vai para o cliente.
+- Migração 042 (`talk_conversation_pins`, `talk_message_stars`). API: `POST /api/conversations/{id}/pin`,
+  `GET /api/conversations/{id}/starred`, `POST /api/messages/{id}/star`.
+
 ## [1.19.0] — 2026-12-13 — busca na conversa e mensagens antigas
 Revisão geral de 13/12/2026, item 8 (extras do WhatsApp): começa pela busca.
 ### Adicionado

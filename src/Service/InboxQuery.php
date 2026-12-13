@@ -42,16 +42,19 @@ final class InboxQuery
             $conds[] = 'EXISTS (SELECT 1 FROM talk_contact_tags ft WHERE ft.contact_id = c.contact_id AND ft.tag_id = :tag)';
             $params['tag'] = $tagId;
         }
+        $params['pinme'] = $u->userId; // fixadas (1.20.0) ficam no topo, como no WhatsApp
         $sql = 'SELECT c.id, c.protocol, c.status, c.stage, c.sector_id, s.name AS sector_name, c.assigned_user_id, c.unread,
                        c.last_message_at, c.contact_id, ct.name AS contact_name, ct.phone, ct.photo_at AS contact_photo_at, ct.erp_person_id, ct.erp_snapshot,
                        (SELECT GROUP_CONCAT(tg.tag_id ORDER BY tg.tag_id) FROM talk_contact_tags tg WHERE tg.contact_id = c.contact_id) AS tag_ids,
                        (SELECT IF(m.deleted_at IS NOT NULL, \'🚫 Mensagem apagada\', COALESCE(NULLIF(m.body, \'\'), CASE m.type WHEN \'image\' THEN \'📷 Foto\' WHEN \'audio\' THEN \'🎤 Áudio\' WHEN \'video\' THEN \'🎬 Vídeo\' WHEN \'document\' THEN \'📄 Documento\' WHEN \'contact\' THEN \'👤 Contato\' END))
                           FROM talk_messages m WHERE m.conversation_id = c.id AND m.direction <> \'internal\' ORDER BY m.id DESC LIMIT 1) AS last_body
+                       , (pin.conversation_id IS NOT NULL) AS pinned
                 FROM talk_conversations c
                 JOIN talk_contacts ct ON ct.id = c.contact_id
                 LEFT JOIN talk_sectors s ON s.id = c.sector_id
+                LEFT JOIN talk_conversation_pins pin ON pin.conversation_id = c.id AND pin.user_id = :pinme
                 WHERE ' . implode(' AND ', $conds) . '
-                ORDER BY c.last_message_at DESC
+                ORDER BY pinned DESC, c.last_message_at DESC
                 LIMIT ' . (int) $limit . ' OFFSET ' . (int) $offset;
         return $this->db->all($sql, $params);
     }
@@ -72,16 +75,19 @@ final class InboxQuery
         $rows = $this->db->all(
             'SELECT m.id, m.direction, m.author_user_id, m.type, m.body, m.media_path, m.media_mime, m.media_name, m.media_size, m.ack, m.created_at,
                     m.reply_to_id, m.reaction_in, m.reaction_out, m.forwarded, m.deleted_at, m.edited_at,
-                    q.direction AS reply_direction, q.type AS reply_type, q.body AS reply_body, q.deleted_at AS reply_deleted
+                    q.direction AS reply_direction, q.type AS reply_type, q.body AS reply_body, q.deleted_at AS reply_deleted,
+                    (st.message_id IS NOT NULL) AS starred
              FROM talk_messages m LEFT JOIN talk_messages q ON q.id = m.reply_to_id
+             LEFT JOIN talk_message_stars st ON st.message_id = m.id AND st.user_id = ?
              WHERE m.conversation_id = ?' . $extra . ' ORDER BY m.id DESC LIMIT ' . (int) $limit,
-            $params
+            array_merge([$u->userId], $params)
         );
         foreach ($rows as &$r) {
             // menu da mensagem (1.13.0): a citação vem pronta; apagada para todos não mostra o texto (fica no banco)
             $r['reply_to'] = $r['reply_to_id'] !== null ? ['id' => (int) $r['reply_to_id'], 'direction' => $r['reply_direction'], 'type' => $r['reply_type'],
                 'body' => $r['reply_deleted'] !== null ? null : $r['reply_body']] : null;
             $r['forwarded'] = (bool) $r['forwarded'];
+            $r['starred'] = (bool) $r['starred'];
             $r['deleted'] = $r['deleted_at'] !== null;
             $r['edited'] = $r['edited_at'] !== null;
             if ($r['deleted']) {
