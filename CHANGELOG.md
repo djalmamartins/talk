@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.21.1] — 2026-12-13 — guia de atualização do Pi e roteiro novo
+Revisão geral de 13/12/2026, item 11. Só documentação.
+### Adicionado
+- `docs/atualizar-pi.md`: backup antes, `git checkout main` e `git pull`, `instalar-pi.sh`, conferir (/health, versão,
+  números conectados, mensagem de teste) e como voltar se der errado; tabela das chaves novas do `.env`.
+### Alterado
+- `ROADMAP.md`: a v1.0 está feita; seção nova "Depois da 1.0" com os itens da revisão e a situação de cada um.
+- `docs/raspberry-pi.md` aponta para o guia de atualização.
+
 ## [1.21.0] — 2026-12-13 — @menção nos grupos
 Revisão geral de 13/12/2026, item 8 (extras do WhatsApp).
 ### Adicionado
