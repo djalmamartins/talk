@@ -99,7 +99,6 @@ async function openConversation(id) {
   if (!same) { state.attach = null; state.replyTo = null; voice.cancel(); closeMsgMenu(); }
   state.current = id;
   document.querySelector('.layout').classList.add('has-chat');
-  if (!same) document.querySelector('.layout').scrollTop = 0; // tablet: dados embaixo; conversa nova começa no topo
   const { conversation: c, contact, messages, can_act } = await api(`/api/conversations/${id}`);
   state.contact = contact; state.msgs = messages;
   state.canAct = can_act;
@@ -452,6 +451,10 @@ function showSide() {
   else side.scrollTop = 0;
   side.classList.remove('ch-flash'); void side.offsetWidth; side.classList.add('ch-flash');
 }
+// tablet (dados embaixo): ao abrir outra conversa, a área de atendimento volta para o topo
+document.addEventListener('click', (e) => {
+  if (e.target.closest('#conversations li[data-id], #side [data-open]')) document.querySelector('.layout').scrollTop = 0;
+}, true);
 $('#side-close')?.addEventListener('click', () => document.querySelector('.layout').classList.remove('show-side'));
 
 // mudança de status pelo seletor do topo da conversa
