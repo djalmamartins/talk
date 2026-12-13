@@ -386,15 +386,16 @@ final class EvolutionGateway implements WhatsAppGateway, GroupMessenger, Profile
         return trim('📊 ' . ($poll['name'] ?? 'Enquete') . "\n" . implode("\n", $opts));
     }
 
-    public function sendGroupText(string $groupJid, string $text, ?array $quoted = null): SendResult
+    public function sendGroupText(string $groupJid, string $text, ?array $quoted = null, array $mentioned = []): SendResult
     {
+        $extra = $mentioned !== [] ? ['mentioned' => array_values($mentioned)] : []; // Evolution v2: marca as pessoas (@)
         if ($quoted !== null && ($quoted['id'] ?? '') !== '') {
-            return $this->sendQuoted($groupJid, $text, $quoted + ['fromMe' => false]);
+            return $this->sendQuoted($groupJid, $text, $quoted + ['fromMe' => false], $extra);
         }
-        return $this->sent($this->http->postJson($this->url('sendText'), ['number' => $groupJid, 'text' => $text], ['apikey' => (string) $this->config['api_key']]));
+        return $this->sent($this->http->postJson($this->url('sendText'), ['number' => $groupJid, 'text' => $text] + $extra, ['apikey' => (string) $this->config['api_key']]));
     }
 
-    public function sendQuoted(string $remoteJid, string $text, array $quoted): SendResult
+    public function sendQuoted(string $remoteJid, string $text, array $quoted, array $extra = []): SendResult
     {
         $key = ['id' => (string) $quoted['id'], 'remoteJid' => $remoteJid, 'fromMe' => (bool) ($quoted['fromMe'] ?? false)];
         if (!empty($quoted['participant'])) {
@@ -403,7 +404,7 @@ final class EvolutionGateway implements WhatsAppGateway, GroupMessenger, Profile
         return $this->sent($this->http->postJson($this->url('sendText'), [
             'number' => $remoteJid, 'text' => $text,
             'quoted' => ['key' => $key, 'message' => ['conversation' => (string) ($quoted['text'] ?? '')]],
-        ], ['apikey' => (string) $this->config['api_key']]));
+        ] + $extra, ['apikey' => (string) $this->config['api_key']]));
     }
 
     public function sendContact(string $remoteJid, string $name, string $phone): SendResult

@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.21.0] — 2026-12-13 — @menção nos grupos
+Revisão geral de 13/12/2026, item 8 (extras do WhatsApp).
+### Adicionado
+- Em Grupos, digitar "@" no campo abre a lista de membros (busca por nome, sem acento, ou número; setas, Enter ou
+  Tab escolhem, Esc fecha). No envio, "@Nome" vira "@telefone" e vai no campo `mentioned` da Evolution: no WhatsApp a
+  pessoa é marcada e recebe o aviso, como quando alguém marca pelo celular. Só vale quem aparece no texto.
+- "@telefone" nas mensagens do grupo (nossas e dos membros) aparece com o nome do membro, em verde.
+### Observação
+- Membro que o WhatsApp só identifica pelo LID (sem telefone) não aparece na lista para marcar.
+
 ## [1.20.1] — 2026-12-13 — localização e figurinha como no WhatsApp
 Revisão geral de 13/12/2026, item 8 (extras do WhatsApp).
 ### Alterado

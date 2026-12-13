@@ -90,6 +90,11 @@ final class GroupsTest extends DbTestCase
         $this->assertSame('G2', $sent['body']['quoted']['key']['id']);
         $this->assertSame(0, $this->groups->pendingMentions()['count']);
         $out = $this->db->one("SELECT * FROM talk_group_messages WHERE direction = 'out'");
+
+        // @menção (1.21.0): só vai quem aparece no texto, e telefone inválido não passa
+        $this->groups->reply(new StaffMember($this->ana), $gid, 'Oi @5531988887777, já vamos', null, ['5531988887777', '5531911112222', '12']);
+        $this->assertSame(['5531988887777'], end($this->http->calls)['body']['mentioned']);
+        $this->db->run("DELETE FROM talk_group_messages WHERE direction = 'out' AND body LIKE 'Oi @%'");
         $this->assertSame('sent', $out['status']);
         $this->assertSame(0, $this->rows('talk_conversations'));
 
