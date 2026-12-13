@@ -1,7 +1,7 @@
 // Connect Talk — Serviço da Jack (JS puro, sem build). Lista de atendimentos; clicar abre a janela com o
 // atendimento completo e o campo de sugestão. Atualiza a lista a cada 15 s.
 const $ = (s, el = document) => el.querySelector(s);
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+import { esc } from './esc.js';
 const csrf = document.querySelector('meta[name=csrf]').content;
 const state = { days: 1, filter: 'all', q: '', fbStatus: 'nova', current: null, sectorsFilled: false, isSupervisor: false };
 

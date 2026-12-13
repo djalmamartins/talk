@@ -6,7 +6,7 @@ import { bindEmojiPicker, bindPlusMenu, closeMsgMenu, composerHtml, contactDialo
 const csrf = document.querySelector('meta[name=csrf]').content;
 const isLab = document.body.dataset.lab === '1';
 const $ = (s, el = document) => el.querySelector(s);
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+import { esc } from './esc.js';
 // protocolo como todos veem: os antigos tinham "SAC" na frente (até a 1.0)
 const proto = (p) => String(p ?? '');
 // número da conversa (TLK…) e, quando o atendente abriu o chamado, o número dele no SAC (SAC…), ligados

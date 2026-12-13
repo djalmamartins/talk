@@ -4,7 +4,7 @@
 //   - balão de áudio com foto, play, onda e duração;
 //   - janela de encaminhar e o painel de emojis.
 // Tudo com modais e menus do próprio Talk (nunca alert/confirm do navegador).
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+import { esc } from './esc.js';
 export const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
 const ICON = {
@@ -570,13 +570,12 @@ export function contactDialog(api) {
  * O texto guardado é "lat,lng" e, na linha de baixo, nome e endereço (InboundMessage::locationBody).
  */
 export function locationHtml(body) {
-  const e = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const [first, ...rest] = String(body || '').split('\n');
   const [lat, lng] = first.split(',').map(Number);
-  if (!Number.isFinite(lat) || !Number.isFinite(lng) || first.trim() === '') return `<span class="gp-type">📍 Localização</span>${body ? `<br>${e(body)}` : ''}`;
+  if (!Number.isFinite(lat) || !Number.isFinite(lng) || first.trim() === '') return `<span class="gp-type">📍 Localização</span>${body ? `<br>${esc(body)}` : ''}`;
   const href = `https://www.google.com/maps?q=${lat},${lng}`;
   return `<a class="ck-loc" href="${href}" target="_blank" rel="noopener noreferrer" title="Abrir no mapa"><span class="ck-loc-pin" aria-hidden="true">📍</span>`
-    + `<span><b>${e(rest.join(' ').trim() || 'Localização')}</b><small>${lat.toFixed(5)}, ${lng.toFixed(5)} · Abrir no mapa</small></span></a>`;
+    + `<span><b>${esc(rest.join(' ').trim() || 'Localização')}</b><small>${lat.toFixed(5)}, ${lng.toFixed(5)} · Abrir no mapa</small></span></a>`;
 }
 
 /** Figurinha: imagem webp sem legenda (o WhatsApp manda as fotos em JPEG). Aparece sem balão, como no celular. */

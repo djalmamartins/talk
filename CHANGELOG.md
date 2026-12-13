@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.21.2] — 2026-12-13 — um só esc() para todas as telas
+Revisão geral de 13/12/2026, item 9 (parte 1).
+### Alterado
+- A função que escapa texto para o HTML estava copiada em 15 arquivos de tela; agora fica só em `assets/esc.js` e todos
+  importam dela. Nada muda na tela. Conferido no Chromium: todas as telas do menu, busca, @menção, localização, sem
+  erro e sem violação de CSP.
+- O roteador do PR #4 (index.php em `src/Http/Routes/`) não entrou: o index.php mudou muito desde 30/11 e o porte
+  fica num PR próprio.
+
 ## [1.21.1] — 2026-12-13 — guia de atualização do Pi e roteiro novo
 Revisão geral de 13/12/2026, item 11. Só documentação.
 ### Adicionado

@@ -1,6 +1,6 @@
 // Connect Talk — topo de todas as telas: busca (Ctrl K), notificações e menus suspensos.
 const $ = (s) => document.querySelector(s);
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+import { esc } from './esc.js';
 const ICON = {
   queue: '<path d="M4 5h16v10H8l-4 4z"/>',
   unread: '<path d="M4 6h16v12H4zM4 7l8 6 8-6"/>',

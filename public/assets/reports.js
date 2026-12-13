@@ -1,6 +1,6 @@
 // Connect Talk — Painel (JS puro, sem build)
 const $ = (s, el = document) => el.querySelector(s);
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+import { esc } from './esc.js';
 const form = $('#rp-filters');
 let filled = false;
 
