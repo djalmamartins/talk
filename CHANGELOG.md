@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.18.6] — 2026-12-13 — mensagem aparece na hora, como no WhatsApp
+Revisão geral de 13/12/2026, item 7.
+### Alterado
+- Ao enviar, o balão aparece na hora com o reloginho (já assinado com o nome) e vira ✓ quando o WhatsApp confirma.
+  Se o envio falhar, o balão some e o texto volta para o campo.
+- Confirmações do WhatsApp (✓, ✓✓, lido) trocam só o sinal no balão, sem recarregar a conversa nem a lista. No envio
+  em massa chegam centenas delas, e cada uma recarregava tudo na tela de cada atendente (peso no Pi).
+
 ## [1.18.5] — 2026-12-13 — backup do WhatsApp e segunda cópia em outro disco
 Revisão geral de 13/12/2026, item 4: o backup ficava só no disco do Pi e não guardava as sessões do WhatsApp.
 ### Adicionado
