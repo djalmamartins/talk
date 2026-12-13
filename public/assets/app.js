@@ -176,9 +176,10 @@ function waFormat(html) {
 }
 const waPlain = (t) => String(t || '').replace(/(^|[\s(])(```|[*_~])(?=\S)([^\n]*?\S)\2(?=$|[\s.,!?;:)])/g, '$1$3');
 
+const ackText = (a) => ({ pending: '🕓', sent: '✓', delivered: '✓✓', read: '✓✓ lido', failed: '⚠ falhou' }[a] || '');
 function renderMsg(m) {
   const who = m.author_user_id ? `<b>${esc(state.users[m.author_user_id] || '')}</b><br>` : '';
-  const ack = m.direction === 'out' ? { pending: '🕓', sent: '✓', delivered: '✓✓', read: '✓✓ lido', failed: '⚠ falhou' }[m.ack] || '' : '';
+  const ack = m.direction === 'out' ? `<span class="ck-ack">${ackText(m.ack)}</span>` : '';
   if (m.type === 'jack') {
     return `<div class="sys-hint" title="Os termos que levaram à sugestão ficam no registro do supervisor">${esc(m.body)} · ${hhmm(m.created_at)}</div>`;
   }
@@ -559,9 +560,12 @@ document.addEventListener('submit', async (e) => {
     if (state.attach) return sendAttach(text);
     if (!text) return voice.start(); // campo vazio: o botão é o microfone, como no WhatsApp
     const replyTo = state.replyTo;
+    const conv = state.current;
     $('#reply').value = ''; state.replyTo = null; paintReplying(); syncComposer('');
-    try { await api(`/api/conversations/${state.current}/reply`, { method: 'POST', body: { text, reply_to: replyTo } }); await openConversation(state.current); }
-    catch (err) { toast(err.message); $('#reply').value = text; state.replyTo = replyTo; paintReplying(); syncComposer(''); }
+    // 1.18.6: o balão aparece na hora com o reloginho, como no WhatsApp; o tempo real troca pelo de verdade
+    const temp = optimisticBubble(text, replyTo);
+    try { await api(`/api/conversations/${conv}/reply`, { method: 'POST', body: { text, reply_to: replyTo } }); scheduleRefresh(conv); }
+    catch (err) { temp?.remove(); toast(err.message); if (state.current === conv) { $('#reply').value = text; state.replyTo = replyTo; paintReplying(); syncComposer(''); } }
   }
   if (e.target.id === 'search-form') { e.preventDefault(); state.search = $('#search').value.trim(); loadList(); }
 });
@@ -738,6 +742,33 @@ $('#quick-form').addEventListener('submit', async (e) => {
 });
 $('#sector-filter').addEventListener('change', (e) => { state.sector = e.target.value; loadList(); });
 
+// balão provisório da mensagem enviada (1.18.6): some quando a conversa recarrega com a mensagem gravada
+function optimisticBubble(text, replyTo) {
+  const box = $('#msgs');
+  if (!box) return null;
+  const quoted = replyTo ? state.msgs?.find((x) => x.id == replyTo) : null;
+  const sign = (state.me?.name || '').split(' (')[0]; // o servidor assina assim (*Nome:*), então o balão já nasce igual
+  const html = renderMsg({ id: 'tmp', direction: 'out', type: 'text', body: sign ? `*${sign}:*\n${text}` : text, ack: 'pending', created_at: new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 19), // hora local, como o servidor manda
+    reply_to: quoted ? { id: quoted.id, direction: quoted.direction, body: quoted.body, type: quoted.type } : null });
+  box.insertAdjacentHTML('beforeend', html.replace('data-id="tmp"', 'data-id="tmp" data-temp="1"'));
+  const el = box.lastElementChild;
+  el.querySelector('.ck-more')?.remove(); // sem menu até ser gravada
+  box.scrollTop = box.scrollHeight;
+  return el;
+}
+// confirmação do WhatsApp (✓, ✓✓, lido): troca só o sinal no balão, sem recarregar a conversa nem a lista (1.18.6).
+// No envio em massa chegam centenas delas; antes cada uma recarregava tudo na tela de cada atendente.
+function patchAck(d) {
+  if (d.conversation_id != state.current) return true;
+  const m = state.msgs?.find((x) => x.id == d.message_id);
+  const el = document.querySelector(`#msgs .msg[data-id="${Number(d.message_id)}"] .ck-ack`);
+  if (!m || !el) return false; // ainda não está na tela: recarrega como antes
+  if (d.ack === 'failed') return false; // falhou: recarrega para mostrar o aviso e o menu certos
+  m.ack = d.ack;
+  el.textContent = ackText(d.ack);
+  return true;
+}
+
 // ------------------------------------------------------------ tempo real (SSE)
 let refreshTimer;
 function scheduleRefresh(convId) {
@@ -760,6 +791,7 @@ function connect() {
     es.addEventListener(t, (ev) => {
       const d = JSON.parse(ev.data);
       window.talkEvent?.(t, d); // som, aviso na área de trabalho e sino (topbar.js)
+      if (t === 'message.ack' && patchAck(d)) return;
       scheduleRefresh(d.conversation_id);
     }));
 }
