@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.18.3] — 2026-12-13 — rabinho no balão
+Djalma (12/12/2026): "tem como colocar o rabinho no balão".
+### Alterado
+- Balões com a ponta ("rabinho") como no WhatsApp, só no primeiro balão de cada sequência: à esquerda nos recebidos e à direita nos
+  enviados, em Atendimentos e em Grupos. Só CSS: em Atendimentos a sequência é o mesmo lado seguido; nos grupos vale a marca `.cont`
+  (mesmo lado e mesma pessoa). Funciona também nas mensagens que chegam ao vivo.
+
 ## [1.18.2] — 2026-12-12 — foto de quem escreve no grupo
 Djalma (12/12/2026): "no grupo não está aparecendo a foto" (print: membros sem foto, áudio da Connect com "DM").
 ### Adicionado

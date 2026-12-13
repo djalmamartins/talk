@@ -1063,3 +1063,14 @@ span.st-pill{padding-right:12px}
 .msg:has(> .ck-reactions){margin-bottom:16px}
 .gp-msgs .msg.cont:has(> .ck-reactions){margin-bottom:16px}
 .msg.in.is-voice time{padding-right:58px}
+/* 1.18.3: rabinho do balão, como no WhatsApp: só no primeiro balão de cada sequência.
+   Atendimentos: sequência = mesmo lado seguido. Grupos: o JS marca .cont (mesmo lado e mesma pessoa). */
+.msgs:not(.gp-msgs) > .msg.in:not(.msg.in + .msg.in),.gp-msgs > .msg.in:not(.cont){border-top-left-radius:0}
+.msgs:not(.gp-msgs) > .msg.out:not(.msg.out + .msg.out),.gp-msgs > .msg.out:not(.cont){border-top-right-radius:0}
+.msgs:not(.gp-msgs) > .msg.in:not(.msg.in + .msg.in)::before,.gp-msgs > .msg.in:not(.cont)::before,
+.msgs:not(.gp-msgs) > .msg.out:not(.msg.out + .msg.out)::before,.gp-msgs > .msg.out:not(.cont)::before{content:"";position:absolute;top:0;width:8px;height:13px;background:var(--bubble);pointer-events:none}
+.msgs:not(.gp-msgs) > .msg.in:not(.msg.in + .msg.in)::before,.gp-msgs > .msg.in:not(.cont)::before{left:-8px;clip-path:polygon(0 0,100% 0,100% 100%)}
+.msgs:not(.gp-msgs) > .msg.out:not(.msg.out + .msg.out)::before,.gp-msgs > .msg.out:not(.cont)::before{right:-8px;clip-path:polygon(0 0,100% 0,0 100%)}
+.gp-msgs > .msg.gp-mention.in:not(.cont)::before{left:-12px}
+.gp-msgs > .msg.gp-mention.open.in:not(.cont)::before{background:#e7f6ed}
+.sim-thread .msg::before{display:none!important}
