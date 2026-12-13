@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.18.7] — 2026-12-13 — CSP e HSTS
+Revisão geral de 13/12/2026, item 5: segunda barreira no navegador.
+### Segurança
+- Todas as telas mandam `Content-Security-Policy`: só roda JavaScript dos arquivos do próprio Talk, nada de script
+  inline, objeto, `<base>` ou formulário para fora; a tela não abre dentro de outro site. Se um dia um texto vindo do
+  WhatsApp escapar do `esc()`, o navegador não executa. Estilo inline segue liberado (cores das etiquetas) e imagens
+  https (foto do perfil vinda do ERP).
+- O script que recolhe o menu antes de desenhar a tela saiu do HTML para `assets/sidebar-boot.js`.
+- Em produção com HTTPS (Caddy ou túnel da Cloudflare), `Strict-Transport-Security` de 1 ano.
+- Conferido no Chromium em todas as telas do menu, com anexo, áudio e menu da conversa: nenhuma violação.
+
 ## [1.18.6] — 2026-12-13 — mensagem aparece na hora, como no WhatsApp
 Revisão geral de 13/12/2026, item 7.
 ### Alterado

@@ -41,6 +41,10 @@ if (rtrim((string) parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH), '/') === '/
     exit;
 }
 
+// 1.18.7: em produção com HTTPS, o navegador passa a usar só HTTPS neste domínio (HSTS), também atrás do túnel
+if (!$isLab && !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') {
+    header('Strict-Transport-Security: max-age=31536000');
+}
 $method = $_SERVER['REQUEST_METHOD'];
 $path = rtrim(parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH) ?: '/', '/') ?: '/';
 
@@ -158,6 +162,12 @@ $view = static function (string $name, array $vars = []) use ($app): never {
     $vars['erpLoginOn'] = $app['erp_login']->enabled(); // login pelo ERP: sem senha do Talk (Trocar senha some)
     extract($vars);
     header('Content-Type: text/html; charset=utf-8');
+    // 1.18.7: segunda barreira contra script injetado (ex.: texto malicioso vindo do WhatsApp). Só roda JS dos nossos
+    // arquivos; estilo inline fica liberado (cores das etiquetas); imagens https para a foto do perfil vinda do ERP.
+    header("Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+        . "img-src 'self' data: blob: https:; media-src 'self' blob:; connect-src 'self'; font-src 'self' data:; "
+        . "object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'");
+    header('Referrer-Policy: same-origin');
     require __DIR__ . "/../views/$name.php";
     exit;
 };
