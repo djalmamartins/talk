@@ -5,7 +5,8 @@ namespace ConnectTalk\Http;
 
 final class CurlHttpClient implements HttpClient
 {
-    public function __construct(private int $timeoutSeconds = 15)
+    /** @param int $connectSeconds tempo para abrir a conexão (1.18.4): ERP ou motor fora do ar falham em segundos, sem prender a tela */
+    public function __construct(private int $timeoutSeconds = 15, private int $connectSeconds = 3)
     {
     }
 
@@ -27,6 +28,7 @@ final class CurlHttpClient implements HttpClient
             CURLOPT_POSTFIELDS => $fields + [$fileField => new \CURLFile($filePath, $mime, $fileName)],
             CURLOPT_RETURNTRANSFER => true,
             CURLOPT_TIMEOUT => max($this->timeoutSeconds, 60),
+            CURLOPT_CONNECTTIMEOUT => min($this->connectSeconds, $this->timeoutSeconds),
         ]);
         $resp = curl_exec($ch);
         if ($resp === false) {
@@ -52,6 +54,7 @@ final class CurlHttpClient implements HttpClient
             CURLOPT_HTTPHEADER => $h,
             CURLOPT_RETURNTRANSFER => true,
             CURLOPT_TIMEOUT => $this->timeoutSeconds,
+            CURLOPT_CONNECTTIMEOUT => min($this->connectSeconds, $this->timeoutSeconds),
         ];
         if ($body !== null) {
             $opts[CURLOPT_POSTFIELDS] = json_encode($body, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);

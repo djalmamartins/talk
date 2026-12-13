@@ -187,10 +187,13 @@ final class ErpLoginTest extends DbTestCase
 
         $this->erpHttp->responses[] = new \RuntimeException('timeout');
         $this->assertTrue($login->revalidate($id, $checked, 2400), 'ERP fora do ar: a sessão continua.');
-        $this->assertSame(1700, $checked, 'E pergunta de novo na próxima.');
+        $this->assertSame(2400 - 600 + ErpLogin::RETRY_SECONDS, $checked, 'Pergunta de novo só daqui a 2 minutos, não a cada pedido.');
+        $calls = count($this->erpHttp->calls);
+        $this->assertTrue($login->revalidate($id, $checked, 2401));
+        $this->assertCount($calls, $this->erpHttp->calls, 'Com o ERP fora, o pedido seguinte não espera o ERP de novo.');
 
         $this->erpSays(200, ['id' => 41, 'name' => 'Ana', 'email' => 'ana@connect.com.br', 'active' => false]);
-        $this->assertFalse($login->revalidate($id, $checked, 2401), 'Tirou talk.access no ERP: sai.');
+        $this->assertFalse($login->revalidate($id, $checked, 2400 + ErpLogin::RETRY_SECONDS), 'Tirou talk.access no ERP: sai.');
 
         $semErp = $this->db->insert('talk_users', ['name' => 'Local', 'email' => 'local@x.com', 'password_hash' => 'x']);
         $c = 0;

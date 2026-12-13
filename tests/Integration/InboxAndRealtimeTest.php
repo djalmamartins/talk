@@ -86,6 +86,39 @@ final class InboxAndRealtimeTest extends DbTestCase
         $this->assertContains('conversation.updated', array_column($sse->fetch($beto, $last), 'type'));
     }
 
+    public function test_sse_avanca_mesmo_com_muitos_eventos_de_outro_setor(): void
+    {
+        // 1.18.4: antes, 100 eventos seguidos que a pessoa não vê prendiam o stream relendo os mesmos 100
+        $sse = new SseStream($this->db, new AccessPolicy());
+        $ana = $this->agent(10, 'Financeiro');
+        $beto = $this->agent(20, 'Manutenção');
+        $id = $this->routed('segunda via do boleto'); // Financeiro: Beto não vê
+        $start = (int) $this->db->one('SELECT MAX(id) m FROM talk_events')['m'];
+        $bus = new EventBus($this->db);
+        for ($i = 0; $i < 150; $i++) {
+            $bus->publish('message.ack', $id, $this->sectors['Financeiro'], null, []);
+        }
+        $b = $sse->batch($beto, $start, 100);
+        $this->assertSame([], $b['events']);
+        $this->assertSame($start + 100, $b['last'], 'anda até o fim do lote, mesmo sem nada visível');
+        $this->assertTrue($b['full']);
+        $b2 = $sse->batch($beto, $b['last'], 100);
+        $this->assertSame($start + 150, $b2['last']);
+        $this->assertFalse($b2['full']);
+        $this->assertCount(100, $sse->batch($ana, $start, 100)['events'], 'quem vê recebe todos');
+    }
+
+    public function test_limpeza_apaga_so_eventos_velhos(): void
+    {
+        $bus = new EventBus($this->db);
+        $old = $bus->publish('conversation.updated', null, null, null, []);
+        $new = $bus->publish('conversation.updated', null, null, null, []);
+        $this->db->run('UPDATE talk_events SET created_at = NOW() - INTERVAL 8 DAY WHERE id <= ?', [$old]);
+        $this->assertGreaterThanOrEqual(1, $bus->purge(7, 1));
+        $this->assertNull($this->db->one('SELECT id FROM talk_events WHERE id = ?', [$old]));
+        $this->assertNotNull($this->db->one('SELECT id FROM talk_events WHERE id = ?', [$new]));
+    }
+
     public function test_sse_diz_se_a_mensagem_e_de_conversa_minha_ou_da_fila_para_tocar_o_som(): void
     {
         $sse = new SseStream($this->db, new AccessPolicy());

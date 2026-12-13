@@ -25,4 +25,21 @@ class EventBus
             'payload' => json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR),
         ]);
     }
+
+    /**
+     * Apaga eventos velhos (1.18.4): o tempo real só lê os recentes, e sem limpeza a tabela crescia para sempre no SSD
+     * do Pi. Apaga em lotes para não travar a tabela. Os ids continuam subindo (o MariaDB guarda o AUTO_INCREMENT).
+     * Devolve quantos apagou.
+     */
+    public function purge(int $days = 7, int $batch = 5000): int
+    {
+        $total = 0;
+        do {
+            $n = $this->db->run(
+                'DELETE FROM talk_events WHERE created_at < NOW() - INTERVAL ' . max(1, $days) . ' DAY ORDER BY id LIMIT ' . max(1, $batch)
+            )->rowCount();
+            $total += $n;
+        } while ($n >= $batch);
+        return $total;
+    }
 }
