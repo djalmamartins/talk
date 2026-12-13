@@ -1074,3 +1074,8 @@ span.st-pill{padding-right:12px}
 .gp-msgs > .msg.gp-mention.in:not(:has(+ .msg.cont))::before{left:-10px}
 .gp-msgs > .msg.gp-mention.open.in:not(:has(+ .msg.cont))::before{background:#e7f6ed}
 .sim-thread .msg::before{display:none!important}
+/* 1.19.0: mensagens mais antigas ao rolar para cima e busca na conversa (mesma barra dos grupos) */
+.ck-older{align-self:center;margin:6px auto 10px;padding:4px 12px;border-radius:999px;background:rgba(255,255,255,.85);color:var(--muted,#667);font-size:12px}
+.chat #ch-findbar{z-index:5}
+.ch-menu .ch-find-mi{display:none}
+@container chat (max-width:360px){.ch-find-btn{display:none}.ch-menu .ch-find-mi{display:flex}}

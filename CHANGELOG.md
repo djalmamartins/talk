@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.19.0] — 2026-12-13 — busca na conversa e mensagens antigas
+Revisão geral de 13/12/2026, item 8 (extras do WhatsApp): começa pela busca.
+### Adicionado
+- Lupa no topo da conversa em Atendimentos (no celular, no menu ⋯; atalho Ctrl+Shift+F), como a dos grupos: mostra as
+  mensagens com o termo, com quem falou e a hora, e um clique leva até a mensagem, com destaque. Se ela for mais antiga
+  do que as da tela, o Talk vai buscando para trás. Segue as regras de quem vê a conversa (transferida sem manter
+  histórico, o novo atendente não acha o que veio antes). API: `GET /api/conversations/{id}/find?q=`.
+- Mensagens mais antigas ao rolar para cima: antes a conversa mostrava só as últimas 50.
+  API: `GET /api/conversations/{id}/messages?before=`.
+### Corrigido
+- Quem estava lendo mensagens mais antigas era jogado para o fim da conversa a cada mensagem nova ou atualização em
+  tempo real; agora a tela fica parada (só desce sozinha quem já está no fim). A busca aberta continua aberta.
+
 ## [1.18.7] — 2026-12-13 — CSP e HSTS
 Revisão geral de 13/12/2026, item 5: segunda barreira no navegador.
 ### Segurança

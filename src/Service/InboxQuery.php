@@ -63,14 +63,7 @@ final class InboxQuery
         if (!$conv || !$this->policy->canView($u, $conv)) {
             throw new DomainError('Sem acesso a esta conversa.', 403);
         }
-        $params = [$convId];
-        $extra = '';
-        // transferida sem "manter histórico": quem recebeu vê a partir da transferência
-        $sector = $conv['sector_id'] !== null ? (int) $conv['sector_id'] : null;
-        if ($conv['history_from_message_id'] && !$u->supervisor && !in_array($sector, $u->managerSectors, true)) {
-            $extra .= ' AND id >= ?';
-            $params[] = (int) $conv['history_from_message_id'];
-        }
+        [$extra, $params] = $this->historyFilter($u, $conv);
         if ($beforeId) {
             $extra .= ' AND id < ?'; // .= : não pode apagar o filtro de histórico acima
             $params[] = $beforeId;
@@ -119,6 +112,51 @@ final class InboxQuery
             throw new DomainError(str_starts_with((string) $m['media_path'], 'failed:') ? 'Arquivo indisponível no WhatsApp.' : 'Arquivo ainda sendo baixado.', 404);
         }
         return $m;
+    }
+
+    /**
+     * Conversa que a pessoa pode ver e o filtro do histórico: transferida sem "manter histórico", quem recebeu vê a
+     * partir da transferência (supervisor e gerente do setor veem tudo).
+     * @return array{0:string, 1:list<int>}
+     */
+    private function historyFilter(StaffMember $u, array $conv): array
+    {
+        $params = [(int) $conv['id']];
+        $extra = '';
+        $sector = $conv['sector_id'] !== null ? (int) $conv['sector_id'] : null;
+        if ($conv['history_from_message_id'] && !$u->supervisor && !in_array($sector, $u->managerSectors, true)) {
+            $extra .= ' AND id >= ?';
+            $params[] = (int) $conv['history_from_message_id'];
+        }
+        return [$extra, $params];
+    }
+
+    /**
+     * Busca dentro da conversa (1.19.0, como a lupa do WhatsApp): mensagens com o termo, da mais nova para a mais velha,
+     * com as mesmas regras de quem vê a conversa. Mensagem apagada não entra.
+     * @return list<array{id:int, direction:string, type:string, body:string, created_at:string}>
+     */
+    public function searchIn(StaffMember $u, int $convId, string $q, int $limit = 50): array
+    {
+        $conv = $this->db->one('SELECT * FROM talk_conversations WHERE id = ?', [$convId]);
+        if (!$conv || !$this->policy->canView($u, $conv)) {
+            throw new DomainError('Sem acesso a esta conversa.', 403);
+        }
+        $q = trim(mb_substr($q, 0, 100));
+        if (mb_strlen($q) < 2) {
+            return [];
+        }
+        [$extra, $params] = $this->historyFilter($u, $conv);
+        $params[] = '%' . addcslashes($q, '%_\\') . '%';
+        $rows = $this->db->all(
+            'SELECT id, direction, type, body, created_at FROM talk_messages
+             WHERE conversation_id = ?' . $extra . " AND deleted_at IS NULL AND type <> 'jack' AND body LIKE ? ORDER BY id DESC LIMIT " . (int) $limit,
+            $params
+        );
+        foreach ($rows as &$r) {
+            $r['id'] = (int) $r['id'];
+        }
+        return $rows;
     }
 
     /** A própria mensagem, se o usuário puder vê-la (reaproveita o filtro de messages()). */

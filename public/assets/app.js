@@ -52,6 +52,7 @@ const ICO = {
   copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 00-2-2H6a2 2 0 00-2 2v8a2 2 0 002 2h2"/>',
   user: '<circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-6 8-6s8 2 8 6"/>',
   back: '<path d="M15 5l-7 7 7 7"/>',
+  search: '<circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/>',
 };
 const ico = (n) => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${ICO[n]}</svg>`;
 const sectorName = (id) => state.sectors.find((s) => s.id == id)?.name || '—';
@@ -96,11 +97,18 @@ async function openConversation(id) {
   // atualização em tempo real da mesma conversa: guarda o rascunho e o arquivo escolhido
   const same = state.current == id && $('#reply');
   const draft = same ? { text: $('#reply').value, focus: document.activeElement === $('#reply'), pos: $('#reply').selectionStart } : null;
-  if (!same) { state.attach = null; state.replyTo = null; voice.cancel(); closeMsgMenu(); }
+  if (!same) { state.attach = null; state.replyTo = null; state.older = []; state.olderEnd = false; voice.cancel(); closeMsgMenu(); }
+  // 1.19.0: lendo mensagens antigas, a atualização em tempo real não pula para o fim; a busca aberta continua aberta
+  const prevBox = same ? $('#msgs') : null;
+  const keepScroll = prevBox && prevBox.scrollHeight - prevBox.scrollTop - prevBox.clientHeight > 80 ? prevBox.scrollTop : null;
+  const find = same && $('#ch-findbar') && !$('#ch-findbar').hidden ? { q: $('#ch-find-q').value, focus: document.activeElement === $('#ch-find-q') } : null;
   state.current = id;
   document.querySelector('.layout').classList.add('has-chat');
   const { conversation: c, contact, messages, can_act } = await api(`/api/conversations/${id}`);
-  state.contact = contact; state.msgs = messages;
+  const firstId = messages.length ? messages[0].id : Infinity;
+  state.older = (state.older || []).filter((m) => m.id < firstId);
+  if (!same) state.olderEnd = messages.length < 50;
+  state.contact = contact; state.msgs = [...state.older, ...messages];
   state.canAct = can_act;
   state.conv = c;
   // topo em uma linha, como no WhatsApp (Djalma, 12/12): foto + nome e um subtítulo curto; protocolo e chamado viram
@@ -118,7 +126,7 @@ async function openConversation(id) {
   if (chargesCheck) menu.push('<span id="charges-slot" hidden></span>');
   if (c.helpdesk_ticket_id && c.helpdesk_url) menu.push(`<a role="menuitem" href="${esc(c.helpdesk_url)}" target="_blank" rel="noopener">${ico('ticket')}Ver chamado no SAC</a>`);
   else if (can_act && c.status !== 'bot' && !c.helpdesk_ticket_id) menu.push(mi('ticket', 'ticket', 'Abrir chamado no SAC'));
-  menu.push('<hr>', mi('copy-proto', 'copy', 'Copiar protocolo'), mi('contact', 'user', 'Dados do contato'));
+  menu.push('<hr>', mi('find', 'search', 'Pesquisar na conversa', ' class="ch-find-mi"'), mi('copy-proto', 'copy', 'Copiar protocolo'), mi('contact', 'user', 'Dados do contato'));
   const sub = [fmtPhone(contact.phone), sectorName(c.sector_id), c.assigned_user_id ? (state.users[c.assigned_user_id] || '#' + c.assigned_user_id).split(' (')[0] : ''].filter(Boolean).map(esc).join(' · ');
   const sacTag = c.helpdesk_protocol && c.helpdesk_protocol !== c.protocol ? proto(c.helpdesk_protocol) : (c.helpdesk_ticket_id ? 'SAC' : '');
   const tags = `<span class="ch-tags"><button type="button" class="ch-tag" data-act="copy-proto" title="Protocolo do atendimento (clique para copiar)">${esc(proto(c.protocol))}</button>${sacTag
@@ -129,6 +137,7 @@ async function openConversation(id) {
   if (can_act && c.status === 'pending') right.push('<button type="button" class="primary" data-act="accept">Aceitar</button>');
   else if (can_act && live) right.push('<button type="button" class="ch-close-btn ch-wide" data-act="close">Encerrar</button>');
   if (can_act && live) right.push(`<button type="button" class="gp-icon ch-wide" data-act="transfer" title="Transferir" aria-label="Transferir">${ico('transfer')}</button>`);
+  right.push(`<button type="button" class="gp-icon ch-find-btn" data-act="find" title="Pesquisar na conversa" aria-label="Pesquisar na conversa">${ico('search')}</button>`);
   right.push(`<button type="button" class="gp-icon" id="ch-more" aria-haspopup="menu" aria-expanded="false" aria-label="Mais opções" title="Mais opções">${ico('more')}</button>
         <div class="gp-menu ch-menu" id="ch-menu" role="menu" hidden>${menu.join('')}</div>`);
   $('#chat').innerHTML = `
@@ -141,12 +150,19 @@ async function openConversation(id) {
       ${tags}
       <div class="ch-actions">${right.join('')}</div>
     </div>
-    <div class="msgs" id="msgs">${messages.map(renderMsg).join('')}</div>
+    <div class="gp-findbar" id="ch-findbar" hidden>
+      <input type="search" id="ch-find-q" placeholder="Pesquisar mensagens nesta conversa" aria-label="Pesquisar mensagens nesta conversa" autocomplete="off">
+      <button type="button" class="link" id="ch-find-close" aria-label="Fechar pesquisa">✕</button>
+      <ul class="gp-found" id="ch-found" hidden></ul>
+    </div>
+    <div class="msgs" id="msgs">${state.olderEnd ? '' : '<div class="ck-older" id="ck-older">Role para cima para ver as mais antigas</div>'}${state.msgs.map(renderMsg).join('')}</div>
     ${can_act && (c.status === 'open' || c.status === 'pending')
       ? composerHtml({ placeholder: 'Digite uma mensagem', extra: '<ul id="quick-pick" class="quick-pick" hidden></ul>' })
       : `<div class="banner">${c.status === 'closed' ? 'Atendimento encerrado.' : c.status === 'bot' ? 'O cliente ainda está escolhendo o setor.' : 'Somente leitura.'}</div>`}`;
   const box = $('#msgs');
-  box.scrollTop = box.scrollHeight;
+  box.scrollTop = keepScroll ?? box.scrollHeight;
+  box.addEventListener('scroll', () => { if (box.scrollTop < 120) loadOlder(); }, { passive: true });
+  if (find) { $('#ch-findbar').hidden = false; $('#ch-find-q').value = find.q; if (find.focus) $('#ch-find-q').focus(); }
   if (draft && $('#reply')) {
     $('#reply').value = draft.text;
     if (draft.focus) { $('#reply').focus(); $('#reply').selectionStart = $('#reply').selectionEnd = draft.pos; }
@@ -400,6 +416,7 @@ document.addEventListener('click', async (e) => {
   if (act && e.target.closest('#ch-menu')) chMenu(false);
   if (act === 'back') { document.querySelector('.layout').classList.remove('has-chat', 'show-side'); return; }
   if (act === 'contact') { showSide(); return; }
+  if (act === 'find') { openFind(); return; }
   if (act === 'copy-proto') { if (state.conv && await copyText(proto(state.conv.protocol))) flash('Protocolo copiado'); return; }
   if (act === 'schedule') { location.href = `/agendamentos?c=${state.current}&voltar=1`; return; }
   if (!act || !state.current) return;
@@ -768,6 +785,67 @@ function patchAck(d) {
   el.textContent = ackText(d.ack);
   return true;
 }
+
+// ------------------------------------------------------------ mensagens antigas e busca na conversa (1.19.0)
+let olderBusy = false;
+async function loadOlder() {
+  if (olderBusy || state.olderEnd || !state.current || !state.msgs?.length) return false;
+  olderBusy = true;
+  const conv = state.current;
+  try {
+    const { messages } = await api(`/api/conversations/${conv}/messages?before=${state.msgs[0].id}`);
+    if (conv !== state.current) return false;
+    if (messages.length < 50) state.olderEnd = true;
+    if (!messages.length) { $('#ck-older')?.remove(); return false; }
+    state.older = [...messages, ...state.older];
+    state.msgs = [...messages, ...state.msgs];
+    const box = $('#msgs');
+    const fromBottom = box.scrollHeight - box.scrollTop;
+    $('#ck-older')?.remove();
+    box.insertAdjacentHTML('afterbegin', (state.olderEnd ? '' : '<div class="ck-older" id="ck-older">Role para cima para ver as mais antigas</div>') + messages.map(renderMsg).join(''));
+    box.scrollTop = box.scrollHeight - fromBottom; // a tela fica parada onde a pessoa estava
+    return true;
+  } catch (err) { toast(err.message); return false; } finally { olderBusy = false; }
+}
+let findTimer;
+function openFind() { const bar = $('#ch-findbar'); if (!bar) return; bar.hidden = false; $('#ch-find-q').focus(); $('#ch-find-q').select(); }
+function closeFind() { if (!$('#ch-findbar')) return; $('#ch-findbar').hidden = true; $('#ch-find-q').value = ''; $('#ch-found').hidden = true; document.querySelectorAll('#msgs .gp-hit').forEach((m) => m.classList.remove('gp-hit')); }
+async function runFind() {
+  const q = $('#ch-find-q')?.value.trim(); const ul = $('#ch-found');
+  if (!ul) return;
+  if (!q || q.length < 2) { ul.hidden = true; return; }
+  try {
+    const r = await api(`/api/conversations/${state.current}/find?${new URLSearchParams({ q })}`);
+    if ($('#ch-find-q')?.value.trim() !== q) return; // a pessoa continuou digitando
+    const re = new RegExp(reEsc(esc(q)), 'gi');
+    const who = (m) => (m.direction === 'in' ? (state.contact?.name || 'Cliente') : m.direction === 'internal' ? 'Nota interna' : 'Você');
+    ul.innerHTML = r.results.map((m) => `<li><button type="button" data-found="${m.id}"><small class="meta">${esc(who(m))} · ${esc(hhmm(m.created_at))}</small>${esc(waPlain(m.body || '').slice(0, 160)).replace(re, (x) => `<mark>${x}</mark>`)}</button></li>`).join('')
+      || '<li class="meta">Nenhuma mensagem com esse texto.</li>';
+    ul.hidden = false;
+  } catch (err) { ul.hidden = false; ul.innerHTML = `<li class="meta">${esc(err.message)}</li>`; }
+}
+async function jumpTo(id) {
+  $('#ch-found').hidden = true;
+  let el = document.querySelector(`#msgs .msg[data-id="${id}"]`);
+  // mais antiga do que as da tela: busca para trás, de 50 em 50 (até 20 páginas)
+  for (let i = 0; !el && i < 20 && !state.olderEnd; i++) {
+    if (!(await loadOlder())) break;
+    el = document.querySelector(`#msgs .msg[data-id="${id}"]`);
+  }
+  if (!el) { toast('Não achei essa mensagem na conversa.'); return; }
+  document.querySelectorAll('#msgs .gp-hit').forEach((m) => m.classList.remove('gp-hit'));
+  el.classList.add('gp-hit'); el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+}
+document.addEventListener('input', (e) => { if (e.target.id === 'ch-find-q') { clearTimeout(findTimer); findTimer = setTimeout(runFind, 250); } });
+document.addEventListener('click', (e) => {
+  if (e.target.closest('#ch-find-close')) { closeFind(); return; }
+  const f = e.target.closest('#ch-found [data-found]');
+  if (f) jumpTo(Number(f.dataset.found));
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && e.target.id === 'ch-find-q') { closeFind(); return; }
+  if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === 'f' || e.key === 'F') && state.current) { e.preventDefault(); openFind(); } // Ctrl+Shift+F, como no WhatsApp Web
+});
 
 // ------------------------------------------------------------ tempo real (SSE)
 let refreshTimer;

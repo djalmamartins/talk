@@ -285,4 +285,27 @@ final class ConversationFlowTest extends DbTestCase
         $doGerente = implode(' ', array_column($q->messages(new StaffMember(30, false, [], [$this->sectors['Manutenção']]), $id), 'body'));
         $this->assertStringContainsString('CPF', $doGerente, 'gerente do setor vê tudo');
     }
+
+    public function test_busca_na_conversa_respeita_acesso_e_historico(): void
+    {
+        // 1.19.0: lupa da conversa em Atendimentos
+        $beto = $this->staffUser('Beto Reparos', 'Manutenção');
+        $id = $this->routed('preciso da segunda via do boleto, meu CPF é 123');
+        $q = new \ConnectTalk\Service\InboxQuery($this->db, new \ConnectTalk\Service\AccessPolicy());
+        $sup = new StaffMember(1, true);
+        $this->assertCount(1, $q->searchIn($sup, $id, 'cpf'), 'sem diferença de maiúsculas');
+        $this->assertSame([], $q->searchIn($sup, $id, 'c'), 'termo curto demais');
+        $this->assertSame([], $q->searchIn($sup, $id, '%'), 'curinga do LIKE não vale como termo');
+        try {
+            $q->searchIn($this->agent($beto, 'Manutenção'), $id, 'cpf');
+            $this->fail('Manutenção não vê conversa do Financeiro');
+        } catch (DomainError $e) {
+            $this->assertSame(403, $e->getCode());
+        }
+        $this->svc->transfer($id, $sup, $this->sectors['Manutenção'], 'só o reparo', $beto, keepHistory: false);
+        $this->assertSame([], $q->searchIn($this->agent($beto, 'Manutenção'), $id, 'CPF'), 'sem manter histórico, a busca também não acha o que veio antes');
+        $this->assertCount(1, $q->searchIn($sup, $id, 'CPF'));
+        $older = $q->messages($sup, $id, $q->searchIn($sup, $id, 'CPF')[0]['id'] + 1, 1);
+        $this->assertStringContainsString('CPF', $older[0]['body'], 'carrega as mais antigas a partir de um id');
+    }
 }
