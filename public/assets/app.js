@@ -486,12 +486,20 @@ function chMenu(open) {
   if (on) m.querySelector('button,a')?.focus();
 }
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('#ch-menu') && !$('#ch-menu').hidden) { chMenu(false); $('#ch-more').focus(); } });
-// Dados do contato: na tela larga o painel já está à direita (só pisca); na estreita abre por cima da conversa
+// Dados do contato: na tela larga o painel já está à direita (só pisca); no tablet ele fica embaixo da conversa
+// (rola até ele e pisca); no celular abre por cima da conversa
 function showSide() {
   const lay = document.querySelector('.layout');
-  if (matchMedia('(max-width:900px)').matches) { lay.classList.add('show-side'); return; }
-  const side = $('#side'); side.scrollTop = 0; side.classList.remove('ch-flash'); void side.offsetWidth; side.classList.add('ch-flash');
+  if (matchMedia('(max-width:600px)').matches) { lay.classList.add('show-side'); return; }
+  const side = $('#side');
+  if (side.offsetTop > $('#chat').offsetTop + 10) side.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+  else side.scrollTop = 0;
+  side.classList.remove('ch-flash'); void side.offsetWidth; side.classList.add('ch-flash');
 }
+// tablet (dados embaixo): ao abrir outra conversa, a área de atendimento volta para o topo
+document.addEventListener('click', (e) => {
+  if (e.target.closest('#conversations li[data-id], #side [data-open]')) document.querySelector('.layout').scrollTop = 0;
+}, true);
 $('#side-close')?.addEventListener('click', () => document.querySelector('.layout').classList.remove('show-side'));
 
 // mudança de status pelo seletor do topo da conversa
