@@ -214,6 +214,9 @@ final class ConversationFlowTest extends DbTestCase
         $this->svc->handleStatus(new \ConnectTalk\Domain\StatusUpdate('P1', 'read'));
         $this->svc->handleStatus(new \ConnectTalk\Domain\StatusUpdate('P1', 'delivered'));
         $this->assertSame('read', $this->db->one('SELECT ack FROM talk_messages WHERE id = ?', [$msg['id']])['ack']);
+        // o "entregue" atrasado não vira aviso na tela (o tique azul não volta a cinza)
+        $acks = $this->db->all("SELECT payload FROM talk_events WHERE type = 'message.ack' AND conversation_id = ?", [$id]);
+        $this->assertSame(['read'], array_map(static fn ($r) => json_decode($r['payload'], true)['ack'], $acks));
     }
 
     public function test_erp_fora_do_ar_nao_trava_o_atendimento(): void

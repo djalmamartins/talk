@@ -350,12 +350,22 @@ function Bubble({ m, author }) {
         </View>
       ) : null}
       {m.body && !loc && !(m.type === 'document' && m.body === m.media_name) ? <WaText text={m.body} style={styles.msgText} /> : null}
-      <Text style={styles.time}>
-        {clock(m.created_at)}
-        {out ? (m.ack === 'read' ? '  ✓✓' : m.ack === 'delivered' ? '  ✓✓' : m.ack === 'failed' ? '  falhou' : m.ack === 'pending' ? '  …' : '  ✓') : ''}
-      </Text>
+      <View style={styles.timeRow}>
+        <Text style={styles.time}>
+          {clock(m.created_at)}
+          {out && m.ack === 'failed' ? '  não enviada' : ''}
+        </Text>
+        {out && m.ack !== 'failed' ? <AckTick ack={m.ack} /> : null}
+      </View>
     </View>
   );
+}
+
+// Tiques como no WhatsApp (1.25.0): relógio enviando, ✓ cinza enviada, ✓✓ cinza entregue, ✓✓ azul lida.
+const ACK_ICON = { pending: ['time-outline', 'Enviando'], sent: ['checkmark', 'Enviada'], delivered: ['checkmark-done', 'Entregue'], read: ['checkmark-done', 'Lida'] };
+export function AckTick({ ack }) {
+  const [name, label] = ACK_ICON[ack] || ACK_ICON.sent;
+  return <Ionicons name={name} size={15} color={ack === 'read' ? '#34B7F1' : '#8696A0'} accessibilityLabel={label} style={styles.tick} />;
 }
 
 /** Localização em cartão: pino, nome do lugar e "Abrir no mapa" (Google Maps), como na web. */
@@ -514,7 +524,9 @@ const styles = StyleSheet.create({
   in: { alignSelf: 'flex-start', backgroundColor: colors.bubbleIn, borderTopLeftRadius: 4 },
   out: { alignSelf: 'flex-end', backgroundColor: colors.bubbleOut, borderTopRightRadius: 4 },
   msgText: { fontSize: 15, lineHeight: 21, color: colors.text },
-  time: { alignSelf: 'flex-end', fontSize: 11, color: colors.muted },
+  timeRow: { alignSelf: 'flex-end', flexDirection: 'row', alignItems: 'center', gap: 3 },
+  time: { fontSize: 11, color: colors.muted },
+  tick: { marginTop: 1 },
   image: { width: 220, height: 220, borderRadius: 10, backgroundColor: '#DDE3E0' },
   file: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: '#FFFFFF', borderRadius: 10, padding: 10, maxWidth: 240 },
   fileName: { flexShrink: 1, fontSize: 14, fontWeight: '600', color: colors.text },

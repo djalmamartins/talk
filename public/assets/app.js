@@ -1,7 +1,7 @@
 import { aviso, confirmar, perguntar } from './dialog.js';
 import { avatar, initials, photoUrl } from './avatar.js';
 import { bindEmojiPicker, bindPlusMenu, closeMsgMenu, composerHtml, contactDialog, copyText, flash, forwardDialog,
-  menuButton, openMsgMenu, locationHtml, isSticker, reactionsHtml, recExt, syncComposer, voiceBubble, VoiceRecorder, wireVoice } from './chat-kit.js';
+  ackHtml, menuButton, openMsgMenu, locationHtml, isSticker, reactionsHtml, recExt, syncComposer, voiceBubble, VoiceRecorder, wireVoice } from './chat-kit.js';
 // Connect Talk — caixa de entrada (JS puro, sem build)
 const csrf = document.querySelector('meta[name=csrf]').content;
 const isLab = document.body.dataset.lab === '1';
@@ -195,10 +195,9 @@ function waFormat(html) {
 }
 const waPlain = (t) => String(t || '').replace(/(^|[\s(])(```|[*_~])(?=\S)([^\n]*?\S)\2(?=$|[\s.,!?;:)])/g, '$1$3');
 
-const ackText = (a) => ({ pending: '🕓', sent: '✓', delivered: '✓✓', read: '✓✓ lido', failed: '⚠ falhou' }[a] || '');
 function renderMsg(m) {
   const who = m.author_user_id ? `<b>${esc(state.users[m.author_user_id] || '')}</b><br>` : '';
-  const ack = m.direction === 'out' ? `<span class="ck-ack">${ackText(m.ack)}</span>` : '';
+  const ack = m.direction === 'out' ? ackHtml(m.ack) : '';
   if (m.type === 'call') {
     // ligação recusada (1.22.0): balão como o "Ligação perdida" do WhatsApp
     return `<div class="msg in is-call" data-id="${m.id}"><span class="ck-call">${esc(m.body)}</span><small class="meta">O cliente recebeu o aviso de que este número só atende por mensagem.</small><time>${hhmm(m.created_at)}</time></div>`;
@@ -808,7 +807,7 @@ function optimisticBubble(text, replyTo) {
   box.scrollTop = box.scrollHeight;
   return el;
 }
-// confirmação do WhatsApp (✓, ✓✓, lido): troca só o sinal no balão, sem recarregar a conversa nem a lista (1.18.6).
+// confirmação do WhatsApp (✓, ✓✓ cinza, ✓✓ azul): troca só o tique no balão, sem recarregar a conversa nem a lista (1.18.6).
 // No envio em massa chegam centenas delas; antes cada uma recarregava tudo na tela de cada atendente.
 function patchAck(d) {
   if (d.conversation_id != state.current) return true;
@@ -816,8 +815,10 @@ function patchAck(d) {
   const el = document.querySelector(`#msgs .msg[data-id="${Number(d.message_id)}"] .ck-ack`);
   if (!m || !el) return false; // ainda não está na tela: recarrega como antes
   if (d.ack === 'failed') return false; // falhou: recarrega para mostrar o aviso e o menu certos
+  const order = ['pending', 'sent', 'delivered', 'read'];
+  if (order.indexOf(d.ack) < order.indexOf(m.ack)) return true; // o WhatsApp manda fora de ordem: lida não volta a entregue
   m.ack = d.ack;
-  el.textContent = ackText(d.ack);
+  el.outerHTML = ackHtml(d.ack);
   return true;
 }
 

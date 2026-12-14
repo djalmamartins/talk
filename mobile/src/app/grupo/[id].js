@@ -258,7 +258,7 @@ function GroupBubble({ m, names, first, onReply }) {
   }
   const ok = m.media?.state === 'ok';
   const file = asFile(m);
-  const time = `${clock(m.created_at)}${m.edited ? ' · editada' : ''}${out ? (m.status === 'failed' ? '  falhou' : m.status === 'pending' ? '  …' : '  ✓') : ''}`;
+  const time = `${clock(m.created_at)}${m.edited ? ' · editada' : ''}${out ? (m.status === 'failed' ? '  falhou' : m.status === 'sending' ? '  …' : '  ✓') : ''}`;
   if (m.type === 'image' && ok && isSticker(m.type, m.media?.mime, m.body)) {
     return (
       <View style={{ alignSelf: out ? 'flex-end' : 'flex-start', gap: 2 }} accessibilityLabel="Figurinha">

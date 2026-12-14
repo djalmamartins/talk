@@ -1,6 +1,6 @@
 import { aviso, confirmar, perguntar } from './dialog.js';
 import { avatar, photoUrl } from './avatar.js';
-import { bindEmojiPicker, bindPlusMenu, closeMsgMenu, composerHtml, contactDialog, copyText, flash, forwardDialog, icon, menuButton, openMsgMenu, locationHtml, isSticker,
+import { bindEmojiPicker, bindPlusMenu, closeMsgMenu, composerHtml, contactDialog, copyText, flash, forwardDialog, ackHtml, icon, menuButton, openMsgMenu, locationHtml, isSticker,
   reactionsHtml, recExt, syncComposer, voiceBubble, VoiceRecorder, wireVoice } from './chat-kit.js';
 // Connect Talk — Grupos (1.12.0). Grupo nunca abre atendimento nem entra na fila: aqui a equipe acompanha,
 // responde no grupo e vê em destaque (verde) quando alguém marca a Connect. Enquete só existe aqui.
@@ -114,7 +114,7 @@ function bubble(m, prev, next) {
     ? `<b class="gp-who" style="--h:${hue(m.sender_key || m.sender)}">${esc(m.sender || 'Participante')}${m.sender_phone && m.sender !== m.sender_phone ? ` <small>${esc(fmtPhone(m.sender_phone))}</small>` : ''}</b>` : `<b class="gp-who">${esc(m.sender || 'Connect')}</b>`;
   const quote = m.reply_to ? `<blockquote class="gp-quote ck-quote" data-goto="${m.reply_to.id}"><b>${esc(m.reply_to.sender || 'Connect')}</b>${m.reply_to.body === null ? '<i>Mensagem apagada</i>' : esc((m.reply_to.body || '').slice(0, 140))}</blockquote>` : '';
   const flag = m.mention ? `<span class="gp-flag${m.handled ? ' done' : ''}">${m.handled ? 'Marcou a Connect · respondido' : 'Marcou a Connect'}</span>` : '';
-  const st = m.direction === 'out' ? (m.status === 'failed' ? ` · <span class="gp-fail" title="${esc(m.error || '')}">não enviada</span>` : m.status === 'sending' ? ' · enviando' : '') : '';
+  const st = m.direction === 'out' ? (m.status === 'failed' ? ` · <span class="gp-fail" title="${esc(m.error || '')}">não enviada</span>` : ` ${ackHtml(m.status === 'sending' ? 'pending' : 'sent')}`) : '';
   const compact = !m.deleted && (m.type === 'text' || m.type === 'contact') && !m.reply_to && !m.forwarded && (m.body || '').length < 400;
   return `<div class="msg ${m.direction}${firstOfRun ? '' : ' cont'}${compact ? ' compact' : ''}${m.mention ? ' gp-mention' : ''}${m.mention && !m.handled ? ' open' : ''}${media ? ' has-media' : ''}${isVoice ? ' is-voice' : ''}${media.startsWith('<img class="media-sticker') ? ' is-sticker' : ''}${m.deleted ? ' is-deleted' : ''}" data-id="${m.id}">
     ${lastOfRun ? `<span class="gp-av">${avatar(initials(m.sender || '?'), memberPhoto(m))}</span>` : ''}${m.deleted ? '' : menuButton()}${flag}${firstOfRun ? who : ''}${m.forwarded ? '<span class="ck-fwd">↪ Encaminhada</span>' : ''}${quote}<div class="gp-body${m.type === 'poll' ? ' gp-poll-body' : ''}">${body}</div>

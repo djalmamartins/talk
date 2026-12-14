@@ -804,6 +804,9 @@ dialog.tk-modal::backdrop{background:rgba(17,21,18,.38)}
 .ck-quote b{display:block;font-size:12.5px;color:var(--primary-dark)}
 .ck-fwd{display:block;font-size:12px;font-style:italic;color:var(--muted);margin-bottom:2px}
 .ck-edited{font-style:italic}
+.ck-ack{display:inline-flex;align-items:center;vertical-align:-1px;margin-left:3px;color:#8696a0}
+.ck-ack .ck-tick{height:12px;width:auto;display:block}.ck-ack.ack-pending .ck-tick,.ck-ack.ack-failed .ck-tick{height:13px}
+.ck-ack.ack-read{color:#34b7f1}.ck-ack.ack-failed{color:#d93025}
 .ck-deleted{font-style:italic;color:var(--muted)}
 .msg.is-call .ck-call{display:block;font-weight:600}
 .msg.is-call small.meta{display:block;font-size:.78em;margin-top:2px}
