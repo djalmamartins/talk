@@ -411,7 +411,8 @@ final class GroupService
     }
 
     /** Responde no grupo. Com $replyTo, cita a mensagem (quem marcou vê a resposta ligada a ela). Responder dá a marcação por atendida. */
-    public function reply(StaffMember $u, int $groupId, string $text, ?int $replyTo = null): array
+    /** @param list<string> $mentions telefones marcados com @ (1.21.0); só valem os que aparecem no texto como "@telefone" */
+    public function reply(StaffMember $u, int $groupId, string $text, ?int $replyTo = null, array $mentions = []): array
     {
         $text = trim($text);
         if ($text === '') {
@@ -432,7 +433,15 @@ final class GroupService
         }
         $id = $this->db->insert('talk_group_messages', ['group_id' => $groupId, 'direction' => 'out', 'user_id' => $u->userId,
             'type' => 'text', 'body' => $text, 'reply_to_id' => $replyTo, 'status' => 'sending']);
-        $this->send($id, fn () => $gw->sendGroupText((string) $g['jid'], $text, $quoted));
+        $mentioned = [];
+        foreach (array_slice($mentions, 0, 50) as $p) {
+            $p = preg_replace('/\D/', '', (string) $p);
+            if (strlen($p) >= 10 && strlen($p) <= 15 && str_contains($text, '@' . $p)) {
+                $mentioned[$p] = $p;
+            }
+        }
+        $mentioned = array_values($mentioned);
+        $this->send($id, fn () => $gw->sendGroupText((string) $g['jid'], $text, $quoted, $mentioned));
         $this->afterSend($u, $groupId, $id, self::preview('text', $text));
         return $this->one($id);
     }

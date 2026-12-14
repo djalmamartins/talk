@@ -1,0 +1,59 @@
+# Testes automáticos do Connect Talk (1.18.4): rodam em cada PR e em cada push na main.
+# MariaDB 11.4 (a mesma do docker-compose de produção), PHP 8.2 (a mesma do Dockerfile) e ffmpeg (áudio de voz).
+name: Testes
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: testes-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  php:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      mariadb:
+        image: mariadb:11.4
+        env:
+          MARIADB_ROOT_PASSWORD: root
+          MARIADB_DATABASE: talk_test
+        ports: ["3307:3306"]
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s --health-timeout=5s --health-retries=20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.2"
+          extensions: pdo_mysql, curl, sodium, pcntl
+          coverage: none
+      - name: ffmpeg
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null
+      - name: Dependências
+        run: composer install --no-interaction --no-progress
+      - name: Sintaxe do PHP
+        run: composer lint > lint.txt 2>&1 || { grep -v '^No syntax errors' lint.txt; exit 1; }
+      - name: PHPUnit
+        run: vendor/bin/phpunit --no-progress
+
+  js:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Sintaxe das telas (public/assets)
+        run: for f in public/assets/*.js; do node --check "$f" || exit 1; done
+      - name: Testes do app do celular (só as funções puras)
+        working-directory: mobile
+        run: node --test test/*.test.mjs

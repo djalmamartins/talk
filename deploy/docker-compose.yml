@@ -167,8 +167,27 @@ services:
     volumes:
       - ./backup.sh:/scripts/backup.sh:ro
       - ${BACKUP_DIR:-./backups}:/backups
+      - ${BACKUP_COPY_DIR:-${BACKUP_DIR:-./backups}}:/copia   # segundo disco (1.18.5); sem ele, é a mesma pasta e nada é copiado
       - storage:/storage:ro
     depends_on: { db: { condition: service_healthy } }
+
+  # cópia diária do motor do WhatsApp (sessões dos números), para um Pi novo voltar sem ler o QR Code (1.18.5)
+  backup-whatsapp:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    <<: *logs
+    environment:
+      DB_PASSWORD: ${DB_PASSWORD}
+      BACKUP_HOUR: ${BACKUP_HOUR:-2}
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
+      TZ: America/Sao_Paulo
+    entrypoint: ["sh", "/scripts/backup-whatsapp.sh", "--loop"]
+    volumes:
+      - ./backup-whatsapp.sh:/scripts/backup-whatsapp.sh:ro
+      - ${BACKUP_DIR:-./backups}:/backups
+      - ${BACKUP_COPY_DIR:-${BACKUP_DIR:-./backups}}:/copia
+      - whatsapp_instances:/instancias:ro
+    depends_on: { whatsapp-db: { condition: service_healthy } }
 
 volumes:
   db:

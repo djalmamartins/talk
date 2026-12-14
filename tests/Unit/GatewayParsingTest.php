@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace ConnectTalk\Tests\Unit;
 
 use ConnectTalk\Domain\InboundMessage;
+use ConnectTalk\Domain\IncomingCall;
 use ConnectTalk\Domain\StatusUpdate;
 use ConnectTalk\Gateway\CloudApiGateway;
 use ConnectTalk\Gateway\EvolutionGateway;
@@ -238,5 +239,64 @@ final class GatewayParsingTest extends TestCase
         $this->assertSame('5531987235451', $gw->parseWebhook($body(['remoteJid' => '187743727853723@lid', 'remoteJidAlt' => '5531987235451@s.whatsapp.net', 'addressingMode' => 'lid']))[0]->fromPhone);
         $this->assertSame('5531987235451', $gw->parseWebhook($body(['remoteJid' => '187743727853723@lid', 'senderPn' => '5531987235451@s.whatsapp.net']))[0]->fromPhone);
         $this->assertSame('5531987235451', $gw->parseWebhook($body(['remoteJid' => '5531987235451@s.whatsapp.net']))[0]->fromPhone);
+    }
+
+    public function test_localizacao_guarda_coordenadas_e_nome_do_lugar(): void
+    {
+        // 1.20.1: a tela monta o cartão com o link do mapa a partir da primeira linha
+        $gw = new EvolutionGateway(['base_url' => 'http://evo', 'instance' => 'i', 'api_key' => 'k', 'webhook_secret' => 's'], new FakeHttpClient());
+        $payload = json_encode(['event' => 'messages.upsert', 'data' => ['key' => ['remoteJid' => '5531999998888@s.whatsapp.net', 'fromMe' => false, 'id' => 'L1'],
+            'message' => ['locationMessage' => ['degreesLatitude' => -19.93245, 'degreesLongitude' => -43.93812, 'name' => 'Portaria', 'address' => 'Rua A, 1']]]]);
+        $this->assertSame("-19.93245,-43.93812\nPortaria — Rua A, 1", $gw->parseWebhook($payload)[0]->body);
+        $live = json_encode(['event' => 'messages.upsert', 'data' => ['key' => ['remoteJid' => '5531999998888@s.whatsapp.net', 'fromMe' => false, 'id' => 'L2'],
+            'message' => ['liveLocationMessage' => ['degreesLatitude' => -19.9, 'degreesLongitude' => -43.9]]]]);
+        $this->assertSame('location', $gw->parseWebhook($live)[0]->type);
+        $this->assertSame('-19.9,-43.9', $gw->parseWebhook($live)[0]->body);
+        $cloud = json_encode(['entry' => [['changes' => [['value' => ['messages' => [['from' => '5531999998888', 'id' => 'wamid.L', 'type' => 'location',
+            'location' => ['latitude' => -19.5, 'longitude' => -43.5]]]]]]]]]);
+        $this->assertSame('-19.5,-43.5', $this->cloud()->parseWebhook($cloud)[0]->body);
+    }
+
+    public function test_evolution_marca_pessoas_no_grupo(): void
+    {
+        // 1.21.0: @menção vai no campo "mentioned" da Evolution v2, também respondendo (citação)
+        $http = new FakeHttpClient();
+        $gw = new EvolutionGateway(['base_url' => 'http://evo', 'instance' => 'i', 'api_key' => 'k', 'webhook_secret' => 's'], $http);
+        $gw->sendGroupText('120363@g.us', 'Oi @5531966665555', null, ['5531966665555']);
+        $this->assertSame(['number' => '120363@g.us', 'text' => 'Oi @5531966665555', 'mentioned' => ['5531966665555']], $http->calls[0]['body']);
+        $gw->sendGroupText('120363@g.us', 'Oi @5531966665555', ['id' => 'G1', 'text' => 'x'], ['5531966665555']);
+        $this->assertSame(['5531966665555'], $http->calls[1]['body']['mentioned']);
+        $this->assertSame('G1', $http->calls[1]['body']['quoted']['key']['id']);
+        $gw->sendGroupText('120363@g.us', 'sem marcação');
+        $this->assertArrayNotHasKey('mentioned', $http->calls[2]['body']);
+    }
+
+    public function test_evolution_le_ligacao_recebida_so_no_offer(): void
+    {
+        $gw = new EvolutionGateway(['base_url' => 'http://evo', 'instance' => 'i', 'api_key' => 'k', 'webhook_secret' => 's'], new FakeHttpClient());
+        $call = fn (array $d) => $gw->parseWebhook(json_encode(['event' => 'call', 'data' => $d + ['id' => 'CALL1', 'from' => '5531999998888@s.whatsapp.net']]));
+        $items = $call(['status' => 'offer', 'isVideo' => true]);
+        $this->assertEquals([new IncomingCall('CALL1', '5531999998888', true)], $items);
+        $this->assertEquals([new IncomingCall('CALL1', '5531999998888', false)], $call(['status' => 'offer', 'from' => '5531999998888:7@s.whatsapp.net']));
+        $this->assertSame([], $call(['status' => 'reject']));      // fim da mesma ligação
+        $this->assertSame([], $call(['status' => 'terminate']));
+        $this->assertSame([], $call(['status' => 'offer', 'isGroup' => true]));
+        $this->assertSame([], $call(['status' => 'offer', 'from' => '123456789@lid'])); // sem telefone
+    }
+
+    public function test_evolution_configura_recusa_de_ligacao_sem_mexer_no_resto(): void
+    {
+        $http = new FakeHttpClient();
+        $http->responses = [
+            ['status' => 200, 'body' => '{"rejectCall":false,"msgCall":"","groupsIgnore":false,"alwaysOnline":true,"readMessages":false,"readStatus":false,"syncFullHistory":false,"wavoipToken":null}'],
+            ['status' => 201, 'body' => '{}'],
+        ];
+        $gw = new EvolutionGateway(['base_url' => 'http://evo', 'instance' => 'i', 'api_key' => 'k', 'webhook_secret' => 's'], $http);
+        $this->assertTrue($gw->setCallSettings('Não atendemos ligação.'));
+        $this->assertSame('http://evo/settings/find/i', $http->calls[0]['url']);
+        $this->assertSame('http://evo/settings/set/i', $http->calls[1]['url']);
+        $this->assertSame(['rejectCall' => true, 'msgCall' => 'Não atendemos ligação.', 'groupsIgnore' => false, 'alwaysOnline' => true,
+            'readMessages' => false, 'readStatus' => false, 'syncFullHistory' => false], $http->calls[1]['body']);
+        $this->assertContains('CALL', EvolutionGateway::WEBHOOK_EVENTS);
     }
 }

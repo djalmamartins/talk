@@ -3,7 +3,7 @@ import { avatar, photoUrl } from './avatar.js';
 // Connect Talk — Fila de atendimento (JS puro, sem build)
 const csrf = document.querySelector('meta[name=csrf]').content;
 const $ = (s, el = document) => el.querySelector(s);
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+import { esc } from './esc.js';
 const SECTOR_COLORS = ['#12804A', '#2F6FDE', '#C9A227', '#7A3EC8', '#C2410C', '#0E7490'];
 const PRIO = { high: 'Alta prioridade', normal: 'Prioridade normal', low: 'Baixa prioridade' };
 const PRIO_RANK = { high: 0, normal: 1, low: 2 };

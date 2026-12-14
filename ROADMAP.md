@@ -1,4 +1,7 @@
-# Roadmap do Connect Talk até a v1.0
+# Roadmap do Connect Talk
+
+> A v1.0 e o primeiro roteiro (S1–S8, U1–U11) estão feitos. O que vem depois está em
+> [Depois da 1.0: revisão geral de 13/12/2026](#depois-da-10-revisão-geral-de-13122026), no fim deste arquivo.
 
 Prioridade definida pelo Djalma em 14/11/2026: **construir o sistema completo primeiro; a Jack
 (Jaqueline) evolui depois.** A Jack fica como está (triagem sem menu, "digitando…", apresentação).
@@ -58,3 +61,29 @@ atendimento no Talk) da **Jack Completa** (evolução futura). A regra em vigor 
 | JV1.8 | Jack cadastrada como atendente na Equipe (sem login), autora das mensagens dela | só o Talk | feito (0.25.0) |
 | JV1.9 | Boleto pelo WhatsApp: "só um minuto que vou olhar", busca no ERP, envia e lembra do aplicativo | JV1.8 + rota `talk/charges` no ERP | aguardando ERP |
 | JV1.10 | (Opcional) IA só para classificar, lista fechada, custo limitado | JV1.2 + aprovação | a decidir |
+
+## Depois da 1.0: revisão geral de 13/12/2026
+
+Revisão do Talk 1.18.3 e da API `/api/v1/talk` do ERP, pedida pelo Djalma ("revise todo o sistema e o que podemos
+melhorar"; depois: "vamos melhorar tudo"). Um PR por item, na ordem abaixo.
+
+| Item | Entrega | Versão | Situação |
+|---|---|---|---|
+| R1 | Tempo real não trava com muitos eventos de outro setor | 1.18.4 | PR talk#39 |
+| R2 | ERP fora do ar não deixa o Talk lento | 1.18.4 | PR talk#39 |
+| R3 | Limpeza dos eventos do tempo real | 1.18.4 | PR talk#39 |
+| R4 | Backup das sessões do WhatsApp e segunda cópia em outro disco | 1.18.5 | pronto |
+| R5 | CSP e HSTS | 1.18.7 | pronto |
+| R6 | Testes automáticos no GitHub | 1.18.4 | PR talk#39 |
+| R7 | Mensagem aparece na hora; ✓✓ sem recarregar a tela | 1.18.6 | pronto |
+| R8a | Busca na conversa e mensagens antigas ao rolar | 1.19.0 | pronto |
+| R8b | Fixar conversa e mensagem favorita | 1.20.0 | pronto |
+| R8c | Localização em cartão com mapa e figurinha | 1.20.1 | pronto |
+| R8d | @menção nos grupos | 1.21.0 | pronto |
+| R8e | "Digitando…" e "online" | — | precisa de teste com WhatsApp real no lab |
+| R9 | Organizar o código: `esc()` único (feito, 1.21.2); roteador do PR #4 (a fazer, PR próprio) | 1.21.2 | parte feita |
+| R10 | App do celular em dia com a web (grupos, áudio, cores) | — | a fazer |
+| R11 | Documentação: este roteiro e `docs/atualizar-pi.md` | 1.21.1 | pronto |
+
+Fora da 1.x: Jack (IA). Aguardando a Meta: modelo `boleto_mensal` para o envio em massa de boletos.
+

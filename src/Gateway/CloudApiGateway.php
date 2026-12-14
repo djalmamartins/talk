@@ -273,7 +273,7 @@ final class CloudApiGateway implements WhatsAppGateway
                         'interactive' => $m['interactive']['button_reply']['title']
                             ?? $m['interactive']['list_reply']['title'] ?? null,
                         'image', 'video', 'document' => $m[$type]['caption'] ?? null,
-                        'location' => sprintf('%s,%s', $m['location']['latitude'] ?? '', $m['location']['longitude'] ?? ''),
+                        'location' => \ConnectTalk\Domain\InboundMessage::locationBody($m['location']['latitude'] ?? null, $m['location']['longitude'] ?? null, $m['location']['name'] ?? null, $m['location']['address'] ?? null),
                         'contacts' => implode("\n", array_map(static fn ($c) => '👤 ' . ($c['name']['formatted_name'] ?? 'Contato')
                             . (!empty($c['phones']) ? ': ' . implode(', ', array_column($c['phones'], 'phone')) : ''), array_slice($m['contacts'] ?? [], 0, 10))) ?: null,
                         default => null,

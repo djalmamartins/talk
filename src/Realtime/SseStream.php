@@ -28,6 +28,16 @@ final class SseStream
      */
     public function fetch(StaffMember $u, int $lastId, int $limit = 100): array
     {
+        return $this->batch($u, $lastId, $limit)['events'];
+    }
+
+    /**
+     * Como fetch(), mas diz também até onde leu ($last), contando os eventos que o usuário não vê. Sem isso, 100 eventos
+     * seguidos de outro setor (envio em massa, dia cheio) prendiam o stream relendo sempre os mesmos 100 (1.18.4).
+     * @return array{events: list<array{id:int,type:string,data:array}>, last: int, full: bool}
+     */
+    public function batch(StaffMember $u, int $lastId, int $limit = 100): array
+    {
         $rows = $this->db->all(
             'SELECT e.id, e.type, e.payload, e.sector_id AS ev_sector, e.conversation_id,
                     c.sector_id, c.assigned_user_id, c.status
@@ -36,7 +46,9 @@ final class SseStream
             [$lastId]
         );
         $out = [];
+        $last = $lastId;
         foreach ($rows as $r) {
+            $last = (int) $r['id'];
             $data = json_decode($r['payload'], true) ?: [];
             $visible = str_starts_with((string) $r['type'], 'group.')
                 ? true // Grupos: toda a equipe acompanha (1.12.0)
@@ -54,7 +66,7 @@ final class SseStream
                 ]];
             }
         }
-        return $out;
+        return ['events' => $out, 'last' => $last, 'full' => count($rows) >= $limit];
     }
 
     private function wasVisibleBefore(StaffMember $u, array $row, array $data): bool
@@ -89,16 +101,24 @@ final class SseStream
                     error_log('[talk] worker no stream: ' . $e->getMessage());
                 }
             }
-            foreach ($this->fetch($u, $lastId) as $ev) {
-                $lastId = $ev['id'];
+            $b = $this->batch($u, $lastId);
+            foreach ($b['events'] as $ev) {
                 echo "id: {$ev['id']}\nevent: {$ev['type']}\ndata: " . json_encode($ev['data'], JSON_UNESCAPED_UNICODE) . "\n\n";
+            }
+            if ($b['last'] > $lastId) {
+                if ($b['events'] === [] || end($b['events'])['id'] !== $b['last']) {
+                    echo "id: {$b['last']}\n\n"; // só o id: o navegador guarda onde parou (Last-Event-ID) sem disparar evento
+                }
+                $lastId = $b['last'];
             }
             if (microtime(true) - $lastBeat > 10) {
                 echo ": ping\n\n";
                 $lastBeat = microtime(true);
             }
             flush();
-            usleep((int) ($pollSeconds * 1_000_000));
+            if (!$b['full']) { // lote cheio: ainda há eventos na fila, lê de novo sem esperar
+                usleep((int) ($pollSeconds * 1_000_000));
+            }
         }
     }
 }
