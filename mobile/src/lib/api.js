@@ -87,10 +87,10 @@ export async function api(path, { method = 'GET', body, form, auth = true } = {}
   return data;
 }
 
-/** Endereço de um arquivo da conversa, com o token (para <Image source={...}>). */
-export function mediaSource(messageId) {
+/** Endereço de um arquivo da conversa (ou do grupo), com o token (para <Image source={...}>). */
+export function mediaSource(messageId, group = false) {
   return {
-    uri: `${state.server}/media/${messageId}`,
+    uri: `${state.server}/media/${group ? 'grupo/' : ''}${messageId}`,
     headers: { Authorization: `Bearer ${state.token}` },
   };
 }
@@ -124,9 +124,22 @@ export const Talk = {
   contact: (id) => api(`/api/contacts/${id}`),
   // nova conversa: manda agora (contact_id ou phone + name, sector_id, body); devolve { conversation_id, existing }
   startConversation: (body) => api('/api/conversations/start', { method: 'POST', body }),
-  attach: (id, file) => {
-    const form = new FormData();
-    form.append('file', { uri: file.uri, name: file.name, type: file.mimeType || 'application/octet-stream' });
-    return api(`/api/conversations/${id}/attach`, { method: 'POST', form });
-  },
+  attach: (id, file) => api(`/api/conversations/${id}/attach`, { method: 'POST', form: fileForm(file) }),
+  // 2ª via do boleto: lista os em aberto do morador e manda o escolhido (texto + PDF quando o banco libera)
+  charges: (id) => api(`/api/conversations/${id}/charges`),
+  sendCharge: (id, chargeId) => api(`/api/conversations/${id}/charges`, { method: 'POST', body: { charge_id: chargeId } }),
+  // grupos do WhatsApp: toda a equipe acompanha e responde (mesmas rotas da web)
+  groups: (q = '', mentions = false) => api(`/api/groups?q=${encodeURIComponent(q)}${mentions ? '&marcacoes=1' : ''}`),
+  groupMessages: (id, before = null) => api(`/api/groups/${id}/messages${before ? `?before=${before}` : ''}`),
+  groupReply: (id, text, replyTo = null) => api(`/api/groups/${id}/reply`, { method: 'POST', body: { text, reply_to: replyTo } }),
+  groupAttach: (id, file) => api(`/api/groups/${id}/attach`, { method: 'POST', form: fileForm(file) }),
+  groupHandled: (id) => api(`/api/groups/${id}/handled`, { method: 'POST', body: {} }),
 };
+
+/** Arquivo para o /attach. Áudio gravado no app (file.voice) vai como mensagem de voz. */
+function fileForm(file) {
+  const form = new FormData();
+  form.append('file', { uri: file.uri, name: file.name, type: file.mimeType || 'application/octet-stream' });
+  if (file.voice) form.append('voice', '1');
+  return form;
+}

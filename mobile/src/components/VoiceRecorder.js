@@ -73,7 +73,7 @@ export function VoiceRecorder({ onSend, onClose }) {
         onClose(); // toque sem querer: não manda meio segundo de silêncio
         return;
       }
-      await onSend({ uri, name: 'audio.m4a', mimeType: 'audio/mp4' });
+      await onSend({ uri, name: 'audio.m4a', mimeType: 'audio/mp4', voice: true }); // voice: vai como mensagem de voz (Ogg/Opus)
       onClose();
     } catch (e) {
       Alert.alert('Áudio não enviado', e?.message || 'Tente de novo.');

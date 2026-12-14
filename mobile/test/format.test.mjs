@@ -1,7 +1,7 @@
 // Testes das funções puras do app (rodar: npm test). As telas são conferidas no aparelho (docs/app-movel.md).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cacheName, displayName, duration, fileSize, initials, listTime, needsM4a, plain, waitLabel } from '../src/lib/format.js';
+import { cacheName, displayName, duration, fileSize, initials, isSticker, listTime, locationParts, mentionNames, needsM4a, plain, quotePreview, waBold, waitLabel } from '../src/lib/format.js';
 
 test('hora da lista como no app de mensagens', () => {
   const now = new Date(2026, 10, 27, 15, 0);
@@ -62,4 +62,26 @@ test('setores para nova conversa e linha do ERP', async () => {
   assert.equal(erpLine('não é json'), '');
   assert.equal(phoneDigits('(31) 99999-0000'), '31999990000');
   assert.equal(phoneDigits('9999-0000'), null);
+});
+
+test('localização e figurinha como no WhatsApp', () => {
+  const loc = locationParts('-19.9191,-43.9386\nPraça da Liberdade — Belo Horizonte');
+  assert.equal(loc.place, 'Praça da Liberdade — Belo Horizonte');
+  assert.equal(loc.coords, '-19.91910, -43.93860');
+  assert.equal(loc.url, 'https://www.google.com/maps?q=-19.9191,-43.9386');
+  assert.equal(locationParts('-19.9,-43.9').place, 'Localização');
+  assert.equal(locationParts('texto qualquer'), null);
+  assert.equal(locationParts(''), null);
+  assert.equal(isSticker('image', 'image/webp', null), true);
+  assert.equal(isSticker('image', 'image/webp', 'legenda'), false);
+  assert.equal(isSticker('image', 'image/jpeg', null), false);
+});
+
+test('negrito do WhatsApp, menção com nome e citação', () => {
+  assert.deepEqual(waBold('*Djalma:*\nOlá'), [{ text: 'Djalma:', bold: true }, { text: '\nOlá', bold: false }]);
+  assert.deepEqual(waBold('valor 2*3*4'), [{ text: 'valor 2*3*4', bold: false }]);
+  assert.deepEqual(waBold(''), []);
+  assert.equal(mentionNames('Oi @5531966665555 e @5531900000000', { 5531966665555: 'Marina' }), 'Oi @Marina e @5531900000000');
+  assert.equal(quotePreview('-19.9,-43.9\nPortaria'), '📍 Portaria');
+  assert.equal(quotePreview('texto'), 'texto');
 });

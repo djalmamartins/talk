@@ -12,9 +12,12 @@ function headers() {
   return { Authorization: `Bearer ${session().token}` };
 }
 
+// m.group: arquivo de grupo (/media/grupo/{id}); senão, da conversa (/media/{id})
+const path = (m) => `${session().server}/media/${m.group ? 'grupo/' : ''}${m.id}`;
+
 /** Endereço do áudio para o tocador (com a cópia M4A no iPhone quando precisa). */
 export function audioSource(m) {
-  return { uri: `${session().server}/media/${m.id}${needsM4a(m.media_mime) ? '?como=m4a' : ''}`, headers: headers() };
+  return { uri: `${path(m)}${needsM4a(m.media_mime) ? '?como=m4a' : ''}`, headers: headers() };
 }
 
 function folder() {
@@ -27,7 +30,7 @@ async function download(m) {
   const file = new File(folder(), cacheName(m));
   if (file.exists && file.size > 0) return file;
   try {
-    return await File.downloadFileAsync(`${session().server}/media/${m.id}`, file, { headers: headers(), idempotent: true });
+    return await File.downloadFileAsync(path(m), file, { headers: headers(), idempotent: true });
   } catch (e) {
     if (file.exists) file.delete();
     const status = /\b(401|403|404)\b/.exec(String(e?.message || ''))?.[1];

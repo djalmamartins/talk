@@ -82,7 +82,7 @@ melhorar"; depois: "vamos melhorar tudo"). Um PR por item, na ordem abaixo.
 | R8d | @menção nos grupos | 1.21.0 | pronto |
 | R8e | "Digitando…" e "online" | — | precisa de teste com WhatsApp real no lab |
 | R9 | Organizar o código: `esc()` único (feito, 1.21.2); roteador do PR #4 (a fazer, PR próprio) | 1.21.2 | parte feita |
-| R10 | App do celular em dia com a web (grupos, áudio, cores) | — | a fazer |
+| R10 | App do celular em dia com a web (grupos, áudio, cores) | 1.24.0 (app 1.3.0) | feito (falta testar no celular) |
 | R11 | Documentação: este roteiro e `docs/atualizar-pi.md` | 1.21.1 | pronto |
 
 Fora da 1.x: Jack (IA). Aguardando a Meta: modelo `boleto_mensal` para o envio em massa de boletos.

@@ -1,7 +1,7 @@
 // Peças repetidas das telas: foto (iniciais), filtro em pílula, botão redondo do topo, título grande, linha da lista.
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { avatarColors, colors } from '../lib/theme';
-import { initials } from '../lib/format';
+import { initials, waBold } from '../lib/format';
 
 export function Avatar({ name, phone, size = 54 }) {
   const [bg, ink] = avatarColors(name || phone);
@@ -55,6 +55,23 @@ export function Badge({ count, color = colors.primary }) {
     <View style={[styles.badge, { backgroundColor: color }]}>
       <Text style={styles.badgeText}>{count > 99 ? '99+' : count}</Text>
     </View>
+  );
+}
+
+/** Texto de mensagem com o negrito do WhatsApp (*assim*), como na web. */
+export function WaText({ text, style }) {
+  return (
+    <Text style={style}>
+      {waBold(text).map((p, i) =>
+        p.bold ? (
+          <Text key={i} style={{ fontWeight: '700' }}>
+            {p.text}
+          </Text>
+        ) : (
+          p.text
+        )
+      )}
+    </Text>
   );
 }
 

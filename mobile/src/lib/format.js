@@ -80,7 +80,7 @@ export function cacheName(m) {
     .replace(/[\u0000-\u001f\u007f/\\:*?"<>|]+/g, '_')
     .replace(/^\.+/, '')
     .slice(0, 100);
-  return `${m.id}-${base || 'arquivo'}`;
+  return `${m.group ? 'g' : ''}${m.id}-${base || 'arquivo'}`;
 }
 
 /** Setores em que a pessoa pode começar conversa: todos para o supervisor; senão os dela (atendente ou gerente). */
@@ -109,4 +109,53 @@ export function erpLine(snapshot) {
 export function phoneDigits(text) {
   const d = String(text || '').replace(/\D+/g, '');
   return d.length >= 10 && d.length <= 13 ? d : null;
+}
+
+/** Localização que o WhatsApp manda ("lat,lng" e, na linha de baixo, o nome e o endereço). null se não for válida. */
+export function locationParts(body) {
+  const [first, ...rest] = String(body || '').split('\n');
+  if (first.trim() === '') return null;
+  const [lat, lng] = first.split(',').map(Number);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+  return {
+    lat,
+    lng,
+    place: rest.join(' ').trim() || 'Localização',
+    coords: `${lat.toFixed(5)}, ${lng.toFixed(5)}`,
+    url: `https://www.google.com/maps?q=${lat},${lng}`,
+  };
+}
+
+/** Figurinha: imagem webp sem legenda (o WhatsApp manda as fotos em JPEG). Aparece sem balão, como no celular. */
+export const isSticker = (type, mime, body) => type === 'image' && mime === 'image/webp' && !body;
+
+/**
+ * Negrito do WhatsApp (*texto*) em pedaços para o <Text>: [{ text, bold }]. Só o negrito, que é o que a assinatura
+ * (*Nome:*) e as respostas rápidas usam; o resto aparece como veio.
+ */
+export function waBold(text) {
+  const out = [];
+  const re = /(^|[\s(])\*([^*\n]+)\*(?=$|[\s.,;:!?)])/g;
+  const s = String(text ?? '');
+  let last = 0;
+  let m;
+  while ((m = re.exec(s))) {
+    const start = m.index + m[1].length;
+    if (start > last) out.push({ text: s.slice(last, start), bold: false });
+    out.push({ text: m[2], bold: true });
+    last = re.lastIndex;
+  }
+  if (last < s.length) out.push({ text: s.slice(last), bold: false });
+  return out;
+}
+
+/** "@5531988887777" vira "@Nome" quando o número é de alguém conhecido no grupo (names: telefone => nome). */
+export function mentionNames(text, names) {
+  return String(text ?? '').replace(/@(\d{10,15})\b/g, (all, phone) => (names[phone] ? `@${names[phone]}` : all));
+}
+
+/** Prévia de uma mensagem citada: localização vira "📍 lugar". */
+export function quotePreview(body) {
+  const loc = locationParts(body);
+  return loc ? `📍 ${loc.place}` : String(body ?? '');
 }
