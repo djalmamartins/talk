@@ -20,6 +20,9 @@ use ConnectTalk\Support\Db;
  */
 final class ErpLogin
 {
+    /** ERP fora do ar: pergunta de novo depois deste tempo (segundos), não a cada pedido. */
+    public const RETRY_SECONDS = 120;
+
     public function __construct(private Db $db, private ?ErpApi $erp, private bool $on, private int $everySeconds = 600, private string $erpWebUrl = '')
     {
     }
@@ -238,7 +241,10 @@ final class ErpLogin
         try {
             $r = $this->erp->call('GET', '/talk/staff/' . $erpId);
         } catch (\Throwable $e) {
+            // ERP fora do ar: a pessoa segue dentro e só pergunta de novo daqui a RETRY_SECONDS (1.18.4). Antes, cada clique
+            // e cada reconexão do tempo real esperavam o ERP de novo, e o Talk ficava lento enquanto o ERP estava fora.
             error_log('[talk] revalidar login no ERP: ' . $e->getMessage());
+            $lastCheck = $now - max(0, $this->everySeconds - self::RETRY_SECONDS);
             return true;
         }
         $lastCheck = $now;

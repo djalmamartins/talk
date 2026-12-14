@@ -1,12 +1,12 @@
 import { aviso, confirmar, perguntar } from './dialog.js';
 import { avatar, initials, photoUrl } from './avatar.js';
 import { bindEmojiPicker, bindPlusMenu, closeMsgMenu, composerHtml, contactDialog, copyText, flash, forwardDialog,
-  menuButton, openMsgMenu, reactionsHtml, recExt, syncComposer, voiceBubble, VoiceRecorder, wireVoice } from './chat-kit.js';
+  menuButton, openMsgMenu, locationHtml, isSticker, reactionsHtml, recExt, syncComposer, voiceBubble, VoiceRecorder, wireVoice } from './chat-kit.js';
 // Connect Talk — caixa de entrada (JS puro, sem build)
 const csrf = document.querySelector('meta[name=csrf]').content;
 const isLab = document.body.dataset.lab === '1';
 const $ = (s, el = document) => el.querySelector(s);
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+import { esc } from './esc.js';
 // protocolo como todos veem: os antigos tinham "SAC" na frente (até a 1.0)
 const proto = (p) => String(p ?? '');
 // número da conversa (TLK…) e, quando o atendente abriu o chamado, o número dele no SAC (SAC…), ligados
@@ -52,6 +52,9 @@ const ICO = {
   copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 00-2-2H6a2 2 0 00-2 2v8a2 2 0 002 2h2"/>',
   user: '<circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-6 8-6s8 2 8 6"/>',
   back: '<path d="M15 5l-7 7 7 7"/>',
+  search: '<circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/>',
+  pin: '<path d="M14.5 3.5l6 6-2 .8-3.6 3.6.4 4.1-1.4 1.4-3.6-3.6L5 21l-.5-.5 5.2-5.3-3.6-3.6 1.4-1.4 4.1.4 3.6-3.6z"/>',
+  star: '<path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/>',
 };
 const ico = (n) => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${ICO[n]}</svg>`;
 const sectorName = (id) => state.sectors.find((s) => s.id == id)?.name || '—';
@@ -67,7 +70,7 @@ async function loadList() {
     <li data-id="${c.id}" class="with-av${state.current == c.id ? ' active' : ''}${c.status === 'pending' ? ' queued' : ''}">
       ${avatar(initials(c.contact_name || c.phone), photoUrl('contato', c.contact_id, c.contact_photo_at))}
       <span class="name">${esc(c.contact_name || c.phone)}</span>
-      ${c.unread > 0 && c.status !== 'closed' ? `<span class="unread">${c.unread}</span>` : `<span class="meta">${hhmm(c.last_message_at)}</span>`}
+      ${c.unread > 0 && c.status !== 'closed' ? `<span class="unread">${c.unread}</span>` : `<span class="meta">${Number(c.pinned) ? `<span class="pin-mark" title="Conversa fixada">${ico('pin')}</span>` : ''}${hhmm(c.last_message_at)}</span>`}
       <span class="meta"><span class="tag">${esc(c.sector_name || 'menu')}</span> ${esc(proto(c.protocol))}</span><span></span>
       <span class="last">${c.status === 'open' && c.stage ? `<span class="stage st-${c.stage}">${c.stage === 'waiting_customer' ? 'Aguardando cliente' : 'Aguardando retorno'}</span> ` : ''}${esc(waPlain(c.last_body))}</span>
       ${c.tag_ids ? `<span class="chips">${tagChips(c.tag_ids.split(',').map(Number))}</span>` : ''}
@@ -96,11 +99,19 @@ async function openConversation(id) {
   // atualização em tempo real da mesma conversa: guarda o rascunho e o arquivo escolhido
   const same = state.current == id && $('#reply');
   const draft = same ? { text: $('#reply').value, focus: document.activeElement === $('#reply'), pos: $('#reply').selectionStart } : null;
-  if (!same) { state.attach = null; state.replyTo = null; voice.cancel(); closeMsgMenu(); }
+  if (!same) { state.attach = null; state.replyTo = null; state.older = []; state.olderEnd = false; voice.cancel(); closeMsgMenu(); }
+  // 1.19.0: lendo mensagens antigas, a atualização em tempo real não pula para o fim; a busca aberta continua aberta
+  const prevBox = same ? $('#msgs') : null;
+  const keepScroll = prevBox && prevBox.scrollHeight - prevBox.scrollTop - prevBox.clientHeight > 80 ? prevBox.scrollTop : null;
+  const find = same && $('#ch-findbar') && !$('#ch-findbar').hidden ? { q: $('#ch-find-q').value, focus: document.activeElement === $('#ch-find-q') } : null;
   state.current = id;
   document.querySelector('.layout').classList.add('has-chat');
-  const { conversation: c, contact, messages, can_act } = await api(`/api/conversations/${id}`);
-  state.contact = contact; state.msgs = messages;
+  const { conversation: c, contact, messages, can_act, pinned } = await api(`/api/conversations/${id}`);
+  state.pinned = !!pinned;
+  const firstId = messages.length ? messages[0].id : Infinity;
+  state.older = (state.older || []).filter((m) => m.id < firstId);
+  if (!same) state.olderEnd = messages.length < 50;
+  state.contact = contact; state.msgs = [...state.older, ...messages];
   state.canAct = can_act;
   state.conv = c;
   // topo em uma linha, como no WhatsApp (Djalma, 12/12): foto + nome e um subtítulo curto; protocolo e chamado viram
@@ -118,7 +129,7 @@ async function openConversation(id) {
   if (chargesCheck) menu.push('<span id="charges-slot" hidden></span>');
   if (c.helpdesk_ticket_id && c.helpdesk_url) menu.push(`<a role="menuitem" href="${esc(c.helpdesk_url)}" target="_blank" rel="noopener">${ico('ticket')}Ver chamado no SAC</a>`);
   else if (can_act && c.status !== 'bot' && !c.helpdesk_ticket_id) menu.push(mi('ticket', 'ticket', 'Abrir chamado no SAC'));
-  menu.push('<hr>', mi('copy-proto', 'copy', 'Copiar protocolo'), mi('contact', 'user', 'Dados do contato'));
+  menu.push('<hr>', mi('pin', 'pin', state.pinned ? 'Desafixar conversa' : 'Fixar conversa'), mi('find', 'search', 'Pesquisar na conversa', ' class="ch-find-mi"'), mi('copy-proto', 'copy', 'Copiar protocolo'), mi('contact', 'user', 'Dados do contato'));
   const sub = [fmtPhone(contact.phone), sectorName(c.sector_id), c.assigned_user_id ? (state.users[c.assigned_user_id] || '#' + c.assigned_user_id).split(' (')[0] : ''].filter(Boolean).map(esc).join(' · ');
   const sacTag = c.helpdesk_protocol && c.helpdesk_protocol !== c.protocol ? proto(c.helpdesk_protocol) : (c.helpdesk_ticket_id ? 'SAC' : '');
   const tags = `<span class="ch-tags"><button type="button" class="ch-tag" data-act="copy-proto" title="Protocolo do atendimento (clique para copiar)">${esc(proto(c.protocol))}</button>${sacTag
@@ -129,6 +140,7 @@ async function openConversation(id) {
   if (can_act && c.status === 'pending') right.push('<button type="button" class="primary" data-act="accept">Aceitar</button>');
   else if (can_act && live) right.push('<button type="button" class="ch-close-btn ch-wide" data-act="close">Encerrar</button>');
   if (can_act && live) right.push(`<button type="button" class="gp-icon ch-wide" data-act="transfer" title="Transferir" aria-label="Transferir">${ico('transfer')}</button>`);
+  right.push(`<button type="button" class="gp-icon ch-find-btn" data-act="find" title="Pesquisar na conversa" aria-label="Pesquisar na conversa">${ico('search')}</button>`);
   right.push(`<button type="button" class="gp-icon" id="ch-more" aria-haspopup="menu" aria-expanded="false" aria-label="Mais opções" title="Mais opções">${ico('more')}</button>
         <div class="gp-menu ch-menu" id="ch-menu" role="menu" hidden>${menu.join('')}</div>`);
   $('#chat').innerHTML = `
@@ -141,12 +153,19 @@ async function openConversation(id) {
       ${tags}
       <div class="ch-actions">${right.join('')}</div>
     </div>
-    <div class="msgs" id="msgs">${messages.map(renderMsg).join('')}</div>
+    <div class="gp-findbar" id="ch-findbar" hidden>
+      <input type="search" id="ch-find-q" placeholder="Pesquisar mensagens nesta conversa" aria-label="Pesquisar mensagens nesta conversa" autocomplete="off">
+      <button type="button" class="link" id="ch-find-close" aria-label="Fechar pesquisa">✕</button>
+      <ul class="gp-found" id="ch-found" hidden></ul>
+    </div>
+    <div class="msgs" id="msgs">${state.olderEnd ? '' : '<div class="ck-older" id="ck-older">Role para cima para ver as mais antigas</div>'}${state.msgs.map(renderMsg).join('')}</div>
     ${can_act && (c.status === 'open' || c.status === 'pending')
       ? composerHtml({ placeholder: 'Digite uma mensagem', extra: '<ul id="quick-pick" class="quick-pick" hidden></ul>' })
       : `<div class="banner">${c.status === 'closed' ? 'Atendimento encerrado.' : c.status === 'bot' ? 'O cliente ainda está escolhendo o setor.' : 'Somente leitura.'}</div>`}`;
   const box = $('#msgs');
-  box.scrollTop = box.scrollHeight;
+  box.scrollTop = keepScroll ?? box.scrollHeight;
+  box.addEventListener('scroll', () => { if (box.scrollTop < 120) loadOlder(); }, { passive: true });
+  if (find) { $('#ch-findbar').hidden = false; $('#ch-find-q').value = find.q; if (find.focus) $('#ch-find-q').focus(); }
   if (draft && $('#reply')) {
     $('#reply').value = draft.text;
     if (draft.focus) { $('#reply').focus(); $('#reply').selectionStart = $('#reply').selectionEnd = draft.pos; }
@@ -176,23 +195,29 @@ function waFormat(html) {
 }
 const waPlain = (t) => String(t || '').replace(/(^|[\s(])(```|[*_~])(?=\S)([^\n]*?\S)\2(?=$|[\s.,!?;:)])/g, '$1$3');
 
+const ackText = (a) => ({ pending: '🕓', sent: '✓', delivered: '✓✓', read: '✓✓ lido', failed: '⚠ falhou' }[a] || '');
 function renderMsg(m) {
   const who = m.author_user_id ? `<b>${esc(state.users[m.author_user_id] || '')}</b><br>` : '';
-  const ack = m.direction === 'out' ? { pending: '🕓', sent: '✓', delivered: '✓✓', read: '✓✓ lido', failed: '⚠ falhou' }[m.ack] || '' : '';
+  const ack = m.direction === 'out' ? `<span class="ck-ack">${ackText(m.ack)}</span>` : '';
+  if (m.type === 'call') {
+    // ligação recusada (1.22.0): balão como o "Ligação perdida" do WhatsApp
+    return `<div class="msg in is-call" data-id="${m.id}"><span class="ck-call">${esc(m.body)}</span><small class="meta">O cliente recebeu o aviso de que este número só atende por mensagem.</small><time>${hhmm(m.created_at)}</time></div>`;
+  }
   if (m.type === 'jack') {
     return `<div class="sys-hint" title="Os termos que levaram à sugestão ficam no registro do supervisor">${esc(m.body)} · ${hhmm(m.created_at)}</div>`;
   }
-  const time = `<time>${m.edited ? '<span class="ck-edited">editada</span> ' : ''}${hhmm(m.created_at)} ${ack}</time>`;
+  const time = `<time>${m.starred ? `<span class="ck-star" title="Favorita">${ico('star')}</span>` : ''}${m.edited ? '<span class="ck-edited">editada</span> ' : ''}${hhmm(m.created_at)} ${ack}</time>`;
   if (m.deleted) {
     return `<div class="msg ${m.direction} is-deleted" data-id="${m.id}"><span class="ck-deleted">🚫 ${m.direction === 'out' ? 'Você apagou esta mensagem' : 'O cliente apagou esta mensagem'}</span>${time}</div>`;
   }
   const label = m.direction === 'internal' ? (m.type === 'transfer' ? '🔀 ' : m.type === 'status' ? '🔁 ' : m.type === 'resolution' ? '✅ ' : '📝 ') : m.type === 'rating' ? '<span class="rating-tag">⭐ Avaliação</span> ' : m.type === 'sac_reply' ? '<span class="rating-tag" title="Resposta da equipe no SAC do Connect ERP, enviada ao cliente">🎫 SAC</span> ' : '';
   const media = renderMedia(m);
   const voice = media.startsWith('<div class="vb"');
-  const text = voice || (media && m.type === 'document' && m.direction === 'in') ? '' : waFormat(esc(m.body)); // documento recebido: o corpo é o nome
+  const text = voice || (media && m.type === 'document' && m.direction === 'in') ? '' : m.type === 'location' ? locationHtml(m.body) : waFormat(esc(m.body));
+  const sticker = isSticker(m.type, m.media_mime, m.body) && media.startsWith('<img'); // documento recebido: o corpo é o nome
   const quote = m.reply_to ? `<blockquote class="ck-quote" data-goto="${m.reply_to.id}"><b>${m.reply_to.direction === 'out' ? 'Você' : esc(state.contact?.name || 'Cliente')}</b>${m.reply_to.body === null && m.reply_to.type === 'text' ? '<i>Mensagem apagada</i>' : esc(waPlain(m.reply_to.body || ({ image: '📷 Foto', audio: '🎤 Áudio', video: '🎬 Vídeo', document: '📄 Documento' }[m.reply_to.type] || '')).slice(0, 160))}</blockquote>` : '';
-  const menu = m.direction !== 'internal' ? menuButton() : '';
-  return `<div class="msg ${m.direction}${media ? ' has-media' : ''}${voice ? ' is-voice' : ''}" data-id="${m.id}">${menu}${m.forwarded ? '<span class="ck-fwd">↪ Encaminhada</span>' : ''}${m.direction === 'internal' ? who : ''}${quote}${label}${media}${text}${time}${reactionsHtml(m.reaction_in ? { [m.reaction_in]: 1 } : null, m.reaction_out)}</div>`;
+  const menu = m.direction !== 'internal' && m.type !== 'call_notice' ? menuButton() : ''; // aviso de ligação: a Evolution enviou, não dá para responder/apagar
+  return `<div class="msg ${m.direction}${media ? ' has-media' : ''}${voice ? ' is-voice' : ''}${sticker ? ' is-sticker' : ''}" data-id="${m.id}">${menu}${m.forwarded ? '<span class="ck-fwd">↪ Encaminhada</span>' : ''}${m.direction === 'internal' ? who : ''}${quote}${label}${media}${text}${time}${reactionsHtml(m.reaction_in ? { [m.reaction_in]: 1 } : null, m.reaction_out)}</div>`;
 }
 const kb = (n) => (n > 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
 function renderMedia(m) {
@@ -200,6 +225,7 @@ function renderMedia(m) {
   if (m.media_path.startsWith('failed:')) return '<div class="media-off">⚠ Arquivo indisponível no WhatsApp</div>';
   if (!m.media_path.startsWith('media/')) return '<div class="media-off">⏳ Baixando arquivo…</div>';
   const url = `/media/${m.id}`;
+  if (isSticker(m.type, m.media_mime, m.body)) return `<img class="media-sticker" src="${url}" alt="Figurinha" loading="lazy">`;
   if (m.type === 'image') return `<a href="${url}" target="_blank" rel="noopener"><img class="media-img" src="${url}" alt="${esc(m.media_name || 'imagem')}" loading="lazy"></a>`;
   // Áudio de voz do WhatsApp é Ogg/Opus: o Safari (Mac e iPad) pode não tocar, então ele cai na cópia em M4A
   if (m.type === 'audio') {
@@ -246,12 +272,25 @@ async function renderContact(contact, c) {
       ${panel?.sac ? `<dt>No SAC</dt><dd><span class="st st-sac">${esc(panel.sac.label || panel.sac.status)}</span>${panel.sac.last_reply_at ? ` <small class="meta">última resposta ${esc(hhmm(panel.sac.last_reply_at))}</small>` : ''}</dd>` : ''}</dl>
       <div class="cp-tags"><span class="dt">Etiquetas</span><div>${tags}<button type="button" class="chip-add" id="tag-edit" title="Etiquetas do contato">+</button></div></div>
       <div id="tag-picker" class="tag-picker" hidden></div></section>
+    <section id="cp-starred-box" hidden><h4>Mensagens favoritas</h4><ul class="cp-starred" id="cp-starred"></ul></section>
     <section><h4>Protocolos desta pessoa</h4><div id="cp-hist-box">${histHtml(panel)}</div></section>
     <section><h4>Notas do contato</h4>
       <form id="cnote-form" class="cnote-form"><textarea id="cnote" rows="2" maxlength="1000" placeholder="Ex.: prefere contato depois das 18h"></textarea><button>Salvar</button></form>
       <ul class="cp-notes">${notes}</ul></section>`;
   if (state.pickerOpen === c.id) { $('#tag-picker').hidden = false; renderTagPicker(); }
+  renderStarred();
 }
+// favoritas da pessoa nesta conversa (1.20.0): clique leva até a mensagem
+async function renderStarred() {
+  const conv = state.current;
+  const r = await api(`/api/conversations/${conv}/starred`).catch(() => null);
+  const box = $('#cp-starred-box');
+  if (!box || conv !== state.current || !r) return;
+  box.hidden = !r.messages.length;
+  $('#cp-starred').innerHTML = r.messages.map((m) => `<li data-star-go="${m.id}" title="Ir até a mensagem"><span class="ck-star">${ico('star')}</span>
+    <span>${esc(waPlain(m.body || ({ image: '📷 Foto', audio: '🎤 Áudio', video: '🎬 Vídeo', document: '📄 Documento' }[m.type] || '')).slice(0, 90))}</span><time>${hhmm(m.created_at)}</time></li>`).join('');
+}
+document.addEventListener('click', (e) => { const li = e.target.closest('[data-star-go]'); if (li) { document.querySelector('.layout').classList.remove('show-side'); jumpTo(Number(li.dataset.starGo)); } });
 // protocolos da pessoa, do mais novo para o mais antigo, 5 por página (o atual aparece marcado)
 function histHtml(h) {
   if (!h?.history?.length) return '<p class="meta">Primeiro atendimento desta pessoa.</p>';
@@ -399,6 +438,12 @@ document.addEventListener('click', async (e) => {
   if (act && e.target.closest('#ch-menu')) chMenu(false);
   if (act === 'back') { document.querySelector('.layout').classList.remove('has-chat', 'show-side'); return; }
   if (act === 'contact') { showSide(); return; }
+  if (act === 'find') { openFind(); return; }
+  if (act === 'pin') {
+    try { const r = await api(`/api/conversations/${state.current}/pin`, { method: 'POST', body: { on: !state.pinned } }); state.pinned = r.pinned; flash(r.pinned ? 'Conversa fixada no topo' : 'Conversa desafixada'); loadList(); openConversation(state.current); }
+    catch (err) { toast(err.message); }
+    return;
+  }
   if (act === 'copy-proto') { if (state.conv && await copyText(proto(state.conv.protocol))) flash('Protocolo copiado'); return; }
   if (act === 'schedule') { location.href = `/agendamentos?c=${state.current}&voltar=1`; return; }
   if (!act || !state.current) return;
@@ -567,9 +612,12 @@ document.addEventListener('submit', async (e) => {
     if (state.attach) return sendAttach(text);
     if (!text) return voice.start(); // campo vazio: o botão é o microfone, como no WhatsApp
     const replyTo = state.replyTo;
+    const conv = state.current;
     $('#reply').value = ''; state.replyTo = null; paintReplying(); syncComposer('');
-    try { await api(`/api/conversations/${state.current}/reply`, { method: 'POST', body: { text, reply_to: replyTo } }); await openConversation(state.current); }
-    catch (err) { toast(err.message); $('#reply').value = text; state.replyTo = replyTo; paintReplying(); syncComposer(''); }
+    // 1.18.6: o balão aparece na hora com o reloginho, como no WhatsApp; o tempo real troca pelo de verdade
+    const temp = optimisticBubble(text, replyTo);
+    try { await api(`/api/conversations/${conv}/reply`, { method: 'POST', body: { text, reply_to: replyTo } }); scheduleRefresh(conv); }
+    catch (err) { temp?.remove(); toast(err.message); if (state.current === conv) { $('#reply').value = text; state.replyTo = replyTo; paintReplying(); syncComposer(''); } }
   }
   if (e.target.id === 'search-form') { e.preventDefault(); state.search = $('#search').value.trim(); loadList(); }
 });
@@ -746,6 +794,94 @@ $('#quick-form').addEventListener('submit', async (e) => {
 });
 $('#sector-filter').addEventListener('change', (e) => { state.sector = e.target.value; loadList(); });
 
+// balão provisório da mensagem enviada (1.18.6): some quando a conversa recarrega com a mensagem gravada
+function optimisticBubble(text, replyTo) {
+  const box = $('#msgs');
+  if (!box) return null;
+  const quoted = replyTo ? state.msgs?.find((x) => x.id == replyTo) : null;
+  const sign = (state.me?.name || '').split(' (')[0]; // o servidor assina assim (*Nome:*), então o balão já nasce igual
+  const html = renderMsg({ id: 'tmp', direction: 'out', type: 'text', body: sign ? `*${sign}:*\n${text}` : text, ack: 'pending', created_at: new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 19), // hora local, como o servidor manda
+    reply_to: quoted ? { id: quoted.id, direction: quoted.direction, body: quoted.body, type: quoted.type } : null });
+  box.insertAdjacentHTML('beforeend', html.replace('data-id="tmp"', 'data-id="tmp" data-temp="1"'));
+  const el = box.lastElementChild;
+  el.querySelector('.ck-more')?.remove(); // sem menu até ser gravada
+  box.scrollTop = box.scrollHeight;
+  return el;
+}
+// confirmação do WhatsApp (✓, ✓✓, lido): troca só o sinal no balão, sem recarregar a conversa nem a lista (1.18.6).
+// No envio em massa chegam centenas delas; antes cada uma recarregava tudo na tela de cada atendente.
+function patchAck(d) {
+  if (d.conversation_id != state.current) return true;
+  const m = state.msgs?.find((x) => x.id == d.message_id);
+  const el = document.querySelector(`#msgs .msg[data-id="${Number(d.message_id)}"] .ck-ack`);
+  if (!m || !el) return false; // ainda não está na tela: recarrega como antes
+  if (d.ack === 'failed') return false; // falhou: recarrega para mostrar o aviso e o menu certos
+  m.ack = d.ack;
+  el.textContent = ackText(d.ack);
+  return true;
+}
+
+// ------------------------------------------------------------ mensagens antigas e busca na conversa (1.19.0)
+let olderBusy = false;
+async function loadOlder() {
+  if (olderBusy || state.olderEnd || !state.current || !state.msgs?.length) return false;
+  olderBusy = true;
+  const conv = state.current;
+  try {
+    const { messages } = await api(`/api/conversations/${conv}/messages?before=${state.msgs[0].id}`);
+    if (conv !== state.current) return false;
+    if (messages.length < 50) state.olderEnd = true;
+    if (!messages.length) { $('#ck-older')?.remove(); return false; }
+    state.older = [...messages, ...state.older];
+    state.msgs = [...messages, ...state.msgs];
+    const box = $('#msgs');
+    const fromBottom = box.scrollHeight - box.scrollTop;
+    $('#ck-older')?.remove();
+    box.insertAdjacentHTML('afterbegin', (state.olderEnd ? '' : '<div class="ck-older" id="ck-older">Role para cima para ver as mais antigas</div>') + messages.map(renderMsg).join(''));
+    box.scrollTop = box.scrollHeight - fromBottom; // a tela fica parada onde a pessoa estava
+    return true;
+  } catch (err) { toast(err.message); return false; } finally { olderBusy = false; }
+}
+let findTimer;
+function openFind() { const bar = $('#ch-findbar'); if (!bar) return; bar.hidden = false; $('#ch-find-q').focus(); $('#ch-find-q').select(); }
+function closeFind() { if (!$('#ch-findbar')) return; $('#ch-findbar').hidden = true; $('#ch-find-q').value = ''; $('#ch-found').hidden = true; document.querySelectorAll('#msgs .gp-hit').forEach((m) => m.classList.remove('gp-hit')); }
+async function runFind() {
+  const q = $('#ch-find-q')?.value.trim(); const ul = $('#ch-found');
+  if (!ul) return;
+  if (!q || q.length < 2) { ul.hidden = true; return; }
+  try {
+    const r = await api(`/api/conversations/${state.current}/find?${new URLSearchParams({ q })}`);
+    if ($('#ch-find-q')?.value.trim() !== q) return; // a pessoa continuou digitando
+    const re = new RegExp(reEsc(esc(q)), 'gi');
+    const who = (m) => (m.direction === 'in' ? (state.contact?.name || 'Cliente') : m.direction === 'internal' ? 'Nota interna' : 'Você');
+    ul.innerHTML = r.results.map((m) => `<li><button type="button" data-found="${m.id}"><small class="meta">${esc(who(m))} · ${esc(hhmm(m.created_at))}</small>${esc(waPlain(m.body || '').slice(0, 160)).replace(re, (x) => `<mark>${x}</mark>`)}</button></li>`).join('')
+      || '<li class="meta">Nenhuma mensagem com esse texto.</li>';
+    ul.hidden = false;
+  } catch (err) { ul.hidden = false; ul.innerHTML = `<li class="meta">${esc(err.message)}</li>`; }
+}
+async function jumpTo(id) {
+  $('#ch-found').hidden = true;
+  let el = document.querySelector(`#msgs .msg[data-id="${id}"]`);
+  // mais antiga do que as da tela: busca para trás, de 50 em 50 (até 20 páginas)
+  for (let i = 0; !el && i < 20 && !state.olderEnd; i++) {
+    if (!(await loadOlder())) break;
+    el = document.querySelector(`#msgs .msg[data-id="${id}"]`);
+  }
+  if (!el) { toast('Não achei essa mensagem na conversa.'); return; }
+  document.querySelectorAll('#msgs .gp-hit').forEach((m) => m.classList.remove('gp-hit'));
+  el.classList.add('gp-hit'); el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+}
+document.addEventListener('input', (e) => { if (e.target.id === 'ch-find-q') { clearTimeout(findTimer); findTimer = setTimeout(runFind, 250); } });
+document.addEventListener('click', (e) => {
+  if (e.target.closest('#ch-find-close')) { closeFind(); return; }
+  const f = e.target.closest('#ch-found [data-found]');
+  if (f) jumpTo(Number(f.dataset.found));
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && e.target.id === 'ch-find-q') { closeFind(); return; }
+  if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === 'f' || e.key === 'F') && state.current) { e.preventDefault(); openFind(); } // Ctrl+Shift+F, como no WhatsApp Web
+});
+
 // ------------------------------------------------------------ tempo real (SSE)
 let refreshTimer;
 function scheduleRefresh(convId) {
@@ -768,6 +904,7 @@ function connect() {
     es.addEventListener(t, (ev) => {
       const d = JSON.parse(ev.data);
       window.talkEvent?.(t, d); // som, aviso na área de trabalho e sino (topbar.js)
+      if (t === 'message.ack' && patchAck(d)) return;
       scheduleRefresh(d.conversation_id);
     }));
 }
@@ -862,6 +999,13 @@ async function msgAction(id, action, emoji) {
     if (action === 'react') { await api(`/api/messages/${id}/react`, { method: 'POST', body: { emoji } }); await openConversation(state.current); return; }
     if (action === 'reply') { state.replyTo = id; paintReplying(); $('#reply')?.focus(); return; }
     if (action === 'copy') { if (await copyText(waPlain(m.body || ''))) flash('Mensagem copiada'); return; }
+    if (action === 'star') {
+      const r = await api(`/api/messages/${id}/star`, { method: 'POST', body: { on: !m.starred } });
+      m.starred = r.starred;
+      const el = document.querySelector(`#msgs .msg[data-id="${id}"]`);
+      if (el) el.outerHTML = renderMsg(m);
+      flash(r.starred ? 'Mensagem favoritada' : 'Estrela removida'); renderStarred(); return;
+    }
     if (action === 'forward') {
       const to = await forwardDialog(api, (k, i, at, n) => avatar(initials(n), photoUrl(k === 'conversa' ? 'contato' : 'grupo', i, at)), waPlain(m.body || m.media_name || '').slice(0, 120));
       if (!to) return;
@@ -889,6 +1033,7 @@ function showMsgMenu(bubble) {
   if (live) items.push({ id: 'reply', label: 'Responder', icon: 'reply' });
   items.push({ id: 'forward', label: 'Encaminhar', icon: 'forward' });
   if (m.body) items.push({ id: 'copy', label: 'Copiar', icon: 'copy' });
+  items.push({ id: 'star', label: m.starred ? 'Desfavoritar' : 'Favoritar', icon: 'star' });
   if (live && mine && m.type === 'text' && !m.media_path && age(m) < EDIT_MS) items.push({ id: 'edit', label: 'Editar', icon: 'edit' });
   if (live && m.direction === 'out' && (mine || state.me.supervisor) && age(m) < REVOKE_MS && m.ack !== 'pending' && m.ack !== 'failed') items.push({ id: 'delete', label: 'Apagar para todos', icon: 'delete', danger: true });
   openMsgMenu(bubble, { react: live && m.ack !== 'pending', current: m.reaction_out, items, onPick: (a, emoji) => msgAction(m.id, a, emoji) });

@@ -42,16 +42,19 @@ final class InboxQuery
             $conds[] = 'EXISTS (SELECT 1 FROM talk_contact_tags ft WHERE ft.contact_id = c.contact_id AND ft.tag_id = :tag)';
             $params['tag'] = $tagId;
         }
+        $params['pinme'] = $u->userId; // fixadas (1.20.0) ficam no topo, como no WhatsApp
         $sql = 'SELECT c.id, c.protocol, c.status, c.stage, c.sector_id, s.name AS sector_name, c.assigned_user_id, c.unread,
                        c.last_message_at, c.contact_id, ct.name AS contact_name, ct.phone, ct.photo_at AS contact_photo_at, ct.erp_person_id, ct.erp_snapshot,
                        (SELECT GROUP_CONCAT(tg.tag_id ORDER BY tg.tag_id) FROM talk_contact_tags tg WHERE tg.contact_id = c.contact_id) AS tag_ids,
-                       (SELECT IF(m.deleted_at IS NOT NULL, \'🚫 Mensagem apagada\', COALESCE(NULLIF(m.body, \'\'), CASE m.type WHEN \'image\' THEN \'📷 Foto\' WHEN \'audio\' THEN \'🎤 Áudio\' WHEN \'video\' THEN \'🎬 Vídeo\' WHEN \'document\' THEN \'📄 Documento\' WHEN \'contact\' THEN \'👤 Contato\' END))
+                       (SELECT IF(m.deleted_at IS NOT NULL, \'🚫 Mensagem apagada\', IF(m.type = \'location\', \'📍 Localização\', COALESCE(NULLIF(m.body, \'\'), CASE m.type WHEN \'image\' THEN IF(m.media_mime = \'image/webp\', \'💟 Figurinha\', \'📷 Foto\') WHEN \'audio\' THEN \'🎤 Áudio\' WHEN \'video\' THEN \'🎬 Vídeo\' WHEN \'document\' THEN \'📄 Documento\' WHEN \'contact\' THEN \'👤 Contato\' END)))
                           FROM talk_messages m WHERE m.conversation_id = c.id AND m.direction <> \'internal\' ORDER BY m.id DESC LIMIT 1) AS last_body
+                       , (pin.conversation_id IS NOT NULL) AS pinned
                 FROM talk_conversations c
                 JOIN talk_contacts ct ON ct.id = c.contact_id
                 LEFT JOIN talk_sectors s ON s.id = c.sector_id
+                LEFT JOIN talk_conversation_pins pin ON pin.conversation_id = c.id AND pin.user_id = :pinme
                 WHERE ' . implode(' AND ', $conds) . '
-                ORDER BY c.last_message_at DESC
+                ORDER BY pinned DESC, c.last_message_at DESC
                 LIMIT ' . (int) $limit . ' OFFSET ' . (int) $offset;
         return $this->db->all($sql, $params);
     }
@@ -63,14 +66,7 @@ final class InboxQuery
         if (!$conv || !$this->policy->canView($u, $conv)) {
             throw new DomainError('Sem acesso a esta conversa.', 403);
         }
-        $params = [$convId];
-        $extra = '';
-        // transferida sem "manter histórico": quem recebeu vê a partir da transferência
-        $sector = $conv['sector_id'] !== null ? (int) $conv['sector_id'] : null;
-        if ($conv['history_from_message_id'] && !$u->supervisor && !in_array($sector, $u->managerSectors, true)) {
-            $extra .= ' AND id >= ?';
-            $params[] = (int) $conv['history_from_message_id'];
-        }
+        [$extra, $params] = $this->historyFilter($u, $conv);
         if ($beforeId) {
             $extra .= ' AND id < ?'; // .= : não pode apagar o filtro de histórico acima
             $params[] = $beforeId;
@@ -79,16 +75,19 @@ final class InboxQuery
         $rows = $this->db->all(
             'SELECT m.id, m.direction, m.author_user_id, m.type, m.body, m.media_path, m.media_mime, m.media_name, m.media_size, m.ack, m.created_at,
                     m.reply_to_id, m.reaction_in, m.reaction_out, m.forwarded, m.deleted_at, m.edited_at,
-                    q.direction AS reply_direction, q.type AS reply_type, q.body AS reply_body, q.deleted_at AS reply_deleted
+                    q.direction AS reply_direction, q.type AS reply_type, q.body AS reply_body, q.deleted_at AS reply_deleted,
+                    (st.message_id IS NOT NULL) AS starred
              FROM talk_messages m LEFT JOIN talk_messages q ON q.id = m.reply_to_id
+             LEFT JOIN talk_message_stars st ON st.message_id = m.id AND st.user_id = ?
              WHERE m.conversation_id = ?' . $extra . ' ORDER BY m.id DESC LIMIT ' . (int) $limit,
-            $params
+            array_merge([$u->userId], $params)
         );
         foreach ($rows as &$r) {
             // menu da mensagem (1.13.0): a citação vem pronta; apagada para todos não mostra o texto (fica no banco)
             $r['reply_to'] = $r['reply_to_id'] !== null ? ['id' => (int) $r['reply_to_id'], 'direction' => $r['reply_direction'], 'type' => $r['reply_type'],
                 'body' => $r['reply_deleted'] !== null ? null : $r['reply_body']] : null;
             $r['forwarded'] = (bool) $r['forwarded'];
+            $r['starred'] = (bool) $r['starred'];
             $r['deleted'] = $r['deleted_at'] !== null;
             $r['edited'] = $r['edited_at'] !== null;
             if ($r['deleted']) {
@@ -119,6 +118,51 @@ final class InboxQuery
             throw new DomainError(str_starts_with((string) $m['media_path'], 'failed:') ? 'Arquivo indisponível no WhatsApp.' : 'Arquivo ainda sendo baixado.', 404);
         }
         return $m;
+    }
+
+    /**
+     * Conversa que a pessoa pode ver e o filtro do histórico: transferida sem "manter histórico", quem recebeu vê a
+     * partir da transferência (supervisor e gerente do setor veem tudo).
+     * @return array{0:string, 1:list<int>}
+     */
+    private function historyFilter(StaffMember $u, array $conv): array
+    {
+        $params = [(int) $conv['id']];
+        $extra = '';
+        $sector = $conv['sector_id'] !== null ? (int) $conv['sector_id'] : null;
+        if ($conv['history_from_message_id'] && !$u->supervisor && !in_array($sector, $u->managerSectors, true)) {
+            $extra .= ' AND id >= ?';
+            $params[] = (int) $conv['history_from_message_id'];
+        }
+        return [$extra, $params];
+    }
+
+    /**
+     * Busca dentro da conversa (1.19.0, como a lupa do WhatsApp): mensagens com o termo, da mais nova para a mais velha,
+     * com as mesmas regras de quem vê a conversa. Mensagem apagada não entra.
+     * @return list<array{id:int, direction:string, type:string, body:string, created_at:string}>
+     */
+    public function searchIn(StaffMember $u, int $convId, string $q, int $limit = 50): array
+    {
+        $conv = $this->db->one('SELECT * FROM talk_conversations WHERE id = ?', [$convId]);
+        if (!$conv || !$this->policy->canView($u, $conv)) {
+            throw new DomainError('Sem acesso a esta conversa.', 403);
+        }
+        $q = trim(mb_substr($q, 0, 100));
+        if (mb_strlen($q) < 2) {
+            return [];
+        }
+        [$extra, $params] = $this->historyFilter($u, $conv);
+        $params[] = '%' . addcslashes($q, '%_\\') . '%';
+        $rows = $this->db->all(
+            'SELECT id, direction, type, body, created_at FROM talk_messages
+             WHERE conversation_id = ?' . $extra . " AND deleted_at IS NULL AND type <> 'jack' AND body LIKE ? ORDER BY id DESC LIMIT " . (int) $limit,
+            $params
+        );
+        foreach ($rows as &$r) {
+            $r['id'] = (int) $r['id'];
+        }
+        return $rows;
     }
 
     /** A própria mensagem, se o usuário puder vê-la (reaproveita o filtro de messages()). */

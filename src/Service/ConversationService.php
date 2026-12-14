@@ -8,6 +8,7 @@ use ConnectTalk\Media\MediaStore;
 use ConnectTalk\Contracts\ContactDirectory;
 use ConnectTalk\Contracts\Helpdesk;
 use ConnectTalk\Domain\InboundMessage;
+use ConnectTalk\Domain\IncomingCall;
 use ConnectTalk\Domain\StaffMember;
 use ConnectTalk\Domain\StatusUpdate;
 use ConnectTalk\Jack\Jack;
@@ -161,10 +162,34 @@ class ConversationService
 
     // ------------------------------------------------------------------ entrada
 
+    /** Aviso padrão para quem liga (pedido do Djalma em 13/12/2026); cada número de QR Code pode ter o seu. */
+    public const CALL_TEXT = 'Olá! Este número não recebe ligações nem chamadas de vídeo. Mas pode falar com a gente por mensagem aqui mesmo, que vamos te atender. 😊';
+
+    /** Texto do aviso de ligação recusada: o do número ou o padrão (regra pura). */
+    public static function callText(?string $custom): string
+    {
+        return trim((string) $custom) !== '' ? trim((string) $custom) : self::CALL_TEXT;
+    }
+
+    /**
+     * Ligação de voz ou vídeo no WhatsApp (1.22.0). A Evolution recusa e responde sozinha; aqui a ligação entra na
+     * conversa como um balão "Ligação recusada" (e abre a conversa na fila, se não houver), com a cópia do aviso.
+     */
+    public function handleCall(int $channelId, IncomingCall $call): ?int
+    {
+        return $this->handleInbound($channelId, new InboundMessage(
+            providerMessageId: 'call:' . $call->callId,
+            fromPhone: $call->fromPhone,
+            type: 'call',
+            body: $call->isVideo ? '🎥 Chamada de vídeo recusada' : '📞 Ligação de voz recusada',
+        ));
+    }
+
     /** Processa o que chegou pelo webhook. Retorna o id da conversa (ou null se já processado). */
     public function handleInbound(int $channelId, InboundMessage $in): ?int
     {
-        return $this->db->transaction(function () use ($channelId, $in) {
+        // tenta de novo em deadlock: contatos novos chegando ao mesmo tempo (teste de carga, 13/12/2026)
+        return $this->db->transactionRetrying(function () use ($channelId, $in) {
             if ($this->db->one('SELECT id FROM talk_messages WHERE provider_message_id = ?', [$in->providerMessageId])) {
                 return null; // webhook repetido
             }
@@ -213,6 +238,13 @@ class ConversationService
             if ($via !== null) {
                 $this->sendOnlyNotice($this->get((int) $conv['id']), $via, $central, $contact);
             }
+            if ($in->type === 'call') {
+                // a Evolution já recusou e mandou o aviso: fica a cópia do que o cliente recebeu
+                $this->db->insert('talk_messages', [
+                    'conversation_id' => $conv['id'], 'direction' => 'out', 'type' => 'call_notice', 'ack' => 'sent',
+                    'body' => self::callText($this->db->one('SELECT call_reply FROM talk_channels WHERE id = ?', [$channelId])['call_reply'] ?? null),
+                ]);
+            }
             $this->db->run(
                 // a resposta do cliente tira o "aguardando cliente"
                 "UPDATE talk_conversations SET unread = unread + 1, last_message_at = NOW(),
@@ -229,6 +261,10 @@ class ConversationService
                 // nome no aviso da área de trabalho ("Nova mensagem de Fulano")
                 'contact' => trim((string) ($contact['name'] ?? '')) ?: (string) ($contact['phone'] ?? ''),
             ]);
+
+            if ($in->type === 'call' && !$isNew) {
+                return (int) $conv['id']; // ligou de novo: não conta como resposta ao menu nem muda o setor
+            }
 
             // O cliente mandou o número do chamado: a Jack conta como está (só chamados deste mesmo número)
             if ($this->jack !== null && $this->jack->mode() !== 'off' && $in->type === 'text' && $conv['assigned_user_id'] === null

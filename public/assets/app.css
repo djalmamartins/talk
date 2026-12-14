@@ -805,6 +805,8 @@ dialog.tk-modal::backdrop{background:rgba(17,21,18,.38)}
 .ck-fwd{display:block;font-size:12px;font-style:italic;color:var(--muted);margin-bottom:2px}
 .ck-edited{font-style:italic}
 .ck-deleted{font-style:italic;color:var(--muted)}
+.msg.is-call .ck-call{display:block;font-weight:600}
+.msg.is-call small.meta{display:block;font-size:.78em;margin-top:2px}
 .msg.is-deleted{opacity:.85}
 .ck-reactions{position:absolute;bottom:-12px;left:8px;display:inline-flex;align-items:center;gap:2px;background:#fff;border-radius:12px;padding:1px 6px;font-size:13px;box-shadow:0 1px 3px rgba(0,0,0,.18);white-space:nowrap}
 .msg.out .ck-reactions{left:auto;right:8px}
@@ -1099,3 +1101,32 @@ span.st-pill{padding-right:12px}
 .gp-msgs > .msg.gp-mention.in:not(:has(+ .msg.cont))::before{left:-10px}
 .gp-msgs > .msg.gp-mention.open.in:not(:has(+ .msg.cont))::before{background:#e7f6ed}
 .sim-thread .msg::before{display:none!important}
+/* 1.19.0: mensagens mais antigas ao rolar para cima e busca na conversa (mesma barra dos grupos) */
+.ck-older{align-self:center;margin:6px auto 10px;padding:4px 12px;border-radius:999px;background:rgba(255,255,255,.85);color:var(--muted,#667);font-size:12px}
+.chat #ch-findbar{z-index:5}
+.ch-menu .ch-find-mi{display:none}
+@container chat (max-width:360px){.ch-find-btn{display:none}.ch-menu .ch-find-mi{display:flex}}
+/* 1.20.0: conversa fixada e mensagem favorita */
+.pin-mark .ico{width:14px;height:14px;vertical-align:-2px;margin-right:4px;fill:currentColor;stroke:none}
+.pin-mark{color:var(--muted,#667)}
+.ck-star .ico{width:12px;height:12px;vertical-align:-1px;margin-right:3px;fill:currentColor}
+.ck-star{color:#b08900}
+.cp-starred{list-style:none;margin:0;padding:0}
+.cp-starred li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:6px;align-items:center;padding:6px 8px;border-radius:8px;cursor:pointer}
+.cp-starred li>span:nth-child(2){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cp-starred li:hover{background:#eef5f0}
+.cp-starred time{font-size:11px;color:var(--muted,#667)}
+/* 1.20.1: localização e figurinha recebidas, como no WhatsApp */
+.ck-loc{display:flex;gap:10px;align-items:center;min-width:220px;max-width:300px;padding:10px 12px;margin:2px 0 4px;border-radius:10px;background:rgba(18,128,74,.08);color:inherit;text-decoration:none}
+.ck-loc:hover{background:rgba(18,128,74,.14)}
+.ck-loc-pin{font-size:26px;line-height:1}
+.ck-loc b{display:block;font-weight:600}
+.ck-loc small{display:block;color:#12804A;font-size:12px}
+.media-sticker{display:block;width:150px;height:150px;object-fit:contain}
+.msg.is-sticker{background:transparent!important;box-shadow:none!important;padding:0;width:150px;max-width:150px}
+.msg.is-sticker.out{margin-left:auto}
+.msg.is-sticker::before,.msg.is-sticker::after{display:none!important}
+.msg.is-sticker time{background:rgba(255,255,255,.85);border-radius:8px;padding:1px 6px;display:table;margin:2px 0 0 auto}
+/* 1.21.0: @menção nos grupos */
+.mention-pick li.sel{background:#eef5f0}
+.gp-at{color:#12804A;font-weight:600}

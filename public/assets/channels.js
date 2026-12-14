@@ -2,7 +2,7 @@ import { confirmar } from './dialog.js';
 // Connect Talk — Conexão WhatsApp (JS puro, sem build). Só o supervisor chega aqui.
 const csrf = document.querySelector('meta[name=csrf]').content;
 const $ = (s, el = document) => el.querySelector(s);
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+import { esc } from './esc.js';
 const fmtPhone = (p) => { const m = String(p || '').match(/^55(\d{2})(\d{4,5})(\d{4})$/); return m ? `+55 (${m[1]}) ${m[2]}-${m[3]}` : (p || 'Número ainda não informado'); };
 const initials = (n) => (n || '?').replace(/\(.*\)/, '').trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
 const dt = (d) => (d ? new Date(d.replace(' ', 'T')).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '');
@@ -31,6 +31,7 @@ function row(c) {
       <small>${esc(fmtPhone(c.phone))} · ${kindLabel[c.kind]} · ${purposeLabel[c.purpose]}</small>
       <small class="ch-state st-${st}">${c.status === 'disabled' ? 'Desativado' : stateLabel[c.connection_state]}${c.state_checked_at ? ` · conferido ${dt(c.state_checked_at)}` : ''}${c.last_error ? ` · ${esc(c.last_error)}` : ''}</small>
       ${c.send_only ? `<small class="ch-hook">Aviso: ${esc(c.auto_reply_preview)}</small>` : ''}
+      ${c.kind === 'qrcode' ? `<small class="ch-hook" title="Ligação de voz e chamada de vídeo são recusadas na hora">📵 Recusa ligações e avisa: ${esc(c.call_reply_preview)}</small>` : ''}
       ${c.kind === 'official' ? `<small class="ch-hook">Webhook: <code>${esc(c.webhook_url)}</code> · token de verificação: <code>${esc(c.config.verify_token)}</code></small>` : ''}
     </div>
     <div class="ch-sector"><span class="chip" style="--c:${c.sector_id ? '#12804A' : '#6a756f'}">${esc(c.sector_name || 'Todos os setores (Jack)')}</span>
@@ -60,6 +61,7 @@ function setKind(kind) {
   // QR Code novo: só nome e número. O setor aparece ao configurar depois; o uso é sempre atendimento.
   $('#ch-purpose-field').hidden = kind === 'qrcode';
   $('#ch-sector-field').hidden = kind === 'qrcode' && !state.editing;
+  $('#ch-call-reply-field').hidden = kind === 'qrcode' && !state.editing; // número novo usa o aviso padrão
   $('#ch-form').elements.namedItem('phone').required = kind === 'qrcode';
 }
 
@@ -76,7 +78,7 @@ function openForm(c = null) {
   setKind(kind);
   syncAutoReply();
   if (c) {
-    f.elements.namedItem('name').value = c.name; f.elements.namedItem('phone').value = c.kind === 'qrcode' && c.phone ? fmtPhone(c.phone).replace('+55 ', '') : (c.phone || ''); f.elements.namedItem('sector_id').value = c.sector_id ?? ''; f.elements.namedItem('purpose').value = c.purpose; f.elements.namedItem('auto_reply').value = c.auto_reply || '';
+    f.elements.namedItem('name').value = c.name; f.elements.namedItem('phone').value = c.kind === 'qrcode' && c.phone ? fmtPhone(c.phone).replace('+55 ', '') : (c.phone || ''); f.elements.namedItem('sector_id').value = c.sector_id ?? ''; f.elements.namedItem('purpose').value = c.purpose; f.elements.namedItem('auto_reply').value = c.auto_reply || ''; f.elements.namedItem('call_reply').value = c.call_reply || '';
     for (const [k, v] of Object.entries(c.config)) {
       const input = f.querySelector(`[name="cfg.${k}"]`);
       if (input) { if (input.type === 'password') input.placeholder = v ? `salvo (${v})` : ''; else input.value = v; }
@@ -97,6 +99,7 @@ async function save(ev) {
   f.querySelectorAll(`[data-kind="${kind}"] [name^="cfg."]`).forEach((i) => { config[i.name.slice(4)] = i.value; });
   const body = { kind, name: f.elements.namedItem('name').value, phone: f.elements.namedItem('phone').value, sector_id: f.elements.namedItem('sector_id').value, purpose: f.elements.namedItem('purpose').value, config };
   if (kind === 'official') body.auto_reply = f.elements.namedItem('auto_reply').value;
+  if (kind === 'qrcode' && state.editing) body.call_reply = f.elements.namedItem('call_reply').value;
   try {
     const c = await api(state.editing ? `/api/channels/${state.editing.id}` : '/api/channels', { method: 'POST', body });
     $('#ch-dialog').close();

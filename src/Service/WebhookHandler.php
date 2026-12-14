@@ -6,6 +6,7 @@ namespace ConnectTalk\Service;
 use ConnectTalk\Domain\GroupMessage;
 use ConnectTalk\Domain\GroupPollVote;
 use ConnectTalk\Domain\InboundMessage;
+use ConnectTalk\Domain\IncomingCall;
 use ConnectTalk\Domain\MessageEvent;
 use ConnectTalk\Domain\StatusUpdate;
 use ConnectTalk\Gateway\GatewayFactory;
@@ -49,6 +50,10 @@ final class WebhookHandler
                 $n++;
             } elseif ($item instanceof InboundMessage) {
                 $this->conversations->handleInbound($channelId, $item);
+                $n++;
+            } elseif ($item instanceof IncomingCall) {
+                // ligação: a Evolution já recusou e avisou; registra na conversa (1.22.0)
+                $this->conversations->handleCall($channelId, $item);
                 $n++;
             } elseif ($item instanceof MessageEvent) {
                 // reação, mensagem apagada ou editada (1.13.0)

@@ -41,6 +41,10 @@ if (rtrim((string) parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH), '/') === '/
     exit;
 }
 
+// 1.18.7: em produção com HTTPS, o navegador passa a usar só HTTPS neste domínio (HSTS), também atrás do túnel
+if (!$isLab && !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') {
+    header('Strict-Transport-Security: max-age=31536000');
+}
 $method = $_SERVER['REQUEST_METHOD'];
 $path = rtrim(parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH) ?: '/', '/') ?: '/';
 
@@ -158,6 +162,12 @@ $view = static function (string $name, array $vars = []) use ($app): never {
     $vars['erpLoginOn'] = $app['erp_login']->enabled(); // login pelo ERP: sem senha do Talk (Trocar senha some)
     extract($vars);
     header('Content-Type: text/html; charset=utf-8');
+    // 1.18.7: segunda barreira contra script injetado (ex.: texto malicioso vindo do WhatsApp). Só roda JS dos nossos
+    // arquivos; estilo inline fica liberado (cores das etiquetas); imagens https para a foto do perfil vinda do ERP.
+    header("Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+        . "img-src 'self' data: blob: https:; media-src 'self' blob:; connect-src 'self'; font-src 'self' data:; "
+        . "object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'");
+    header('Referrer-Policy: same-origin');
     require __DIR__ . "/../views/$name.php";
     exit;
 };
@@ -888,6 +898,10 @@ try {
             $app['groups']->setCondominium($gid, !empty($b['id']) ? (int) $b['id'] : null, (string) ($b['name'] ?? ''));
             $json(['ok' => true]);
         }
+        // estrela na mensagem do atendimento (1.20.0): só para quem marcou
+        if (preg_match('#^/api/messages/(\d+)/star$#', $path, $m) && $method === 'POST') {
+            $json($app['favorites']->star($me, (int) $m[1], (bool) ($body()['on'] ?? true)));
+        }
         // menu da mensagem (1.13.0): reagir, apagar, editar, encaminhar (atendimento e grupos) e responder em particular
         if (preg_match('#^/api/(messages|groups/messages)/(\d+)/(react|delete|edit|forward|private)$#', $path, $m)) {
             $mid = (int) $m[2];
@@ -961,7 +975,7 @@ try {
             $b = $method === 'POST' ? $body() : [];
             match ($m[2] ?? 'messages') {
                 'messages' => $json($app['groups']->messages($gid, isset($_GET['before']) ? (int) $_GET['before'] : null) + ['me' => ['id' => $me->userId, 'supervisor' => $me->supervisor]]),
-                'reply' => $method === 'POST' ? $json($app['groups']->reply($me, $gid, (string) ($b['text'] ?? ''), isset($b['reply_to']) && $b['reply_to'] !== null ? (int) $b['reply_to'] : null), 201) : $json(['error' => 'Use POST.'], 405),
+                'reply' => $method === 'POST' ? $json($app['groups']->reply($me, $gid, (string) ($b['text'] ?? ''), isset($b['reply_to']) && $b['reply_to'] !== null ? (int) $b['reply_to'] : null, array_map('strval', (array) ($b['mentions'] ?? []))), 201) : $json(['error' => 'Use POST.'], 405),
                 'poll' => $method === 'POST' ? $json($app['groups']->poll($me, $gid, (string) ($b['question'] ?? ''), (array) ($b['options'] ?? []), !empty($b['multiple']),
                     !empty($b['assembly_id']) ? ['assembly_id' => (int) $b['assembly_id'], 'item_id' => !empty($b['item_id']) ? (int) $b['item_id'] : null] : null), 201) : $json(['error' => 'Use POST.'], 405),
                 'handled' => $method === 'POST' ? $json(['handled' => $app['groups']->markHandled($me, $gid)]) : $json(['error' => 'Use POST.'], 405),
@@ -980,7 +994,16 @@ try {
                     $messages = $app['inbox']->messages($me, $id);
                     $contact = $app['db']->one('SELECT id, name, phone, photo_at, erp_person_id, erp_snapshot FROM talk_contacts WHERE id = ?', [$conv['contact_id']]);
                     $json(['conversation' => $conv, 'contact' => $contact, 'messages' => $messages,
-                        'can_act' => $app['policy']->canAct($me, $conv)]);
+                        'can_act' => $app['policy']->canAct($me, $conv),
+                        'pinned' => (bool) $app['db']->one('SELECT 1 AS x FROM talk_conversation_pins WHERE user_id = ? AND conversation_id = ?', [$me->userId, $id])]);
+                case 'messages': // mais antigas, ao rolar para cima (1.19.0)
+                    $json(['messages' => $app['inbox']->messages($me, $id, isset($_GET['before']) ? (int) $_GET['before'] : null)]);
+                case 'pin': // fixar no topo da lista (1.20.0)
+                    $json($app['favorites']->pin($me, $id, (bool) ($b['on'] ?? true)));
+                case 'starred': // favoritas da pessoa nesta conversa (1.20.0)
+                    $json(['messages' => $app['favorites']->starred($me, $id)]);
+                case 'find': // busca dentro da conversa (1.19.0)
+                    $json(['results' => $app['inbox']->searchIn($me, $id, (string) ($_GET['q'] ?? ''))]);
                 case 'accept':
                     $json($svc->accept($id, $me));
                 case 'status':

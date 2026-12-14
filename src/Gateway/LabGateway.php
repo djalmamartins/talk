@@ -35,7 +35,7 @@ final class LabGateway implements WhatsAppGateway, GroupMessenger, ProfilePictur
         return null; // laboratório: ninguém tem foto (fica a letra)
     }
 
-    public function sendGroupText(string $groupJid, string $text, ?array $quoted = null): SendResult
+    public function sendGroupText(string $groupJid, string $text, ?array $quoted = null, array $mentioned = []): SendResult
     {
         return $this->sendText($groupJid, $text);
     }

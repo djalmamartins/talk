@@ -6,7 +6,7 @@
 //   if (!(await confirmar('Excluir?', { ok: 'Excluir', perigo: true }))) return;
 //   const nome = await perguntar('Nome do contato', { valor: 'Ana' });   // null = cancelou
 
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+import { esc } from './esc.js';
 
 let fila = Promise.resolve();
 

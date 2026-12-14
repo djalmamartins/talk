@@ -1,0 +1,73 @@
+# Instalação SEPARADA só para o teste de carga (bin/teste-carga.php). Não mexe na produção: outro nome de projeto,
+# outro banco, outros volumes, sem WhatsApp, sem ERP e sem túnel. Quem sobe e desliga é o tools/carga/rodar.sh.
+# Mesma imagem e mesmas configurações da produção (MariaDB 11.4 com 256M, Apache, worker separado).
+name: talk-carga
+
+x-talk: &talk
+  image: connect-talk-php:carga   # imagem própria do teste: não troca a da produção (connect-talk-php:latest)
+  environment: &env
+    APP_ENV: production
+    APP_URL: http://app
+    TALK_KEY: ${CARGA_TALK_KEY:?gerado pelo rodar.sh}
+    TZ: America/Sao_Paulo
+    DB_HOST: db
+    DB_PORT: "3306"
+    DB_DATABASE: talk
+    DB_USERNAME: talk
+    DB_PASSWORD: carga-local
+    TALK_LOGIN: senha        # sem ERP: os 3 atendentes de teste entram com senha
+    JACK_MODE: "off"
+    TALK_ENTRY: geral
+    AUTO_ASSIGN: "off"
+    TALK_RATING: "on"
+    TALK_CARGA: "1"          # libera o bin/teste-carga.php preparar/conferir (só aqui)
+    CARGA_URL: http://app
+  volumes:
+    - storage:/var/talk/storage
+    - carga:/carga
+
+services:
+  db:
+    image: mariadb:11.4
+    environment:
+      MARIADB_DATABASE: talk
+      MARIADB_USER: talk
+      MARIADB_PASSWORD: carga-local
+      MARIADB_ROOT_PASSWORD: carga-root
+      TZ: America/Sao_Paulo
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci", "--default-time-zone=-03:00",
+              "--innodb-buffer-pool-size=256M"]
+    volumes:
+      - db:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  app:
+    <<: *talk
+    ports: ["127.0.0.1:${CARGA_PORT:-8099}:80"]
+    depends_on: { db: { condition: service_healthy } }
+
+  worker:
+    <<: *talk
+    environment:
+      <<: *env
+      RUN_MIGRATIONS: "0"
+    command: ["php", "bin/talk-worker"]
+    user: www-data
+    depends_on: { db: { condition: service_healthy }, app: { condition: service_started } }
+
+  # quem faz a carga (o "WhatsApp" e os 3 atendentes); fica fora do ar até o rodar.sh chamar
+  carga:
+    <<: *talk
+    profiles: ["carga"]
+    entrypoint: ["php", "bin/teste-carga.php"]
+    command: ["rodar"]
+    depends_on: [app]
+
+volumes:
+  db:
+  storage:
+  carga:

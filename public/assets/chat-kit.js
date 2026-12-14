@@ -4,7 +4,7 @@
 //   - balão de áudio com foto, play, onda e duração;
 //   - janela de encaminhar e o painel de emojis.
 // Tudo com modais e menus do próprio Talk (nunca alert/confirm do navegador).
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+import { esc } from './esc.js';
 export const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
 const ICON = {
@@ -13,6 +13,7 @@ const ICON = {
   forward: '<path d="M14 9V5l7 7-7 7v-4.1c-5 0-8.5 1.6-11 5.1 1-5 4-10 11-11z"/>',
   copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 00-2-2H6a2 2 0 00-2 2v8a2 2 0 002 2h2"/>',
   edit: '<path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/>',
+  star: '<path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/>',
   delete: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/>',
   more: '<circle cx="12" cy="12" r="9"/><path d="M8 12h.01M12 12h.01M16 12h.01"/>',
   trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/>',
@@ -563,3 +564,20 @@ export function contactDialog(api) {
     d.showModal(); d.querySelector('.ck-ct-q').focus();
   });
 }
+
+/**
+ * Localização recebida (1.20.1), como no WhatsApp: cartão com o pino, o nome do lugar e o link do mapa.
+ * O texto guardado é "lat,lng" e, na linha de baixo, nome e endereço (InboundMessage::locationBody).
+ */
+export function locationHtml(body) {
+  const [first, ...rest] = String(body || '').split('\n');
+  const [lat, lng] = first.split(',').map(Number);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng) || first.trim() === '') return `<span class="gp-type">📍 Localização</span>${body ? `<br>${esc(body)}` : ''}`;
+  const href = `https://www.google.com/maps?q=${lat},${lng}`;
+  return `<a class="ck-loc" href="${href}" target="_blank" rel="noopener noreferrer" title="Abrir no mapa"><span class="ck-loc-pin" aria-hidden="true">📍</span>`
+    + `<span><b>${esc(rest.join(' ').trim() || 'Localização')}</b><small>${lat.toFixed(5)}, ${lng.toFixed(5)} · Abrir no mapa</small></span></a>`;
+}
+
+/** Figurinha: imagem webp sem legenda (o WhatsApp manda as fotos em JPEG). Aparece sem balão, como no celular. */
+export const isSticker = (type, mime, body) => type === 'image' && mime === 'image/webp' && !body;
+

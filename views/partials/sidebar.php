@@ -15,7 +15,7 @@ $link = static function (string $key, string $href, string $label, string $svg, 
         . ($badge !== '' ? ' <b id="' . $badge . '"></b>' : '') . "</a>\n";
 };
 ?>
-<script>try{var w=innerWidth,s=localStorage.getItem('talk.sidebar');if(w>900&&(w<=1100||s==='1'))document.querySelector('.shell').classList.add('is-collapsed')}catch(e){}</script>
+<script src="/assets/sidebar-boot.js?v=<?= TALK_ASSET_V ?>"></script>
 <aside class="sidebar" id="sidebar" aria-label="Navegação">
   <div class="sidebar-head">
     <a class="brand-link" href="/" aria-label="Connect Talk: fila de atendimento">

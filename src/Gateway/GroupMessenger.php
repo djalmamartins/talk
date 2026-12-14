@@ -8,8 +8,11 @@ use ConnectTalk\Domain\SendResult;
 /** O que um número precisa para a tela Grupos: responder no grupo, criar enquete e saber o nome do grupo. Só QR Code. */
 interface GroupMessenger
 {
-    /** @param ?array{id:string, text:?string, participant:?string} $quoted mensagem respondida (aparece citada no WhatsApp) */
-    public function sendGroupText(string $groupJid, string $text, ?array $quoted = null): SendResult;
+    /**
+     * @param ?array{id:string, text:?string, participant:?string} $quoted mensagem respondida (aparece citada no WhatsApp)
+     * @param list<string> $mentioned telefones marcados com @ (1.21.0); o texto leva "@telefone" e o WhatsApp mostra o nome
+     */
+    public function sendGroupText(string $groupJid, string $text, ?array $quoted = null, array $mentioned = []): SendResult;
 
     /** @param list<string> $options 2 a 12 opções */
     public function sendGroupPoll(string $groupJid, string $question, array $options, bool $multiple): SendResult;

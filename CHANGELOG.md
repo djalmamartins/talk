@@ -1,6 +1,6 @@
 # Changelog
 
-## [1.21.3] — 2026-12-13 — Atendimentos no tablet: conversa maior, dados do contato embaixo
+## [1.23.2] — 2026-12-14 — Atendimentos no tablet: conversa maior, dados do contato embaixo
 Djalma (13/12/2026): "no tablet, em vez de ser 3 colunas no atendimento, poderia aumentar o tamanho da onde faz as conversas e passar para baixo a parte da onde fica o usuário".
 ### Alterado
 - Tablet deitado e telas médias (menu aberto até 1366 px, recolhido até 1194 px): Atendimentos passa de 3 para 2 colunas, fila e
@@ -9,6 +9,137 @@ Djalma (13/12/2026): "no tablet, em vez de ser 3 colunas no atendimento, poderia
 - Tablet em pé (601 a 900 px): a conversa ocupa a largura toda e os dados do contato vêm logo abaixo (antes abriam numa gaveta por cima).
 - "Dados do contato" (clicar no nome ou no menu ⋯) rola até o painel embaixo e pisca, como já fazia na tela larga.
 - PC (3 colunas) e celular (gaveta por cima) continuam iguais. Só CSS e JS, sem migração.
+
+## [1.23.1] — 2026-12-14 — teste de carga e mensagem perdida em rajada
+
+- **Teste de carga** (`tools/carga/rodar.sh`, `bin/teste-carga.php`, `deploy/carga/`): sobe uma instalação separada
+  e simula o WhatsApp mandando mensagens e 3 atendentes com a tela aberta. Mede o tempo do webhook, o tempo para a
+  mensagem aparecer na tela, o tempo das telas, os erros e o uso de CPU e memória. Resultado e como rodar no Pi em
+  `docs/teste-de-carga.md`. O pedido (5000 mensagens de 1000 contatos em 1 hora, com 3 atendentes) passou sem nenhum erro.
+- **Correção:** com 15 ou mais mensagens por segundo de contatos novos, duas entradas travavam uma à outra no banco
+  (deadlock) e a mensagem se perdia com erro 500. Agora a entrada tenta de novo, até 6 vezes (`Db::transactionRetrying`).
+
+## [1.23.0] — 2026-12-13 — recusar ligações com aviso
+Pedido do Djalma em 13/12/2026: "quando alguém ligar, falar que não recebe chamada de vídeo nem ligação".
+### Adicionado
+- Número de QR Code recusa na hora ligação de voz e chamada de vídeo e responde com um aviso. Quem faz é a própria
+  Evolution (`rejectCall` + `msgCall` em `settings/set`), então funciona mesmo se o Talk demorar a receber o webhook.
+  O Talk manda essas configurações ao conectar o número, ao salvar o aviso e sempre que o worker sobe (junto com o
+  webhook, que agora ouve também o evento `CALL`). As outras opções da instância (grupos etc.) continuam como estão.
+- Texto padrão: "Olá! Este número não recebe ligações nem chamadas de vídeo. Mas pode falar com a gente por mensagem
+  aqui mesmo, que vamos te atender. 😊". Cada número pode ter o seu em Conexão WhatsApp → ⚙ → "Aviso para quem ligar
+  neste número" (em branco = padrão). A lista dos números mostra o aviso em uso.
+- Na conversa aparece o balão "📞 Ligação de voz recusada" (ou "🎥 Chamada de vídeo recusada") e a cópia do aviso que
+  saiu. Sem conversa aberta, a ligação abre uma na fila, como uma mensagem; ligar de novo numa conversa aberta não
+  conta como resposta ao menu nem muda o setor.
+- Migração `043_recusar_ligacoes.sql` (coluna `talk_channels.call_reply`).
+### Observação
+- Ligação de quem o WhatsApp só identifica pelo LID (sem telefone) é recusada pela Evolution, mas não entra na conversa.
+- Número da API oficial (Meta) não recebe ligação: nada muda nele.
+
+## [1.21.2] — 2026-12-13 — um só esc() para todas as telas
+Revisão geral de 13/12/2026, item 9 (parte 1).
+### Alterado
+- A função que escapa texto para o HTML estava copiada em 15 arquivos de tela; agora fica só em `assets/esc.js` e todos
+  importam dela. Nada muda na tela. Conferido no Chromium: todas as telas do menu, busca, @menção, localização, sem
+  erro e sem violação de CSP.
+- O roteador do PR #4 (index.php em `src/Http/Routes/`) não entrou: o index.php mudou muito desde 30/11 e o porte
+  fica num PR próprio.
+
+## [1.21.1] — 2026-12-13 — guia de atualização do Pi e roteiro novo
+Revisão geral de 13/12/2026, item 11. Só documentação.
+### Adicionado
+- `docs/atualizar-pi.md`: backup antes, `git checkout main` e `git pull`, `instalar-pi.sh`, conferir (/health, versão,
+  números conectados, mensagem de teste) e como voltar se der errado; tabela das chaves novas do `.env`.
+### Alterado
+- `ROADMAP.md`: a v1.0 está feita; seção nova "Depois da 1.0" com os itens da revisão e a situação de cada um.
+- `docs/raspberry-pi.md` aponta para o guia de atualização.
+
+## [1.21.0] — 2026-12-13 — @menção nos grupos
+Revisão geral de 13/12/2026, item 8 (extras do WhatsApp).
+### Adicionado
+- Em Grupos, digitar "@" no campo abre a lista de membros (busca por nome, sem acento, ou número; setas, Enter ou
+  Tab escolhem, Esc fecha). No envio, "@Nome" vira "@telefone" e vai no campo `mentioned` da Evolution: no WhatsApp a
+  pessoa é marcada e recebe o aviso, como quando alguém marca pelo celular. Só vale quem aparece no texto.
+- "@telefone" nas mensagens do grupo (nossas e dos membros) aparece com o nome do membro, em verde.
+### Observação
+- Membro que o WhatsApp só identifica pelo LID (sem telefone) não aparece na lista para marcar.
+
+## [1.20.1] — 2026-12-13 — localização e figurinha como no WhatsApp
+Revisão geral de 13/12/2026, item 8 (extras do WhatsApp).
+### Alterado
+- Localização recebida (fixa ou em tempo real, QR Code e API oficial) vira um cartão com o pino, o nome e o endereço
+  do lugar e "Abrir no mapa" (Google Maps), em Atendimentos e em Grupos. Antes aparecia só "lat,lng". Na lista:
+  "📍 Localização".
+- Figurinha aparece sem balão, no tamanho do celular (150 px), com a hora embaixo. Na lista: "💟 Figurinha".
+  A figurinha é a imagem webp sem legenda (o WhatsApp manda as fotos em JPEG); não precisa de migração.
+
+## [1.20.0] — 2026-12-13 — fixar conversa e mensagem favorita
+Revisão geral de 13/12/2026, item 8 (extras do WhatsApp).
+### Adicionado
+- Fixar conversa (menu ⋯ do topo): até 3 por atendente, no topo da lista com o alfinete. Cada um fixa as suas; quem
+  perde a conversa (transferência) perde a fixada.
+- Mensagem favorita (menu da mensagem → Favoritar): estrela no balão e a lista "Mensagens favoritas" no painel do
+  contato; um clique leva até a mensagem. Também é de cada atendente. Nada disso vai para o cliente.
+- Migração 042 (`talk_conversation_pins`, `talk_message_stars`). API: `POST /api/conversations/{id}/pin`,
+  `GET /api/conversations/{id}/starred`, `POST /api/messages/{id}/star`.
+
+## [1.19.0] — 2026-12-13 — busca na conversa e mensagens antigas
+Revisão geral de 13/12/2026, item 8 (extras do WhatsApp): começa pela busca.
+### Adicionado
+- Lupa no topo da conversa em Atendimentos (no celular, no menu ⋯; atalho Ctrl+Shift+F), como a dos grupos: mostra as
+  mensagens com o termo, com quem falou e a hora, e um clique leva até a mensagem, com destaque. Se ela for mais antiga
+  do que as da tela, o Talk vai buscando para trás. Segue as regras de quem vê a conversa (transferida sem manter
+  histórico, o novo atendente não acha o que veio antes). API: `GET /api/conversations/{id}/find?q=`.
+- Mensagens mais antigas ao rolar para cima: antes a conversa mostrava só as últimas 50.
+  API: `GET /api/conversations/{id}/messages?before=`.
+### Corrigido
+- Quem estava lendo mensagens mais antigas era jogado para o fim da conversa a cada mensagem nova ou atualização em
+  tempo real; agora a tela fica parada (só desce sozinha quem já está no fim). A busca aberta continua aberta.
+
+## [1.18.7] — 2026-12-13 — CSP e HSTS
+Revisão geral de 13/12/2026, item 5: segunda barreira no navegador.
+### Segurança
+- Todas as telas mandam `Content-Security-Policy`: só roda JavaScript dos arquivos do próprio Talk, nada de script
+  inline, objeto, `<base>` ou formulário para fora; a tela não abre dentro de outro site. Se um dia um texto vindo do
+  WhatsApp escapar do `esc()`, o navegador não executa. Estilo inline segue liberado (cores das etiquetas) e imagens
+  https (foto do perfil vinda do ERP).
+- O script que recolhe o menu antes de desenhar a tela saiu do HTML para `assets/sidebar-boot.js`.
+- Em produção com HTTPS (Caddy ou túnel da Cloudflare), `Strict-Transport-Security` de 1 ano.
+- Conferido no Chromium em todas as telas do menu, com anexo, áudio e menu da conversa: nenhuma violação.
+
+## [1.18.6] — 2026-12-13 — mensagem aparece na hora, como no WhatsApp
+Revisão geral de 13/12/2026, item 7.
+### Alterado
+- Ao enviar, o balão aparece na hora com o reloginho (já assinado com o nome) e vira ✓ quando o WhatsApp confirma.
+  Se o envio falhar, o balão some e o texto volta para o campo.
+- Confirmações do WhatsApp (✓, ✓✓, lido) trocam só o sinal no balão, sem recarregar a conversa nem a lista. No envio
+  em massa chegam centenas delas, e cada uma recarregava tudo na tela de cada atendente (peso no Pi).
+
+## [1.18.5] — 2026-12-13 — backup do WhatsApp e segunda cópia em outro disco
+Revisão geral de 13/12/2026, item 4: o backup ficava só no disco do Pi e não guardava as sessões do WhatsApp.
+### Adicionado
+- Serviço `backup-whatsapp` (`deploy/backup-whatsapp.sh`): todo dia, na hora do backup, guarda o banco da Evolution e a
+  pasta das instâncias em `backups/whatsapp-AAAAMMDD-HHMM/`. Restaurar com `deploy/restore-whatsapp.sh`: um Pi novo
+  volta a receber mensagens sem ler o QR Code de novo.
+- `BACKUP_COPY_DIR`: segundo disco (pendrive ou HD externo). Cada cópia, do Talk e do WhatsApp, vai também para lá; se o
+  disco não estiver ligado, o log avisa e o backup principal segue.
+- Guias `docs/producao.md` e `docs/raspberry-pi.md` atualizados.
+
+## [1.18.4] — 2026-12-13 — tempo real sem travar e Talk firme com o ERP fora do ar
+Revisão geral de 13/12/2026 (Djalma: "vamos melhorar tudo"), itens 1, 2, 3 e 6.
+### Corrigido
+- Tempo real: com 100 ou mais eventos seguidos que o atendente não vê (envio em massa, outro setor movimentado), a tela
+  dele parava de atualizar até recarregar. O stream agora anda até o fim de cada lote (`SseStream::batch`), avisa o
+  navegador até onde leu (linha só com `id:`) e, com lote cheio, lê de novo sem esperar.
+- ERP fora do ar deixava o Talk lento: cada clique e cada reconexão do tempo real esperavam o ERP de novo (até 10 s).
+  Agora, se o ERP não responde, a pessoa segue dentro e o Talk só pergunta de novo depois de 2 minutos; e toda conexão
+  (ERP, motor do WhatsApp, Meta) desiste em 3 s se o outro lado não atender (`CURLOPT_CONNECTTIMEOUT`).
+### Adicionado
+- O worker apaga, de hora em hora, os eventos do tempo real com mais de `EVENTS_KEEP_DAYS` dias (padrão 7). Antes a
+  tabela `talk_events` crescia para sempre no SSD do Pi. Sem migração.
+- Testes automáticos no GitHub (`.github/workflows/testes.yml`) em cada PR e na main: PHPUnit em MariaDB 11.4 e PHP 8.2,
+  sintaxe do PHP e das telas (JS) e os testes do app do celular.
 
 ## [1.18.3] — 2026-12-13 — rabinho no balão
 Djalma (12/12/2026): "tem como colocar o rabinho no balão".

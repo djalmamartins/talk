@@ -38,7 +38,7 @@ final class ChannelService
     {
         $this->assertSupervisor($u);
         $rows = $this->db->all(
-            "SELECT ch.id, ch.name, ch.kind, ch.purpose, ch.auto_reply, ch.phone, ch.status, ch.sector_id, s.name AS sector_name, ch.is_default,
+            "SELECT ch.id, ch.name, ch.kind, ch.purpose, ch.auto_reply, ch.call_reply, ch.phone, ch.status, ch.sector_id, s.name AS sector_name, ch.is_default,
                     ch.connection_state, ch.state_checked_at, ch.last_error, ch.config_encrypted, ch.created_at,
                     (SELECT COUNT(*) FROM talk_conversations c WHERE c.channel_id = ch.id) AS conversations,
                     (SELECT COUNT(*) FROM talk_conversations c WHERE c.channel_id = ch.id AND c.status <> 'closed') AS active_conversations
@@ -66,6 +66,8 @@ final class ChannelService
                 'auto_reply' => $r['auto_reply'],
                 'auto_reply_preview' => ConversationService::sendOnly($r)
                     ? ConversationService::sendOnlyText($r['auto_reply'], (string) (ConversationService::centralFor($this->db, (int) $r['id'])['phone'] ?? '')) : null,
+                'call_reply' => $r['call_reply'],
+                'call_reply_preview' => $r['kind'] === 'qrcode' ? ConversationService::callText($r['call_reply']) : null,
                 'connection_state' => $r['connection_state'], 'state_checked_at' => $r['state_checked_at'], 'last_error' => $r['last_error'],
                 'conversations' => (int) $r['conversations'], 'active_conversations' => (int) $r['active_conversations'],
                 'created_at' => $r['created_at'],
@@ -148,16 +150,23 @@ final class ChannelService
         if ($autoReply !== null && mb_strlen($autoReply) > 1000) {
             throw new DomainError('O aviso do número que só envia pode ter até 1000 letras.');
         }
+        $callReply = array_key_exists('call_reply', $in) ? (trim(str_replace("\r\n", "\n", (string) $in['call_reply'])) ?: null) : ($old['call_reply'] ?? null);
+        if ($callReply !== null && mb_strlen($callReply) > 1000) {
+            throw new DomainError('O aviso para quem liga pode ter até 1000 letras.');
+        }
         $row = ['name' => $name, 'purpose' => $purpose, 'phone' => $phone, 'sector_id' => $sector, 'config_encrypted' => $this->crypto->encrypt($cfg)];
         if ($id === null) {
-            $id = $this->db->insert('talk_channels', $row + ['auto_reply' => $autoReply, 'kind' => $kind, 'connection_state' => 'unknown',
+            $id = $this->db->insert('talk_channels', $row + ['auto_reply' => $autoReply, 'call_reply' => $callReply, 'kind' => $kind, 'connection_state' => 'unknown',
                 'is_default' => $this->db->one("SELECT id FROM talk_channels WHERE is_default = 1") ? 0 : 1]);
         } else {
             $credsChanged = $this->crypto->decrypt($old['config_encrypted']) !== $cfg;
             $this->db->run(
-                'UPDATE talk_channels SET name = ?, purpose = ?, phone = ?, sector_id = ?, auto_reply = ?, config_encrypted = ?' . ($credsChanged ? ", connection_state = 'unknown'" : '') . ' WHERE id = ?',
-                [$name, $purpose, $phone, $sector, $autoReply, $row['config_encrypted'], $id]
+                'UPDATE talk_channels SET name = ?, purpose = ?, phone = ?, sector_id = ?, auto_reply = ?, call_reply = ?, config_encrypted = ?' . ($credsChanged ? ", connection_state = 'unknown'" : '') . ' WHERE id = ?',
+                [$name, $purpose, $phone, $sector, $autoReply, $callReply, $row['config_encrypted'], $id]
             );
+            if ($callReply !== ($old['call_reply'] ?? null) && $old['connection_state'] === 'connected') {
+                $this->applyCallSettings($id); // texto novo já vale para a próxima ligação
+            }
         }
         return $this->one($u, $id);
     }
@@ -178,6 +187,9 @@ final class ChannelService
             throw new DomainError('Não foi possível conectar: ' . $e->getMessage(), 502);
         }
         $this->store($id, $r['state'], $r['phone'] ?? null, $r['state'] === 'disconnected' ? ($r['detail'] ?? null) : null);
+        if ($ch['kind'] === 'qrcode') {
+            $this->applyCallSettings($id);
+        }
         return ['state' => $r['state'], 'qr' => $r['qr'] ?? null, 'detail' => $r['detail'] ?? null, 'channel' => $this->one($u, $id)];
     }
 
@@ -196,11 +208,29 @@ final class ChannelService
                     && $gw->setWebhook($this->webhookUrl((int) $ch['id'], true), $this->crypto->decrypt($ch['config_encrypted'])['webhook_secret'] ?? null)) {
                     $n++;
                 }
+                $this->applyCallSettings((int) $ch['id']);
             } catch (\Throwable $e) {
                 error_log('[talk] webhook do número ' . $ch['id'] . ': ' . $e->getMessage());
             }
         }
         return $n;
+    }
+
+    /**
+     * Ligações no número de QR Code (1.22.0): a Evolution recusa e responde com o aviso do número. Sem a Evolution
+     * (laboratório simulado) ou com ela fora do ar, não faz nada; o worker tenta de novo ao subir.
+     */
+    private function applyCallSettings(int $id): bool
+    {
+        try {
+            $ch = $this->db->one("SELECT call_reply FROM talk_channels WHERE id = ? AND kind = 'qrcode'", [$id]);
+            $gw = $ch ? $this->gateways->forChannel($id) : null;
+            $gw = $gw instanceof \ConnectTalk\Gateway\TestNumberGuard ? $gw->inner() : $gw;
+            return $gw instanceof \ConnectTalk\Gateway\EvolutionGateway && $gw->setCallSettings(ConversationService::callText($ch['call_reply']));
+        } catch (\Throwable $e) {
+            error_log('[talk] ligações do número ' . $id . ': ' . $e->getMessage());
+            return false;
+        }
     }
 
     /** Situação agora (a tela consulta a cada poucos segundos enquanto o QR está aberto). */
