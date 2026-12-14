@@ -188,7 +188,8 @@ class ConversationService
     /** Processa o que chegou pelo webhook. Retorna o id da conversa (ou null se já processado). */
     public function handleInbound(int $channelId, InboundMessage $in): ?int
     {
-        return $this->db->transaction(function () use ($channelId, $in) {
+        // tenta de novo em deadlock: contatos novos chegando ao mesmo tempo (teste de carga, 13/12/2026)
+        return $this->db->transactionRetrying(function () use ($channelId, $in) {
             if ($this->db->one('SELECT id FROM talk_messages WHERE provider_message_id = ?', [$in->providerMessageId])) {
                 return null; // webhook repetido
             }

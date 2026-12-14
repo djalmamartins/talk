@@ -1,0 +1,9 @@
+# Só para testar num PC ou na nuvem fingindo ser um Raspberry Pi 4 (no Pi de verdade, NÃO use este arquivo).
+# Banco, site e worker dividem UM núcleo do PC (um núcleo x86 atual faz mais ou menos o trabalho dos 4 núcleos
+# ARM do Pi 4 em PHP e MariaDB) e ficam com a memória que sobra num Pi de 4 GB com a produção ligada.
+# O gerador de carga fica nos outros núcleos, para não roubar do "Pi".
+services:
+  db:     { cpuset: "${PI_CPUSET:-0}", mem_limit: 768m }
+  app:    { cpuset: "${PI_CPUSET:-0}", mem_limit: 768m }
+  worker: { cpuset: "${PI_CPUSET:-0}", mem_limit: 256m }
+  carga:  { cpuset: "${CARGA_CPUSET:-1-3}" }
