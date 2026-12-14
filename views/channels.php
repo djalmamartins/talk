@@ -59,6 +59,10 @@
       <label id="ch-purpose-field">Uso<select name="purpose"><option value="attendance">Atendimento</option><option value="bulk">Só envios (não atende)</option><option value="both">Atendimento e envios</option></select></label>
     </div>
     <p class="meta" data-kind="qrcode">Depois de salvar, o Talk gera o QR Code para você ler com o celular deste número.</p>
+    <div class="ch-grid" data-kind="qrcode">
+      <label class="wide" id="ch-call-reply-field">Aviso para quem ligar neste número<textarea name="call_reply" rows="3" maxlength="1000" placeholder="Em branco: <?= htmlspecialchars(\ConnectTalk\Service\ConversationService::CALL_TEXT, ENT_QUOTES) ?>"></textarea>
+        <small class="meta">Ligação de voz e chamada de vídeo são recusadas na hora, e a pessoa recebe este aviso. A ligação aparece na conversa como “Ligação recusada”.</small></label>
+    </div>
     <div class="ch-grid" data-kind="official">
       <label>Phone number ID<input name="cfg.phone_number_id"></label>
       <label>WhatsApp Business Account ID<input name="cfg.business_account_id"></label>

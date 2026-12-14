@@ -805,6 +805,8 @@ dialog.tk-modal::backdrop{background:rgba(17,21,18,.38)}
 .ck-fwd{display:block;font-size:12px;font-style:italic;color:var(--muted);margin-bottom:2px}
 .ck-edited{font-style:italic}
 .ck-deleted{font-style:italic;color:var(--muted)}
+.msg.is-call .ck-call{display:block;font-weight:600}
+.msg.is-call small.meta{display:block;font-size:.78em;margin-top:2px}
 .msg.is-deleted{opacity:.85}
 .ck-reactions{position:absolute;bottom:-12px;left:8px;display:inline-flex;align-items:center;gap:2px;background:#fff;border-radius:12px;padding:1px 6px;font-size:13px;box-shadow:0 1px 3px rgba(0,0,0,.18);white-space:nowrap}
 .msg.out .ck-reactions{left:auto;right:8px}
@@ -995,6 +997,31 @@ span.st-pill{padding-right:12px}
 @container chat (max-width:420px){.ch-head{gap:4px;padding:6px}.ch-head .avatar{width:34px;height:34px}.st-pill{padding-left:9px;height:30px;font-size:12px;gap:4px}.st-pill>span{display:none}.st-pill .ico{margin-right:2px}.ch-head .gp-icon{width:34px;height:34px}}
 @media (max-width:900px){
   .ch-back{display:grid}
+}
+/* Dados do contato EMBAIXO da conversa (tablet e telas médias): a fila e a conversa ocupam a altura toda
+   e o painel do contato vai para baixo, em colunas; rola dentro da área de atendimento.
+   Paisagem: menu aberto até 1366px, recolhido até 1194px (abaixo disso a conversa ficava espremida em 3 colunas).
+   Retrato (601 a 900px): a conversa ocupa a largura toda e os dados vêm logo abaixo. Celular: continua a gaveta. */
+@media (min-width:901px) and (max-width:1366px){
+  .shell:not(.is-collapsed) .layout{grid-template-columns:minmax(260px,310px) minmax(0,1fr);grid-template-rows:100% auto;overflow-y:auto;overscroll-behavior:contain;scroll-padding-top:4px}
+  .shell:not(.is-collapsed) .layout>.side{grid-column:1/-1;overflow:visible}
+  .shell:not(.is-collapsed) #contact-panel{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px 28px;align-items:start}
+  .shell:not(.is-collapsed) #contact-panel>.cp-head{grid-column:1/-1}
+}
+@media (min-width:901px) and (max-width:1194px){
+  .shell.is-collapsed .layout{grid-template-columns:minmax(260px,310px) minmax(0,1fr);grid-template-rows:100% auto;overflow-y:auto;overscroll-behavior:contain;scroll-padding-top:4px}
+  .shell.is-collapsed .layout>.side{grid-column:1/-1;overflow:visible}
+  .shell.is-collapsed #contact-panel{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px 28px;align-items:start}
+  .shell.is-collapsed #contact-panel>.cp-head{grid-column:1/-1}
+}
+@media (min-width:601px) and (max-width:900px){
+  .layout.has-chat{grid-template-rows:100% auto;overflow-y:auto;overscroll-behavior:contain;scroll-padding-top:4px}
+  .layout.has-chat>.side{display:block;overflow:visible}
+  #contact-panel{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 24px;align-items:start}
+  #contact-panel>.cp-head,#contact-panel>section:first-of-type{grid-column:1/-1}
+}
+@media (min-width:601px) and (max-width:1366px){.layout>.side:has(#contact-panel:empty){display:none}}
+@media (max-width:600px){
   .layout.show-side .side{display:block;position:fixed;inset:0 0 0 auto;width:min(380px,94vw);z-index:40;border-radius:0;box-shadow:-20px 0 50px rgba(0,0,0,.22)}
   .layout.show-side::after{content:"";position:fixed;inset:0;z-index:39;background:rgba(17,21,18,.35)}
   .side-close{display:block;margin:10px 14px 0 auto}

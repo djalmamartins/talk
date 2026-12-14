@@ -4,7 +4,7 @@ App dos atendentes da Connect, em React Native (Expo), na pasta [`mobile/`](../m
 [ADR 0007](decisions/0007-app-movel-react-native.md). Layout aprovado pelo Djalma em 27/11/2026 (padrão da lista de
 mensagens do iPhone, com as cores e o símbolo da Connect).
 
-## O que o app faz (app 1.3.0, Talk 1.22.0)
+## O que o app faz (app 1.3.0, Talk 1.24.0)
 
 | Aba / tela | O que mostra | Rota do Talk |
 |---|---|---|

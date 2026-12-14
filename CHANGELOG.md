@@ -1,6 +1,6 @@
 # Changelog
 
-## [1.22.0] — 2026-12-13 — app do celular igual à web (app 1.3.0)
+## [1.24.0] — 2026-12-14 — app do celular igual à web (app 1.3.0)
 Revisão geral de 13/12/2026, item 10. Só o app (`mobile/`); o servidor não muda.
 ### Adicionado
 - Aba **Grupos**: a lista dos grupos do WhatsApp com busca e "Me marcaram", e o grupo com o nome de quem escreveu (cor
@@ -18,6 +18,43 @@ Revisão geral de 13/12/2026, item 10. Só o app (`mobile/`); o servidor não mu
 ### Testes
 - `npm test` (11 ok, com localização, figurinha, negrito e menção); `npx expo export --platform android` compila.
   Telas conferidas no navegador (react-native-web) contra o Talk do laboratório. Falta testar num celular de verdade.
+
+## [1.23.2] — 2026-12-14 — Atendimentos no tablet: conversa maior, dados do contato embaixo
+Djalma (13/12/2026): "no tablet, em vez de ser 3 colunas no atendimento, poderia aumentar o tamanho da onde faz as conversas e passar para baixo a parte da onde fica o usuário".
+### Alterado
+- Tablet deitado e telas médias (menu aberto até 1366 px, recolhido até 1194 px): Atendimentos passa de 3 para 2 colunas, fila e
+  conversa ocupando a altura toda; os dados do contato (Informações, Protocolos, Notas) descem para baixo, lado a lado em 3 colunas.
+  Rola dentro da área de atendimento; ao abrir outra conversa volta para o topo.
+- Tablet em pé (601 a 900 px): a conversa ocupa a largura toda e os dados do contato vêm logo abaixo (antes abriam numa gaveta por cima).
+- "Dados do contato" (clicar no nome ou no menu ⋯) rola até o painel embaixo e pisca, como já fazia na tela larga.
+- PC (3 colunas) e celular (gaveta por cima) continuam iguais. Só CSS e JS, sem migração.
+
+## [1.23.1] — 2026-12-14 — teste de carga e mensagem perdida em rajada
+
+- **Teste de carga** (`tools/carga/rodar.sh`, `bin/teste-carga.php`, `deploy/carga/`): sobe uma instalação separada
+  e simula o WhatsApp mandando mensagens e 3 atendentes com a tela aberta. Mede o tempo do webhook, o tempo para a
+  mensagem aparecer na tela, o tempo das telas, os erros e o uso de CPU e memória. Resultado e como rodar no Pi em
+  `docs/teste-de-carga.md`. O pedido (5000 mensagens de 1000 contatos em 1 hora, com 3 atendentes) passou sem nenhum erro.
+- **Correção:** com 15 ou mais mensagens por segundo de contatos novos, duas entradas travavam uma à outra no banco
+  (deadlock) e a mensagem se perdia com erro 500. Agora a entrada tenta de novo, até 6 vezes (`Db::transactionRetrying`).
+
+## [1.23.0] — 2026-12-13 — recusar ligações com aviso
+Pedido do Djalma em 13/12/2026: "quando alguém ligar, falar que não recebe chamada de vídeo nem ligação".
+### Adicionado
+- Número de QR Code recusa na hora ligação de voz e chamada de vídeo e responde com um aviso. Quem faz é a própria
+  Evolution (`rejectCall` + `msgCall` em `settings/set`), então funciona mesmo se o Talk demorar a receber o webhook.
+  O Talk manda essas configurações ao conectar o número, ao salvar o aviso e sempre que o worker sobe (junto com o
+  webhook, que agora ouve também o evento `CALL`). As outras opções da instância (grupos etc.) continuam como estão.
+- Texto padrão: "Olá! Este número não recebe ligações nem chamadas de vídeo. Mas pode falar com a gente por mensagem
+  aqui mesmo, que vamos te atender. 😊". Cada número pode ter o seu em Conexão WhatsApp → ⚙ → "Aviso para quem ligar
+  neste número" (em branco = padrão). A lista dos números mostra o aviso em uso.
+- Na conversa aparece o balão "📞 Ligação de voz recusada" (ou "🎥 Chamada de vídeo recusada") e a cópia do aviso que
+  saiu. Sem conversa aberta, a ligação abre uma na fila, como uma mensagem; ligar de novo numa conversa aberta não
+  conta como resposta ao menu nem muda o setor.
+- Migração `043_recusar_ligacoes.sql` (coluna `talk_channels.call_reply`).
+### Observação
+- Ligação de quem o WhatsApp só identifica pelo LID (sem telefone) é recusada pela Evolution, mas não entra na conversa.
+- Número da API oficial (Meta) não recebe ligação: nada muda nele.
 
 ## [1.21.2] — 2026-12-13 — um só esc() para todas as telas
 Revisão geral de 13/12/2026, item 9 (parte 1).

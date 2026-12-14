@@ -199,6 +199,10 @@ const ackText = (a) => ({ pending: '🕓', sent: '✓', delivered: '✓✓', rea
 function renderMsg(m) {
   const who = m.author_user_id ? `<b>${esc(state.users[m.author_user_id] || '')}</b><br>` : '';
   const ack = m.direction === 'out' ? `<span class="ck-ack">${ackText(m.ack)}</span>` : '';
+  if (m.type === 'call') {
+    // ligação recusada (1.22.0): balão como o "Ligação perdida" do WhatsApp
+    return `<div class="msg in is-call" data-id="${m.id}"><span class="ck-call">${esc(m.body)}</span><small class="meta">O cliente recebeu o aviso de que este número só atende por mensagem.</small><time>${hhmm(m.created_at)}</time></div>`;
+  }
   if (m.type === 'jack') {
     return `<div class="sys-hint" title="Os termos que levaram à sugestão ficam no registro do supervisor">${esc(m.body)} · ${hhmm(m.created_at)}</div>`;
   }
@@ -212,7 +216,7 @@ function renderMsg(m) {
   const text = voice || (media && m.type === 'document' && m.direction === 'in') ? '' : m.type === 'location' ? locationHtml(m.body) : waFormat(esc(m.body));
   const sticker = isSticker(m.type, m.media_mime, m.body) && media.startsWith('<img'); // documento recebido: o corpo é o nome
   const quote = m.reply_to ? `<blockquote class="ck-quote" data-goto="${m.reply_to.id}"><b>${m.reply_to.direction === 'out' ? 'Você' : esc(state.contact?.name || 'Cliente')}</b>${m.reply_to.body === null && m.reply_to.type === 'text' ? '<i>Mensagem apagada</i>' : esc(waPlain(m.reply_to.body || ({ image: '📷 Foto', audio: '🎤 Áudio', video: '🎬 Vídeo', document: '📄 Documento' }[m.reply_to.type] || '')).slice(0, 160))}</blockquote>` : '';
-  const menu = m.direction !== 'internal' ? menuButton() : '';
+  const menu = m.direction !== 'internal' && m.type !== 'call_notice' ? menuButton() : ''; // aviso de ligação: a Evolution enviou, não dá para responder/apagar
   return `<div class="msg ${m.direction}${media ? ' has-media' : ''}${voice ? ' is-voice' : ''}${sticker ? ' is-sticker' : ''}" data-id="${m.id}">${menu}${m.forwarded ? '<span class="ck-fwd">↪ Encaminhada</span>' : ''}${m.direction === 'internal' ? who : ''}${quote}${label}${media}${text}${time}${reactionsHtml(m.reaction_in ? { [m.reaction_in]: 1 } : null, m.reaction_out)}</div>`;
 }
 const kb = (n) => (n > 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
@@ -482,12 +486,20 @@ function chMenu(open) {
   if (on) m.querySelector('button,a')?.focus();
 }
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('#ch-menu') && !$('#ch-menu').hidden) { chMenu(false); $('#ch-more').focus(); } });
-// Dados do contato: na tela larga o painel já está à direita (só pisca); na estreita abre por cima da conversa
+// Dados do contato: na tela larga o painel já está à direita (só pisca); no tablet ele fica embaixo da conversa
+// (rola até ele e pisca); no celular abre por cima da conversa
 function showSide() {
   const lay = document.querySelector('.layout');
-  if (matchMedia('(max-width:900px)').matches) { lay.classList.add('show-side'); return; }
-  const side = $('#side'); side.scrollTop = 0; side.classList.remove('ch-flash'); void side.offsetWidth; side.classList.add('ch-flash');
+  if (matchMedia('(max-width:600px)').matches) { lay.classList.add('show-side'); return; }
+  const side = $('#side');
+  if (side.offsetTop > $('#chat').offsetTop + 10) side.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+  else side.scrollTop = 0;
+  side.classList.remove('ch-flash'); void side.offsetWidth; side.classList.add('ch-flash');
 }
+// tablet (dados embaixo): ao abrir outra conversa, a área de atendimento volta para o topo
+document.addEventListener('click', (e) => {
+  if (e.target.closest('#conversations li[data-id], #side [data-open]')) document.querySelector('.layout').scrollTop = 0;
+}, true);
 $('#side-close')?.addEventListener('click', () => document.querySelector('.layout').classList.remove('show-side'));
 
 // mudança de status pelo seletor do topo da conversa

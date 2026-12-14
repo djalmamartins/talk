@@ -77,4 +77,34 @@ final class Db
             throw $e;
         }
     }
+
+    /**
+     * Transação que tenta de novo quando o MariaDB desfaz por deadlock (1213) ou espera demais por trava (1205).
+     * Teste de carga de 13/12/2026: com várias mensagens de contatos NOVOS chegando juntas, duas entradas travavam
+     * uma à outra (vaga do índice da conversa + sequência do protocolo) e uma delas virava erro 500 no webhook.
+     * Só tenta de novo se não estiver dentro de outra transação (aí quem decide é a de fora). O $fn precisa poder
+     * rodar de novo do zero: só banco, sem mandar nada para fora antes do commit.
+     */
+    public function transactionRetrying(callable $fn, int $tries = 6): mixed
+    {
+        if ($this->pdo->inTransaction()) {
+            return $fn($this);
+        }
+        for ($attempt = 1; ; $attempt++) {
+            try {
+                return $this->transaction($fn);
+            } catch (\PDOException $e) {
+                if ($attempt >= $tries || !self::isRetryable($e)) {
+                    throw $e;
+                }
+                usleep(random_int(5, 40) * 1000 * $attempt); // espera um pouco e de forma diferente de quem travou junto
+            }
+        }
+    }
+
+    public static function isRetryable(\PDOException $e): bool
+    {
+        $driverCode = (int) ($e->errorInfo[1] ?? 0);
+        return $e->getCode() === '40001' || in_array($driverCode, [1213, 1205], true);
+    }
 }
