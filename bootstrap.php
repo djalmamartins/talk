@@ -56,6 +56,19 @@ if (is_file($envFile)) {
 $env = static fn (string $k, ?string $d = null) => getenv($k) !== false ? (string) getenv($k) : $d;
 date_default_timezone_set($env('TZ', 'America/Sao_Paulo'));
 
+// Atrás do proxy de produção (Caddy no docker-compose): HTTPS e IP do cliente vêm dos cabeçalhos.
+// Só vale com TRUST_PROXY=1 (senão qualquer um forjaria o IP e driblaria o limite de tentativas de login).
+// Aqui, e não no index.php, para os serviços montados abaixo (auditoria da equipe) já pegarem o IP certo.
+if ($env('TRUST_PROXY') === '1') {
+    if (strtolower((string) ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '')) === 'https') {
+        $_SERVER['HTTPS'] = 'on';
+    }
+    $fwd = trim(explode(',', (string) ($_SERVER['HTTP_X_FORWARDED_FOR'] ?? ''))[0]);
+    if (filter_var($fwd, FILTER_VALIDATE_IP)) {
+        $_SERVER['REMOTE_ADDR'] = $fwd;
+    }
+}
+
 $db = Db::connect(
     sprintf('mysql:host=%s;port=%s;dbname=%s;charset=utf8mb4', $env('DB_HOST', 'localhost'), $env('DB_PORT', '3306'), $env('DB_DATABASE')),
     (string) $env('DB_USERNAME'),

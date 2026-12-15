@@ -134,9 +134,9 @@ final class SecondCopyTest extends DbTestCase
     /** A rota POST /api/conversations/{id}/charges trocava a ordem (int no lugar do atendente): TypeError no lab em 07/12. */
     public function test_rota_passa_o_atendente_e_depois_a_conversa(): void
     {
-        $index = (string) file_get_contents(dirname(__DIR__, 2) . '/public/index.php');
-        $this->assertStringContainsString("second_copy']->send(\$me, \$id,", $index);
-        $this->assertStringContainsString("second_copy']->list(\$me, \$id)", $index);
+        $index = (string) file_get_contents(dirname(__DIR__, 2) . '/src/Http/Routes/conversations.php');
+        $this->assertStringContainsString("second_copy']->send(\$me, \$p['id'],", $index);
+        $this->assertStringContainsString("second_copy']->list(\$me, \$p['id'])", $index);
     }
 
     public function test_nome_do_arquivo(): void
