@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.26.0] — 2026-12-15 — recolher os dados do contato
+Djalma (15/12/2026): "poderia ter a opção abrir e fechar dados do usuário, desliza para direita e fica uma mini barra".
+### Adicionado
+- Atendimentos no PC (3 colunas: tela a partir de 1367 px, ou a partir de 1195 px com o menu recolhido): botão de seta no
+  canto do painel **Dados do contato**. Ele desliza para a direita e vira uma mini barra com "Dados do contato" na vertical;
+  a conversa ganha a largura. Clicar na barra (ou na seta) abre de novo. "Dados do contato" no menu ⋯ também reabre.
+- A escolha fica guardada no navegador (`talk.side`), então vale para as próximas conversas e ao recarregar.
+- Tablet (dados embaixo) e celular (gaveta) continuam iguais: o botão não aparece. Sem animação para quem pede menos
+  movimento no sistema. Só CSS e JS, sem migração.
+
 ## [1.24.0] — 2026-12-14 — app do celular igual à web (app 1.3.0)
 Revisão geral de 13/12/2026, item 10. Só o app (`mobile/`); o servidor não muda.
 ### Adicionado

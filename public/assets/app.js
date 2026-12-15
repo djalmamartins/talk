@@ -492,6 +492,7 @@ function showSide() {
   const lay = document.querySelector('.layout');
   if (matchMedia('(max-width:600px)').matches) { lay.classList.add('show-side'); return; }
   const side = $('#side');
+  if (lay.classList.contains('side-min')) setSideMin(false);
   if (side.offsetTop > $('#chat').offsetTop + 10) side.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth', block: 'start' });
   else side.scrollTop = 0;
   side.classList.remove('ch-flash'); void side.offsetWidth; side.classList.add('ch-flash');
@@ -501,6 +502,21 @@ document.addEventListener('click', (e) => {
   if (e.target.closest('#conversations li[data-id], #side [data-open]')) document.querySelector('.layout').scrollTop = 0;
 }, true);
 $('#side-close')?.addEventListener('click', () => document.querySelector('.layout').classList.remove('show-side'));
+// PC com 3 colunas (1.26.0): os dados do contato recolhem deslizando para a direita e ficam numa mini barra;
+// a escolha fica guardada neste navegador. No tablet (dados embaixo) e no celular (gaveta) o botão não aparece.
+function setSideMin(on) {
+  document.querySelector('.layout').classList.toggle('side-min', on);
+  const b = $('#side-toggle'); const t = on ? 'Abrir dados do contato' : 'Recolher dados do contato';
+  b.setAttribute('aria-expanded', on ? 'false' : 'true'); b.title = t; b.setAttribute('aria-label', t);
+  try { localStorage.setItem('talk.side', on ? '1' : '0'); } catch (e) { /* navegador sem armazenamento */ }
+}
+try { if (localStorage.getItem('talk.side') === '1') setSideMin(true); } catch (e) { /* idem */ }
+$('#side-toggle')?.addEventListener('click', (e) => { e.stopPropagation(); setSideMin(!document.querySelector('.layout').classList.contains('side-min')); });
+// com o painel recolhido, clicar em qualquer ponto da mini barra abre de novo
+$('#side').addEventListener('click', (e) => {
+  const lay = document.querySelector('.layout');
+  if (lay.classList.contains('side-min') && getComputedStyle($('#side-toggle')).display !== 'none') { e.preventDefault(); setSideMin(false); }
+});
 
 // mudança de status pelo seletor do topo da conversa
 $('#chat').addEventListener('change', async (e) => {
