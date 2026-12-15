@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.25.0] — 2026-12-15 — roteador (rotas fora do index.php)
+Revisão geral de 13/12/2026, item R9: o roteador do PR #4 levado para a main atual.
+### Alterado
+- `public/index.php` caiu de 1117 para 219 linhas. As rotas foram para `ConnectTalk\Http\Router` e para os arquivos de
+  `src/Http/Routes/` (web, pages, app, inbox, jack, conversations, groups, team, channels, campaigns, settings).
+  Cada rota diz o método (GET ou POST) e os números do caminho chegam como inteiros.
+- Método errado numa rota que existe responde **405** ("Use POST.") em vez de 404.
+### Corrigido
+- Segurança: `GET /api/conversations/{id}/accept`, `/pin` e `/tags` mudavam dados sem passar pelo CSRF (o CSRF só vale
+  para POST). Agora só aceitam POST; GET dá 405. A web e o app já usavam POST.
+- O registro de auditoria da Equipe gravava o IP do proxy (Caddy/Cloudflare) em vez do IP de quem fez a ação: o
+  `TRUST_PROXY` foi para o `bootstrap.php`, antes de os serviços lerem o `REMOTE_ADDR`.
+### Testes
+- `RouterTest` (5) e `RoutesSmokeTest`: retrato de status e formato JSON de todas as rotas, gravado com o index.php
+  antigo e conferido com o novo; as únicas diferenças são as três correções acima. Suíte: 363 ok em MariaDB.
+
 ## [1.24.0] — 2026-12-14 — app do celular igual à web (app 1.3.0)
 Revisão geral de 13/12/2026, item 10. Só o app (`mobile/`); o servidor não muda.
 ### Adicionado

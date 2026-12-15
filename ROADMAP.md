@@ -81,7 +81,7 @@ melhorar"; depois: "vamos melhorar tudo"). Um PR por item, na ordem abaixo.
 | R8c | Localização em cartão com mapa e figurinha | 1.20.1 | pronto |
 | R8d | @menção nos grupos | 1.21.0 | pronto |
 | R8e | "Digitando…" e "online" | — | precisa de teste com WhatsApp real no lab |
-| R9 | Organizar o código: `esc()` único (feito, 1.21.2); roteador do PR #4 (a fazer, PR próprio) | 1.21.2 | parte feita |
+| R9 | Organizar o código: `esc()` único (1.21.2); roteador do PR #4 em `src/Http/Routes/` (1.25.0) | 1.25.0 | feito |
 | R10 | App do celular em dia com a web (grupos, áudio, cores) | 1.24.0 (app 1.3.0) | feito (falta testar no celular) |
 | R11 | Documentação: este roteiro e `docs/atualizar-pi.md` | 1.21.1 | pronto |
 
