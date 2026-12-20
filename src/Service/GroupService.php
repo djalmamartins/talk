@@ -280,7 +280,19 @@ final class GroupService
     /** Guarda a mensagem que chegou do grupo (ou que a Connect mandou pelo celular). */
     public function receive(int $channelId, GroupMessage $m): void
     {
+        // rajada no mesmo grupo (recado da escola e os pais respondendo): duas entradas juntas travavam uma à outra
+        // no talk_groups (deadlock) e a mensagem se perdia; tenta de novo como o atendimento (teste de 20/12/2026)
+        $this->db->transactionRetrying(function () use ($channelId, $m): void {
+            $this->receiveOnce($channelId, $m);
+        });
+    }
+
+    private function receiveOnce(int $channelId, GroupMessage $m): void
+    {
         $group = $this->groupFor($channelId, $m->groupJid);
+        // trava a linha do grupo ANTES de gravar: assim duas mensagens do mesmo grupo entram uma depois da outra, em vez
+        // de cada uma pegar a trava compartilhada da chave estrangeira e as duas quererem subir para exclusiva (deadlock)
+        $this->db->one('SELECT id FROM talk_groups WHERE id = ? FOR UPDATE', [$group]);
         if ($this->db->one('SELECT id FROM talk_group_messages WHERE group_id = ? AND provider_message_id = ?', [$group, $m->providerMessageId])) {
             return; // o WhatsApp reenviou
         }
@@ -371,7 +383,18 @@ final class GroupService
               ORDER BY m.id DESC LIMIT ' . max(1, min(200, $limit)),
             [$groupId]
         );
-        $this->db->run('UPDATE talk_groups SET unread = 0 WHERE id = ?', [$groupId]);
+        // zera as novas só se houver: com 20 pessoas no mesmo grupo e os pais respondendo em rajada, o UPDATE em toda
+        // abertura travava com a mensagem chegando (deadlock) e dava erro na tela e no webhook (teste de 20/12/2026)
+        if ((int) ($g['unread'] ?? 0) > 0) {
+            try {
+                $this->db->run('UPDATE talk_groups SET unread = 0 WHERE id = ? AND unread > 0', [$groupId]);
+            } catch (\PDOException $e) {
+                if (!\ConnectTalk\Support\Db::isRetryable($e)) {
+                    throw $e;
+                }
+                // só o contador: na próxima abertura zera
+            }
+        }
         $polls = $this->pollsFor(array_map(static fn ($r) => (int) $r['id'], array_filter($rows, static fn ($r) => $r['type'] === 'poll')));
         $items = array_map(static fn (array $r) => [
             'id' => (int) $r['id'], 'direction' => $r['direction'], 'type' => $r['type'], 'body' => $r['body'],

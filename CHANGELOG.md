@@ -1,5 +1,24 @@
 # Changelog
 
+## [1.24.2] — 2026-12-20 — teste de 50 mil interações por dia (Connect + 20 escolas)
+### Corrigido
+- **Mensagem de grupo podia se perder em rajada.** Com o recado da escola e os pais respondendo em seguida no mesmo
+  grupo, duas entradas travavam uma à outra no banco (deadlock) e o webhook dava erro 500. Agora a entrada trava o grupo
+  antes de gravar e tenta de novo se travar (`GroupService::receive`). Abrir um grupo só zera as "novas" quando há
+  novas (antes era um UPDATE a cada abertura, que travava junto com a mensagem chegando).
+- **Banco sem conexões com muita gente.** O MariaDB aceita 300 conexões (era o padrão, 151). Com 43 pessoas e 21 telas
+  de Grupos abertas, o tempo real e as telas passavam do limite e davam erro ou travavam até 30 s.
+  Muda no `deploy/docker-compose.yml` (`DB_MAX_CONNECTIONS`); vale depois de `instalar-pi.sh` (recria o banco, sem
+  perder dados).
+### Adicionado
+- Teste de carga com várias escolas: `tools/carga/dia-escolas.sh` (21 números, setores e equipes por escola, 200
+  grupos com rajadas, tela Grupos aberta, histórico de um mês e o ritmo de um dia letivo). Resultados em
+  `docs/teste-de-carga.md`.
+### Testes
+- Dia inteiro (50 mil mensagens) espremido em 1 hora no "Pi 4 simulado": 49.997 de 50.000 gravadas, telas em 0,2 s e
+  mensagem na tela em menos de 1 s (95%). Degraus de 3, 6 e 12 por segundo sem erro. `GroupsTest` e `MessageMenuTest`
+  (25 ok) num MariaDB 11.4.
+
 ## [1.24.1] — 2026-12-15 — menu lateral preso à tela
 ### Corrigido
 - No PC, o menu lateral ocupava só a altura da primeira tela: em páginas compridas (Painel, Equipe, Envio em massa)
