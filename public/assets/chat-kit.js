@@ -25,6 +25,22 @@ const ICON = {
 };
 export const icon = (name) => `<svg viewBox="0 0 24 24" aria-hidden="true" class="ck-ico">${ICON[name] || ''}</svg>`;
 
+// ------------------------------------------------------------ tiques de envio, entrega e leitura (1.25.0)
+// Como no WhatsApp: relógio enquanto envia, ✓ cinza enviada, ✓✓ cinza entregue no celular do cliente, ✓✓ azul lida.
+const ACK = {
+  pending: ['Enviando', '<svg viewBox="0 0 16 16" class="ck-tick"><circle cx="8" cy="8" r="5.6" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M8 5v3.2l2 1.3" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>'],
+  sent: ['Enviada', '<svg viewBox="0 0 16 11" class="ck-tick"><path d="M1.5 5.8l3.3 3.2L11.3 1.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>'],
+  delivered: ['Entregue', '<svg viewBox="0 0 18 11" class="ck-tick ck-tick2"><path d="M1 5.8l3.3 3.2L10.8 1.6M7.6 8.6l.5.4L14.6 1.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>'],
+  failed: ['Não enviada', '<svg viewBox="0 0 16 16" class="ck-tick"><circle cx="8" cy="8" r="6.5" fill="currentColor"/><path d="M8 4.5v4.2M8 11.2v.1" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/></svg>'],
+};
+ACK.read = ['Lida', ACK.delivered[1]];
+/** HTML do tique de uma mensagem enviada (ack = pending | sent | delivered | read | failed). */
+export function ackHtml(ack) {
+  const a = ACK[ack];
+  if (!a) return '';
+  return `<span class="ck-ack ack-${ack}" title="${a[0]}" aria-label="${a[0]}" role="img">${a[1]}${ack === 'failed' ? ' não enviada' : ''}</span>`;
+}
+
 // ------------------------------------------------------------ emojis
 export const EMOJIS = {
   'Mais usados': '😊 🙂 😉 😄 😁 😅 😂 🥰 😍 🙏 👍 👏 🙌 💪 👋 🤝 ✅ ✔️ ❤️ 💚 💙 ⭐ 🎉 ✨',
