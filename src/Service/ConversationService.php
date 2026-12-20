@@ -387,11 +387,14 @@ class ConversationService
             CampaignReplies::status($this->db, $s->providerMessageId, $s->ack); // pode ser um envio em massa
             return;
         }
-        // não regride (read não volta para delivered)
-        $this->db->run(
+        // não regride (read não volta para delivered); o "entregue" que chega depois do "lida" não vai para a tela (1.25.0)
+        $changed = $this->db->run(
             "UPDATE talk_messages SET ack = :ack WHERE id = :id AND FIELD(ack,'pending','sent','delivered','read','failed') < FIELD(:ack2,'pending','sent','delivered','read','failed')",
             ['ack' => $s->ack, 'ack2' => $s->ack, 'id' => $msg['id']]
-        );
+        )->rowCount();
+        if ($changed === 0) {
+            return;
+        }
         $this->events->publish('message.ack', (int) $msg['conversation_id'], $msg['sector_id'] !== null ? (int) $msg['sector_id'] : null, null, [
             'message_id' => (int) $msg['id'], 'ack' => $s->ack,
         ]);

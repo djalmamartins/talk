@@ -1,6 +1,6 @@
 # Changelog
 
-## [1.26.0] — 2026-12-15 — recolher os dados do contato
+## [1.26.0] — 2026-12-20 — recolher os dados do contato
 Djalma (15/12/2026): "poderia ter a opção abrir e fechar dados do usuário, desliza para direita e fica uma mini barra".
 ### Adicionado
 - Atendimentos no PC (3 colunas: tela a partir de 1367 px, ou a partir de 1195 px com o menu recolhido): botão de seta no
@@ -9,6 +9,20 @@ Djalma (15/12/2026): "poderia ter a opção abrir e fechar dados do usuário, de
 - A escolha fica guardada no navegador (`talk.side`), então vale para as próximas conversas e ao recarregar.
 - Tablet (dados embaixo) e celular (gaveta) continuam iguais: o botão não aparece. Sem animação para quem pede menos
   movimento no sistema. Só CSS e JS, sem migração.
+## [1.25.0] — 2026-12-20 — tiques de entregue e lido, como no WhatsApp (app 1.3.1)
+Djalma (14/12/2026): "mais este ajuste: confirmação de recebimento e leitura".
+### Alterado
+- Atendimentos (web e app): o balão enviado mostra os tiques do WhatsApp em vez do texto "✓✓ lido": relógio
+  enviando, ✓ cinza enviada, ✓✓ cinza entregue no celular do cliente, ✓✓ azul lida, e "não enviada" em vermelho.
+  Passar o mouse mostra o nome (Enviada, Entregue, Lida). Muda sozinho na tela quando o WhatsApp confirma.
+- Grupos: relógio enquanto envia e ✓ cinza quando foi. O WhatsApp não repassa ao Talk quem recebeu/leu num grupo
+  (a Evolution guarda só para ela), então lá não há ✓✓.
+### Corrigido
+- A confirmação "entregue" que chega depois da "lida" não volta mais o tique de azul para cinza na tela (o banco já
+  não regredia; agora o servidor também não avisa a tela e a tela ignora a ordem trocada).
+### Testes
+- 357 testes ok em MariaDB (novo: "entregue" atrasado não gera aviso). No laboratório, com a tela aberta, as
+  confirmações mudaram o tique sem recarregar. Prints em app-talk/tiques-1.25.0/. App: `npm test` (11 ok).
 ## [1.24.1] — 2026-12-15 — menu lateral preso à tela
 ### Corrigido
 - No PC, o menu lateral ocupava só a altura da primeira tela: em páginas compridas (Painel, Equipe, Envio em massa)
