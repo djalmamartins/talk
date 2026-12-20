@@ -9,6 +9,16 @@ Djalma (15/12/2026): "poderia ter a opção abrir e fechar dados do usuário, de
 - A escolha fica guardada no navegador (`talk.side`), então vale para as próximas conversas e ao recarregar.
 - Tablet (dados embaixo) e celular (gaveta) continuam iguais: o botão não aparece. Sem animação para quem pede menos
   movimento no sistema. Só CSS e JS, sem migração.
+## [1.24.1] — 2026-12-15 — menu lateral preso à tela
+### Corrigido
+- No PC, o menu lateral ocupava só a altura da primeira tela: em páginas compridas (Painel, Equipe, Envio em massa)
+  ele subia junto com a rolagem e a coluna ficava em branco embaixo. Agora o menu fica fixo na altura da janela e a
+  lista rola por dentro só quando não cabe. Celular (gaveta) e tablet recolhido seguem iguais.
+- Em janelas baixas (até 900 px de altura) os itens ficam um pouco mais juntos, para "Administração" aparecer sem
+  precisar rolar o menu num notebook comum.
+### Testes
+- Só CSS. Conferido no Chromium com página longa rolada: 1920×870 e 1366×768 (aberto), 1920×870 (recolhido) e
+  800×800 (gaveta do celular sem mudança).
 
 ## [1.24.0] — 2026-12-14 — app do celular igual à web (app 1.3.0)
 Revisão geral de 13/12/2026, item 10. Só o app (`mobile/`); o servidor não muda.
