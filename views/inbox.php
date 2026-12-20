@@ -36,6 +36,8 @@
   </section>
 
   <aside class="side" id="side">
+    <button type="button" class="side-toggle" id="side-toggle" aria-controls="contact-panel" aria-expanded="true" title="Recolher dados do contato" aria-label="Recolher dados do contato"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+    <span class="side-label" aria-hidden="true">Dados do contato</span>
     <button type="button" class="side-close" id="side-close" aria-label="Fechar dados do contato">Fechar</button>
     <div id="contact-panel"></div>
   </aside>

@@ -1147,3 +1147,42 @@ span.st-pill{padding-right:12px}
 /* 1.21.0: @menção nos grupos */
 .mention-pick li.sel{background:#eef5f0}
 .gp-at{color:#12804A;font-weight:600}
+
+/* Recolher os dados do contato (1.26.0): no PC com 3 colunas o painel desliza para a direita e fica uma mini barra
+   com "Dados do contato" na vertical; clicar na barra (ou no botão) abre de novo. Tablet e celular não mudam. */
+.side-toggle,.side-label{display:none}
+.side-toggle{position:absolute;top:12px;right:10px;z-index:2;width:30px;height:30px;padding:0;place-items:center;border-radius:50%;background:#fff;color:var(--muted)}
+.side-toggle:hover{color:var(--primary);border-color:var(--primary)}
+.side-toggle svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;transition:transform .28s ease}
+.side-label{position:absolute;top:56px;left:0;width:44px;writing-mode:vertical-rl;text-align:left;line-height:44px;font-size:13px;font-weight:600;color:var(--muted);white-space:nowrap;pointer-events:none}
+.side:has(#contact-panel:empty) .side-toggle{display:none!important}
+@media (min-width:1367px){
+  .layout{transition:grid-template-columns .28s ease}
+  .layout.side-min{grid-template-columns:330px 1fr 46px}
+  .layout>.side{position:relative;overflow-x:hidden}
+  .layout #contact-panel{min-width:296px;transition:opacity .2s ease}
+  .layout #contact-panel>.cp-head{padding-right:34px}
+  .layout .side-toggle{display:grid}
+  .layout.side-min>.side{overflow:hidden;cursor:pointer}
+  .layout.side-min>.side:hover{background:#f7faf8}
+  .layout.side-min #contact-panel{opacity:0;visibility:hidden}
+  .layout.side-min .side-toggle{right:8px}
+  .layout.side-min .side-toggle svg{transform:rotate(180deg)}
+  .layout.side-min .side-label{display:block}
+}
+@media (min-width:1195px) and (max-width:1366px){
+  .shell.is-collapsed .layout{transition:grid-template-columns .28s ease}
+  .shell.is-collapsed .layout.side-min{grid-template-columns:330px 1fr 46px}
+  .shell.is-collapsed .layout>.side{position:relative;overflow-x:hidden}
+  .shell.is-collapsed .layout #contact-panel{min-width:296px;transition:opacity .2s ease}
+  .shell.is-collapsed .layout #contact-panel>.cp-head{padding-right:34px}
+  .shell.is-collapsed .layout .side-toggle{display:grid}
+  .shell.is-collapsed .layout.side-min>.side{overflow:hidden;cursor:pointer}
+  .shell.is-collapsed .layout.side-min>.side:hover{background:#f7faf8}
+  .shell.is-collapsed .layout.side-min #contact-panel{opacity:0;visibility:hidden}
+  .shell.is-collapsed .layout.side-min .side-toggle{right:8px}
+  .shell.is-collapsed .layout.side-min .side-toggle svg{transform:rotate(180deg)}
+  .shell.is-collapsed .layout.side-min .side-label{display:block}
+}
+@media (prefers-reduced-motion:reduce){.layout,.side-toggle svg,#contact-panel{transition:none!important}}
+.side:has(#contact-panel:empty) .side-label{display:none!important}
