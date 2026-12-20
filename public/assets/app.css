@@ -621,6 +621,20 @@ dialog:has(.charges-list) { width: min(600px, 94vw); max-height: 90vh; overflow-
   .tb-menu{display:grid;flex:none}
   .topbar{gap:10px;padding:10px 14px}
 }
+/* 1.24.1: no PC o menu fica preso à tela. Antes ele ocupava só a primeira tela (100vh) e, em páginas compridas
+   (Painel, Equipe, Envio em massa), subia junto com a rolagem e o resto da coluna ficava em branco. Agora é fixo na
+   altura da janela; a lista rola por dentro só quando não cabe. O conteúdo vai para a 2ª coluna da grade. */
+@media (min-width:901px){
+  .sidebar{position:fixed;top:0;left:0;bottom:0;width:var(--sb-w);height:auto;transition:width .25s ease}
+  .shell.is-collapsed .sidebar{width:var(--sb-w-collapsed)}
+  .shell>.page{grid-column:2}
+}
+/* janela baixa (notebook de 768 a 900 px de altura): itens um pouco mais juntos para o menu caber sem rolar */
+@media (min-width:901px) and (max-height:900px){
+  .sidebar{gap:10px;padding-top:14px}
+  .sb-nav .nav{padding-top:7px;padding-bottom:7px}
+  .nav-heading{padding-top:8px}
+}
 @media (prefers-reduced-motion:reduce){.shell,.sidebar{transition:none}}
 /* notificações: pop-up ao clicar (como no Studio do ERP) e "Limpar todas" */
 .tb-notif-head{display:flex;align-items:center;justify-content:space-between;gap:8px}

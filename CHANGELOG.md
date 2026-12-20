@@ -1,6 +1,6 @@
 # Changelog
 
-## [1.25.0] — 2026-12-14 — tiques de entregue e lido, como no WhatsApp (app 1.3.1)
+## [1.25.0] — 2026-12-20 — tiques de entregue e lido, como no WhatsApp (app 1.3.1)
 Djalma (14/12/2026): "mais este ajuste: confirmação de recebimento e leitura".
 ### Alterado
 - Atendimentos (web e app): o balão enviado mostra os tiques do WhatsApp em vez do texto "✓✓ lido": relógio
@@ -14,6 +14,16 @@ Djalma (14/12/2026): "mais este ajuste: confirmação de recebimento e leitura".
 ### Testes
 - 357 testes ok em MariaDB (novo: "entregue" atrasado não gera aviso). No laboratório, com a tela aberta, as
   confirmações mudaram o tique sem recarregar. Prints em app-talk/tiques-1.25.0/. App: `npm test` (11 ok).
+## [1.24.1] — 2026-12-15 — menu lateral preso à tela
+### Corrigido
+- No PC, o menu lateral ocupava só a altura da primeira tela: em páginas compridas (Painel, Equipe, Envio em massa)
+  ele subia junto com a rolagem e a coluna ficava em branco embaixo. Agora o menu fica fixo na altura da janela e a
+  lista rola por dentro só quando não cabe. Celular (gaveta) e tablet recolhido seguem iguais.
+- Em janelas baixas (até 900 px de altura) os itens ficam um pouco mais juntos, para "Administração" aparecer sem
+  precisar rolar o menu num notebook comum.
+### Testes
+- Só CSS. Conferido no Chromium com página longa rolada: 1920×870 e 1366×768 (aberto), 1920×870 (recolhido) e
+  800×800 (gaveta do celular sem mudança).
 
 ## [1.24.0] — 2026-12-14 — app do celular igual à web (app 1.3.0)
 Revisão geral de 13/12/2026, item 10. Só o app (`mobile/`); o servidor não muda.
