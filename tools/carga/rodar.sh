@@ -9,15 +9,25 @@
 #   MENSAGENS=5000 CONTATOS=1000 MINUTOS=60 ATENDENTES=3 PENSAR=20   o teste normal
 #   PICO=1          depois do normal, um pico: 1000 mensagens em 2 min (8 por segundo) para ver a margem
 #   ESCADA=1        depois, degraus de 2 min cada vez mais fortes (15, 30 e 60 mensagens por segundo) até achar o limite
+#                   (ESCADA_TAXAS="3 6 12" e DEGRAU_MIN=3 mudam as taxas e a duração de cada degrau)
 #   HISTORICO=50000 mensagens antigas no banco antes de começar (o Pi de verdade já tem meses de conversa)
 #   SIMULAR_PI4=1   num PC ou na nuvem: limita banco+site+worker a 1 núcleo (deploy/carga/simular-pi4.yml)
 #   MANTER=1        não apaga a instalação de teste no fim (para olhar a tela em http://127.0.0.1:8099)
+# Cenário escolas (Connect + escolas com grupos; o atalho é tools/carga/dia-escolas.sh):
+#   ESCOLAS=20 EQUIPE=2   escolas, cada uma com o seu número, o seu setor e a sua equipe (diretora + secretaria)
+#   GRUPOS=200 GRUPOS_PCT=60   grupos de turma/condomínio e quanto das mensagens cai neles
+#   HISTORICO_GRUPOS=900000    mensagens antigas nos grupos antes de começar
+#   PERFIL=escola   o movimento de um dia letivo (7h às 20h, com picos) espremido em MINUTOS (padrão: ritmo constante)
+#   OBSERVADORES=21 quantas pessoas deixam a tela Grupos aberta
 # Resultado: pasta deploy/carga/resultados/AAAAMMDD-HHMM (resumo.txt, recursos.csv e os JSON do teste).
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 ROOT=$PWD
 MENSAGENS=${MENSAGENS:-5000}; CONTATOS=${CONTATOS:-1000}; MINUTOS=${MINUTOS:-60}; ATENDENTES=${ATENDENTES:-3}; PENSAR=${PENSAR:-20}
 HISTORICO=${HISTORICO:-0}
+ESCOLAS=${ESCOLAS:-0}; EQUIPE=${EQUIPE:-2}; GRUPOS=${GRUPOS:-0}; GRUPOS_PCT=${GRUPOS_PCT:-0}; HISTORICO_GRUPOS=${HISTORICO_GRUPOS:-0}
+PERFIL=${PERFIL:-plano}; OBSERVADORES=${OBSERVADORES:-0}
+EXTRA=(--grupos-pct="$GRUPOS_PCT" --observadores="$OBSERVADORES")
 OUT="$ROOT/deploy/carga/resultados/$(date +%Y%m%d-%H%M)"
 mkdir -p "$OUT"
 FILES=(-f deploy/carga/docker-compose.yml)
@@ -43,7 +53,8 @@ for i in $(seq 1 60); do
   curl -fs "http://127.0.0.1:${CARGA_PORT:-8099}/health" >/dev/null 2>&1 && break
   sleep 2
 done
-dc exec -T app php bin/teste-carga.php preparar --historico="$HISTORICO"
+dc exec -T app php bin/teste-carga.php preparar --historico="$HISTORICO" --escolas="$ESCOLAS" --equipe="$EQUIPE" \
+  --grupos="$GRUPOS" --historico-grupos="$HISTORICO_GRUPOS"
 
 # CPU e memória de cada parte a cada 5 s (+ temperatura e limitação do Pi, se houver vcgencmd)
 (
@@ -64,17 +75,18 @@ STATS_PID=$!
 
 echo "== Teste normal (dura $MINUTOS min; o progresso aparece a cada 10 s)"
 dc --profile carga run --rm -T carga rodar --mensagens="$MENSAGENS" --contatos="$CONTATOS" --minutos="$MINUTOS" \
-  --atendentes="$ATENDENTES" --pensar="$PENSAR" --nome=normal | tee "$OUT/resumo.txt"
+  --atendentes="$ATENDENTES" --pensar="$PENSAR" --perfil="$PERFIL" "${EXTRA[@]}" --nome=normal | tee "$OUT/resumo.txt"
 if [ "${PICO:-0}" = "1" ]; then
   echo "== Pico: 1000 mensagens em 2 min"
   dc --profile carga run --rm -T carga rodar --mensagens=1000 --contatos=300 --minutos=2 \
-    --atendentes="$ATENDENTES" --pensar="$PENSAR" --nome=pico | tee -a "$OUT/resumo.txt"
+    --atendentes="$ATENDENTES" --pensar="$PENSAR" "${EXTRA[@]}" --nome=pico | tee -a "$OUT/resumo.txt"
 fi
 if [ "${ESCADA:-0}" = "1" ]; then
-  for taxa in 15 30 60; do
-    echo "== Degrau: $taxa mensagens por segundo durante 2 min"
-    dc --profile carga run --rm -T carga rodar --mensagens=$((taxa * 120)) --contatos=$((taxa * 40)) --minutos=2 \
-      --atendentes="$ATENDENTES" --pensar="$PENSAR" --nome="degrau$taxa" | tee -a "$OUT/resumo.txt"
+  DEGRAU_MIN=${DEGRAU_MIN:-2}
+  for taxa in ${ESCADA_TAXAS:-15 30 60}; do
+    echo "== Degrau: $taxa mensagens por segundo durante $DEGRAU_MIN min"
+    dc --profile carga run --rm -T carga rodar --mensagens=$((taxa * 60 * DEGRAU_MIN)) --contatos=$((taxa * 40)) --minutos="$DEGRAU_MIN" \
+      --atendentes="$ATENDENTES" --pensar="$PENSAR" "${EXTRA[@]}" --nome="degrau$taxa" | tee -a "$OUT/resumo.txt"
   done
 fi
 kill "$STATS_PID" 2>/dev/null || true; STATS_PID=""
