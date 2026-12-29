@@ -174,10 +174,15 @@ return [
     'contact_register' => new \ConnectTalk\Service\ContactRegister($db, $policy, isset($erp) ? new \ConnectTalk\Erp\ErpRegistry($erp) : null, $events),
     'second_copy' => new \ConnectTalk\Service\SecondCopy($db, $policy, $conversations, $charges),
     'quick' => new \ConnectTalk\Service\QuickMessages($db),
-    'team' => new \ConnectTalk\Service\TeamService($db, $events, $_SERVER['REMOTE_ADDR'] ?? null, $erpLogin->enabled()),
+    // regra de senha do kit de segurança do ERP (1.27.0); PASSWORD_PWNED_CHECK=off desliga a consulta de senha vazada
+    'team' => new \ConnectTalk\Service\TeamService($db, $events, $_SERVER['REMOTE_ADDR'] ?? null, $erpLogin->enabled(),
+        \ConnectTalk\Service\PasswordPolicy::withPwnedCheck(strtolower((string) $env('PASSWORD_PWNED_CHECK', 'on')) !== 'off')),
     'erp_login' => $erpLogin,
     'erp_web_url' => rtrim((string) $env('ERP_WEB_URL', ''), '/'),
-    'login' => new \ConnectTalk\Service\LoginGuard($db),
+    'login' => new \ConnectTalk\Service\LoginGuard($db, (string) $env('TALK_KEY', '')), // e-mail e IP em HMAC (1.27.0)
+    // trava contra robôs (1.27.0): BOT_GUARD=off só em teste de carga; no laboratório, sem contadores
+    'bot_guard' => new \ConnectTalk\Service\BotGuard((string) $env('BOT_GUARD_DIR', sys_get_temp_dir() . '/talk-bot-guard'),
+        strtolower((string) $env('BOT_GUARD', 'on')) !== 'off', $env('APP_ENV') !== 'lab'),
     'schedules' => new \ConnectTalk\Service\ScheduleService($db, $policy, $conversations),
     // envio em massa no limite que a Meta dá ao número (ADR 0010); BULK_DAILY_LIMIT quando a Meta não responde
     'campaigns' => new \ConnectTalk\Service\CampaignService($db, $gateways, $env('APP_ENV') === 'lab',

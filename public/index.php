@@ -16,14 +16,16 @@ $isLab = $env('APP_ENV') === 'lab';
 
 // Atrás do proxy de produção (Caddy no docker-compose): HTTPS e IP do cliente vêm dos cabeçalhos.
 // Só vale com TRUST_PROXY=1 (senão qualquer um forjaria o IP e driblaria o limite de tentativas de login).
+// 1.27.0 (kit de segurança do ERP, 7a): o IP é o primeiro, lido da direita, que não é de proxy confiável
+// (TRUSTED_PROXIES; vazio = rede interna do Docker). Antes valia o primeiro do cabeçalho, que o próprio navegador escreve.
 if ($env('TRUST_PROXY') === '1') {
-    if (strtolower((string) ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '')) === 'https') {
+    $trusted = \ConnectTalk\Support\ClientIp::parseList((string) $env('TRUSTED_PROXIES', ''));
+    $fromProxy = \ConnectTalk\Support\ClientIp::inAny((string) ($_SERVER['REMOTE_ADDR'] ?? ''), $trusted ?: ['127.0.0.0/8', '10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', '::1/128', 'fc00::/7']);
+    if ($fromProxy && strtolower((string) ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '')) === 'https') {
         $_SERVER['HTTPS'] = 'on';
     }
-    $fwd = trim(explode(',', (string) ($_SERVER['HTTP_X_FORWARDED_FOR'] ?? ''))[0]);
-    if (filter_var($fwd, FILTER_VALIDATE_IP)) {
-        $_SERVER['REMOTE_ADDR'] = $fwd;
-    }
+    $_SERVER['REMOTE_ADDR'] = \ConnectTalk\Support\ClientIp::resolve((string) ($_SERVER['REMOTE_ADDR'] ?? ''),
+        (string) ($_SERVER['HTTP_X_FORWARDED_FOR'] ?? ''), $trusted);
 }
 
 // verificação de saúde (Docker e monitoramento): banco respondendo e worker vivo; sem sessão
@@ -38,6 +40,20 @@ if (rtrim((string) parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH), '/') === '/
         http_response_code(503);
         echo json_encode(['ok' => false, 'db' => 'erro']);
     }
+    exit;
+}
+
+// 1.27.0 (kit de segurança do ERP, 16 e 18): o Talk é todo privado (nada indexado) e só a própria tela usa o microfone
+header('X-Robots-Tag: noindex, nofollow');
+header('Permissions-Policy: camera=(), microphone=(self), geolocation=(), payment=(), usb=()');
+$path0 = rtrim(parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH) ?: '/', '/') ?: '/';
+// trava contra robôs: ferramentas de ataque, robôs de IA e sondagem (wp-login.php, .env...) antes de qualquer rota
+$blockedBy = $app['bot_guard']->screen($path0, (string) ($_SERVER['HTTP_USER_AGENT'] ?? ''), (string) ($_SERVER['REMOTE_ADDR'] ?? ''));
+if ($blockedBy !== null) {
+    http_response_code($blockedBy[0]);
+    header('Content-Type: text/plain; charset=utf-8');
+    header('Cache-Control: no-store');
+    echo $blockedBy[0] === 404 ? 'Não encontrado' : 'Acesso negado';
     exit;
 }
 
@@ -73,6 +89,17 @@ if (preg_match('/^Bearer\s+(\S+)$/', $authHeader, $bm)
     if (empty($_SESSION['csrf'])) {
         $_SESSION['csrf'] = bin2hex(random_bytes(16));
     }
+}
+
+// excesso de pedidos (5 min): por pessoa/aparelho quando logado, por IP sem login; webhooks, saúde e tempo real ficam fora
+$tooMany = $app['bot_guard']->rate($path, $method, (string) ($_SERVER['REMOTE_ADDR'] ?? ''),
+    $appToken !== null ? 't:' . $appToken['id'] : (!empty($_SESSION['user_id']) ? 'u:' . (int) $_SESSION['user_id'] : null));
+if ($tooMany !== null) {
+    http_response_code(429);
+    header('Retry-After: ' . $tooMany[2]);
+    header('Content-Type: application/json; charset=utf-8');
+    echo json_encode(['error' => 'Muitos pedidos em pouco tempo. Aguarde alguns minutos.'], JSON_UNESCAPED_UNICODE);
+    exit;
 }
 
 $json = static function ($data, int $status = 200): never {
@@ -160,6 +187,9 @@ $view = static function (string $name, array $vars = []) use ($app): never {
     $vars['systems'] = \ConnectTalk\Service\ErpLogin::switcher($app['systems'], $_SESSION['erp_envs'] ?? null, (string) $app['env']('ERP_WEB_URL', ''), !empty($_SESSION['erp_session_key']));
     $vars['jackOn'] = $app['jack']->mode() !== 'off'; // 1.5.0: Jack desligada some de todas as telas
     $vars['erpLoginOn'] = $app['erp_login']->enabled(); // login pelo ERP: sem senha do Talk (Trocar senha some)
+    if ($name === 'login') {
+        $_SESSION['login_form_at'] = microtime(true); // prova de pessoa: hora em que a tela de entrada abriu (1.27.0)
+    }
     extract($vars);
     header('Content-Type: text/html; charset=utf-8');
     // 1.18.7: segunda barreira contra script injetado (ex.: texto malicioso vindo do WhatsApp). Só roda JS dos nossos
@@ -191,6 +221,9 @@ if ($isLab) {
 }
 
 try {
+    // conta que não existe também confere um hash (de uma senha que ninguém sabe), para o tempo de resposta não
+    // revelar quem tem conta (kit de segurança do ERP, 6)
+    $dummyHash = '$2y$10$D.v7hNSLnY9YTESgtEwtFuYt6gzCr9c3uJvuSXXczwMUQ6xn6gplm';
     // ---------------------------------------------------------------- webhooks (sem login)
     if (preg_match('#^/webhook/(\d+)$#', $path, $m)) {
         $channel = (int) $m[1];
@@ -253,10 +286,14 @@ try {
         if ($app['login']->blocked($email, $ip)) {
             $json(['error' => 'Muitas tentativas. Espere 15 minutos e tente de novo.'], 429);
         }
-        $u = $app['db']->one('SELECT * FROM talk_users WHERE email = ? AND active = 1 AND is_bot = 0', [$email]);
-        if (!$u || !password_verify((string) ($in['password'] ?? ''), $u['password_hash'])) {
+        $release = $app['login']->hold($email);
+        register_shutdown_function($release);
+        $pass = (string) ($in['password'] ?? '');
+        $u = mb_strlen($pass) <= 40 ? $app['db']->one('SELECT * FROM talk_users WHERE email = ? AND active = 1 AND is_bot = 0', [$email]) : null;
+        $ok = password_verify($pass, $u['password_hash'] ?? $dummyHash);
+        if (!$u || !$ok) {
             $app['login']->failed($email, $ip);
-            $json(['error' => 'E-mail ou senha inválidos.'], 401);
+            $json(['error' => 'Credenciais inválidas. Confira os dados e tente novamente.'], 401);
         }
         $app['login']->succeeded($email);
         $token = $app['app_tokens']->issue((int) $u['id'], (string) ($in['device'] ?? ''), (string) ($in['platform'] ?? ''));
@@ -264,6 +301,14 @@ try {
     }
 
     // ---------------------------------------------------------------- login
+    // Prova de pessoa (kit de segurança do ERP, 18): campo armadilha site_url escondido e tempo mínimo de 1,5 s desde
+    // que a tela abriu. Envio sem a hora marcada (robô que posta direto) também é recusado.
+    $humanCheck = static function (): bool {
+        $at = $_SESSION['login_form_at'] ?? null;
+        unset($_SESSION['login_form_at']);
+        $trap = $_POST['site_url'] ?? '';
+        return is_string($trap) && $trap === '' && is_float($at) && microtime(true) - $at >= 1.5;
+    };
     // sessão do Talk para quem o ERP liberou (pelo código de /ambiente/talk ou pela senha do ERP na tela do Talk)
     $erpSession = static function (array $who): never {
         session_regenerate_id(true);
@@ -320,10 +365,17 @@ try {
             $csrf();
             $login = mb_substr(trim((string) ($_POST['email'] ?? '')), 0, 160);
             $ip = (string) ($_SERVER['REMOTE_ADDR'] ?? '');
+            if (!$humanCheck()) {
+                http_response_code(400);
+                $view('login', ['error' => 'Não deu para confirmar o envio. Confira os dados e clique em Entrar de novo.', 'email' => $login] + $erpVars);
+            }
+            $release = $app['login']->hold($login); // 50 pedidos juntos na mesma conta não passam todos antes do 1º erro
             if ($app['login']->blocked(mb_strtolower($login), $ip)) {
+                $release();
                 http_response_code(429);
                 $view('login', ['error' => 'Muitas tentativas. Espere 15 minutos e tente de novo.', 'email' => $login] + $erpVars);
             }
+            register_shutdown_function($release);
             try {
                 $who = $app['erp_login']->passwordLogin($login, (string) ($_POST['password'] ?? ''), (string) ($_POST['otp'] ?? ''), $ip);
             } catch (DomainError $e) {
@@ -345,14 +397,22 @@ try {
     if ($path === '/login') {
         if ($method === 'POST') {
             $csrf();
-            $email = mb_strtolower(trim((string) ($_POST['email'] ?? '')));
+            $email = mb_strtolower(mb_substr(trim((string) ($_POST['email'] ?? '')), 0, 160));
             $ip = (string) ($_SERVER['REMOTE_ADDR'] ?? '');
+            if (!$humanCheck()) {
+                http_response_code(400);
+                $view('login', ['error' => 'Não deu para confirmar o envio. Confira os dados e clique em Entrar de novo.', 'isLab' => $isLab]);
+            }
+            $release = $app['login']->hold($email);
+            register_shutdown_function($release);
             if ($app['login']->blocked($email, $ip)) {
                 http_response_code(429);
                 $view('login', ['error' => 'Muitas tentativas. Espere 15 minutos e tente de novo.', 'isLab' => $isLab]);
             }
-            $u = $app['db']->one('SELECT * FROM talk_users WHERE email = ? AND active = 1 AND is_bot = 0', [$email]); // a Jack não entra
-            if ($u && password_verify((string) ($_POST['password'] ?? ''), $u['password_hash'])) {
+            $pass = (string) ($_POST['password'] ?? '');
+            $u = mb_strlen($pass) <= 40 ? $app['db']->one('SELECT * FROM talk_users WHERE email = ? AND active = 1 AND is_bot = 0', [$email]) : null; // a Jack não entra
+            $ok = password_verify($pass, $u['password_hash'] ?? $dummyHash);
+            if ($u && $ok) {
                 $app['login']->succeeded($email);
                 session_regenerate_id(true);
                 $_SESSION['user_id'] = (int) $u['id'];
@@ -362,7 +422,7 @@ try {
                 exit;
             }
             $app['login']->failed($email, $ip);
-            $view('login', ['error' => 'E-mail ou senha inválidos.', 'isLab' => $isLab]);
+            $view('login', ['error' => 'Credenciais inválidas. Confira os dados e tente novamente.', 'isLab' => $isLab]);
         }
         $view('login', ['error' => null, 'isLab' => $isLab]);
     }

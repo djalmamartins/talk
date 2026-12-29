@@ -14,6 +14,7 @@
   <?php if (!empty($erpLogin)): ?>
   <p class="hint">Use o mesmo e-mail (ou CPF) e senha do Connect ERP. Só entra quem tem a permissão de atendimento por WhatsApp.</p>
   <input type="hidden" name="csrf" value="<?= htmlspecialchars($_SESSION['csrf']) ?>">
+  <div class="hp-field" aria-hidden="true"><label>Site<input name="site_url" tabindex="-1" autocomplete="off" value=""></label></div>
   <label>E-mail ou CPF<input name="email" autocomplete="username" required value="<?= htmlspecialchars((string) ($email ?? '')) ?>"<?= empty($askOtp) ? ' autofocus' : '' ?>></label>
   <label>Senha<input type="password" name="password" autocomplete="current-password" required></label>
   <?php if (!empty($askOtp)): ?>
@@ -24,6 +25,7 @@
   <a class="button login-erp" href="<?= htmlspecialchars($erpLogin) ?>" rel="noreferrer">Entrar pelo Connect ERP</a>
   <?php else: ?>
   <input type="hidden" name="csrf" value="<?= htmlspecialchars($_SESSION['csrf']) ?>">
+  <div class="hp-field" aria-hidden="true"><label>Site<input name="site_url" tabindex="-1" autocomplete="off" value=""></label></div>
   <label>E-mail<input type="email" name="email" required autofocus></label>
   <label>Senha<input type="password" name="password" required></label>
   <button type="submit">Entrar</button>

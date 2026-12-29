@@ -1,5 +1,34 @@
 # Changelog
 
+## [1.27.0] — 2026-12-29 — segurança do kit do ERP
+Pedido (29/12/2026): replicar no Talk a segurança criada no Connect ERP (kit de segurança, versão 1.0, ERP 1.12.108).
+Login, senha, 2FA e permissões continuam no ERP; aqui entra só o que é do Talk. Comparação completa em
+docs/seguranca.md.
+### Segurança
+- **IP real atrás do túnel**: o Talk usava o primeiro IP do X-Forwarded-For, que o próprio navegador escreve (a
+  Cloudflare só põe o IP real no fim). Quem trocava o cabeçalho a cada pedido driblava o limite de login por IP. Agora vale
+  o primeiro IP, lido da direita, que não é de proxy confiável (`TRUSTED_PROXIES`; vazio = rede interna do Docker).
+- **Trava contra robôs** antes de qualquer rota: ferramentas de ataque (sqlmap, nikto…) e robôs de IA = 403; sondagem
+  (wp-login.php, .env, .git, .php solto…) = 404 e 10 sondagens na hora bloqueiam o IP até a hora fechar; excesso de
+  pedidos em 5 min (logado 1.500 por pessoa/aparelho; sem login: API 600, formulário 120, página 900, teto 3.000 por IP).
+  Webhook da Evolution/Meta, /health e o tempo real (/events) ficam fora; o app do celular conta por aparelho.
+  `BOT_GUARD=off` só para teste de carga (o deploy/carga já vem assim). No laboratório, sem contadores.
+- **Prova de pessoa na tela de entrada**: campo armadilha escondido e tempo mínimo de 1,5 s desde que a tela abriu.
+- **Limite de tentativas** igual ao do ERP (6 por conta e 30 por IP em 15 min), com e-mail e IP só em HMAC (nada em
+  texto em talk_login_attempts) e trava da conta durante a conferência (pedidos simultâneos não passam juntos).
+- **Senha própria do Talk** (só `TALK_LOGIN=senha` e laboratório): regra do ERP, de 10 a 30 caracteres com maiúscula,
+  minúscula, número e símbolo, sem nome, e-mail, Connect/Talk, ano, sequência nem senha vazada (Have I Been Pwned por
+  k-anonimato, fora do ar = passa). Vale para senha nova; a antiga continua entrando. Conta que não existe também
+  confere um hash (tempo igual) e a mensagem é única: "Credenciais inválidas. Confira os dados e tente novamente."
+- Cabeçalhos: `X-Robots-Tag: noindex` em tudo, robots.txt fechado e `Permissions-Policy` (só a própria tela usa o
+  microfone; câmera e localização desligadas).
+- Teste que varre o código e falha o build com eval/unserialize, shell, SQL com $_GET/$_POST, filtro que vira
+  entidade na entrada, proc_open fora do MediaStore e $_FILES fora do index.php.
+### Testes
+- Novos: tests/Unit/SecurityKitTest.php (senha, IP, robôs, limites, varredura) e mais casos em TeamServiceTest.
+  Passeio no servidor PHP de verdade: envio em 0 s e armadilha recusados, login normal entra, sqlmap/GPTBot 403,
+  .env 404, 10 sondagens com X-Forwarded-For falso bloqueiam o IP real, webhook e /health seguem, 7ª senha errada 429.
+- Sem migração.
 ## [1.26.0] — 2026-12-20 — recolher os dados do contato
 Djalma (15/12/2026): "poderia ter a opção abrir e fechar dados do usuário, desliza para direita e fica uma mini barra".
 ### Adicionado
