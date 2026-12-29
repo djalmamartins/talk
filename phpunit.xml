@@ -10,5 +10,6 @@
     <env name="TEST_DB_DSN" value="mysql:host=127.0.0.1;port=3307;dbname=talk_test;charset=utf8mb4"/>
     <env name="TEST_DB_USER" value="root"/>
     <env name="TEST_DB_PASS" value="root"/>
+    <env name="PASSWORD_PWNED_CHECK" value="off"/>
   </php>
 </phpunit>

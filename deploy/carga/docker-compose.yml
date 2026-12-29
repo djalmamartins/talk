@@ -20,6 +20,7 @@ x-talk: &talk
     TALK_ENTRY: geral
     AUTO_ASSIGN: "off"
     TALK_RATING: "on"
+    BOT_GUARD: "off"         # 1.27.0: sem trava de robôs só no teste de carga (milhares de pedidos do mesmo IP)
     TALK_CARGA: "1"          # libera o bin/teste-carga.php preparar/conferir (só aqui)
     CARGA_URL: http://app
   volumes:

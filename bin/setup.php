@@ -46,14 +46,22 @@ if ($db->one('SELECT id FROM talk_users WHERE email = ?', [$email])) {
     fwrite(STDERR, "Já existe um usuário com $email.\n");
     exit(1);
 }
-// senha forte, sem caracteres que se confundem (0/O, 1/l)
-$chars = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+// senha forte, sem caracteres que se confundem (0/O, 1/l), dentro da regra do kit de segurança do ERP (1.27.0):
+// 14 caracteres com maiúscula, minúscula, número e símbolo, sem sequência nem ano
+$chars = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789@#$%!_-?';
+$policy = new \ConnectTalk\Service\PasswordPolicy();
 do {
     $password = '';
     for ($i = 0; $i < 14; $i++) {
         $password .= $chars[random_int(0, strlen($chars) - 1)];
     }
-} while (!preg_match('/\d/', $password) || !preg_match('/[a-z]/i', $password));
+    try {
+        $policy->assert($password, $name, $email);
+        $ok = true;
+    } catch (\ConnectTalk\Service\DomainError) {
+        $ok = false;
+    }
+} while (!$ok);
 $id = $db->insert('talk_users', ['name' => $name, 'email' => $email, 'password_hash' => password_hash($password, PASSWORD_DEFAULT)]);
 $db->insert('talk_staff', ['user_id' => $id, 'sector_id' => null, 'role' => 'supervisor']);
 $db->insert('talk_audit_log', ['user_id' => null, 'action' => 'user.create', 'target_type' => 'user', 'target_id' => $id,

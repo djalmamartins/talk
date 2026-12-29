@@ -10,3 +10,8 @@ RewriteRule ^ index.php [QSA,L]
   php_value upload_max_filesize 17M
   php_value post_max_size 18M
 </IfModule>
+
+# 1.27.0: arquivos estáticos também não são indexados (no laboratório, sem o apache.conf de produção)
+<IfModule mod_headers.c>
+  Header always set X-Robots-Tag "noindex, nofollow"
+</IfModule>

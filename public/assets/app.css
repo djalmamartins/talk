@@ -1186,3 +1186,6 @@ span.st-pill{padding-right:12px}
 }
 @media (prefers-reduced-motion:reduce){.layout,.side-toggle svg,#contact-panel{transition:none!important}}
 .side:has(#contact-panel:empty) .side-label{display:none!important}
+
+/* 1.27.0: campo armadilha da tela de entrada (prova de pessoa): fora da tela, sem tab, invisível para leitor de tela */
+.hp-field { position: absolute; left: -10000px; top: auto; width: 1px; height: 1px; overflow: hidden; }

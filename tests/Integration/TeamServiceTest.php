@@ -33,7 +33,7 @@ final class TeamServiceTest extends DbTestCase
 
     private function newAgent(string $email = 'ana@x.com', string $role = 'agent', ?array $sectors = null): array
     {
-        return $this->team()->saveUser($this->sup(), ['name' => 'Ana  Lima', 'email' => strtoupper($email), 'password' => 'abc12345',
+        return $this->team()->saveUser($this->sup(), ['name' => 'Ana  Lima', 'email' => strtoupper($email), 'password' => 'Vento#Azul9',
             'role' => $role, 'sector_ids' => $sectors ?? [$this->sectors['Financeiro']]]);
     }
 
@@ -45,10 +45,10 @@ final class TeamServiceTest extends DbTestCase
         $this->assertSame('manager', $a['role']);
         $staff = (new StaffRepository($this->db))->find($a['id']);
         $this->assertEqualsCanonicalizing([$this->sectors['Financeiro'], $this->sectors['Manutenção']], $staff->managerSectors);
-        $this->assertTrue(password_verify('abc12345', $this->db->one('SELECT password_hash FROM talk_users WHERE id = ?', [$a['id']])['password_hash']));
+        $this->assertTrue(password_verify('Vento#Azul9', $this->db->one('SELECT password_hash FROM talk_users WHERE id = ?', [$a['id']])['password_hash']));
         $log = $this->db->one("SELECT * FROM talk_audit_log WHERE action = 'user.create'");
         $this->assertSame($this->supId, (int) $log['user_id']);
-        $this->assertStringNotContainsString('abc12345', (string) $log['details']);
+        $this->assertStringNotContainsString('Vento#Azul9', (string) $log['details']);
         $this->assertSame('10.0.0.1', $log['ip']);
     }
 
@@ -68,14 +68,14 @@ final class TeamServiceTest extends DbTestCase
     {
         $this->newAgent();
         $cases = [
-            ['name' => '', 'email' => 'a@x.com', 'password' => 'abc12345', 'sector_ids' => [$this->sectors['Financeiro']]],
-            ['name' => 'B', 'email' => 'invalido', 'password' => 'abc12345', 'sector_ids' => [$this->sectors['Financeiro']]],
-            ['name' => 'B', 'email' => 'ana@x.com', 'password' => 'abc12345', 'sector_ids' => [$this->sectors['Financeiro']]], // e-mail repetido
+            ['name' => '', 'email' => 'a@x.com', 'password' => 'Vento#Azul9', 'sector_ids' => [$this->sectors['Financeiro']]],
+            ['name' => 'B', 'email' => 'invalido', 'password' => 'Vento#Azul9', 'sector_ids' => [$this->sectors['Financeiro']]],
+            ['name' => 'B', 'email' => 'ana@x.com', 'password' => 'Vento#Azul9', 'sector_ids' => [$this->sectors['Financeiro']]], // e-mail repetido
             ['name' => 'B', 'email' => 'b@x.com', 'password' => 'curta1', 'sector_ids' => [$this->sectors['Financeiro']]],
             ['name' => 'B', 'email' => 'b@x.com', 'password' => '12345678', /* só números */ 'sector_ids' => [$this->sectors['Financeiro']]],
-            ['name' => 'B', 'email' => 'b@x.com', 'password' => 'abc12345', 'sector_ids' => []], // atendente sem setor
-            ['name' => 'B', 'email' => 'b@x.com', 'password' => 'abc12345', 'role' => 'dono', 'sector_ids' => [$this->sectors['Financeiro']]],
-            ['name' => 'B', 'email' => 'b@x.com', 'password' => 'abc12345', 'sector_ids' => [999]],
+            ['name' => 'B', 'email' => 'b@x.com', 'password' => 'Vento#Azul9', 'sector_ids' => []], // atendente sem setor
+            ['name' => 'B', 'email' => 'b@x.com', 'password' => 'Vento#Azul9', 'role' => 'dono', 'sector_ids' => [$this->sectors['Financeiro']]],
+            ['name' => 'B', 'email' => 'b@x.com', 'password' => 'Vento#Azul9', 'sector_ids' => [999]],
         ];
         foreach ($cases as $i => $in) {
             try {
@@ -148,14 +148,14 @@ final class TeamServiceTest extends DbTestCase
         $loginAt = time() - 10;
         $this->assertTrue($guard->sessionValid($a['id'], $loginAt));
         try {
-            $this->team()->changeOwnPassword($a['id'], 'errada99', 'nova12345');
+            $this->team()->changeOwnPassword($a['id'], 'errada99', 'Lua@Cheia7k');
             $this->fail('senha atual errada');
         } catch (DomainError) {
         }
-        $this->team()->changeOwnPassword($a['id'], 'abc12345', 'nova12345');
+        $this->team()->changeOwnPassword($a['id'], 'Vento#Azul9', 'Lua@Cheia7k');
         $this->assertFalse($guard->sessionValid($a['id'], $loginAt));
         $this->assertTrue($guard->sessionValid($a['id'], time()));
-        $this->assertTrue(password_verify('nova12345', $this->db->one('SELECT password_hash FROM talk_users WHERE id = ?', [$a['id']])['password_hash']));
+        $this->assertTrue(password_verify('Lua@Cheia7k', $this->db->one('SELECT password_hash FROM talk_users WHERE id = ?', [$a['id']])['password_hash']));
 
         // supervisor redefine: também derruba; editar sem senha não mexe
         $this->db->run('UPDATE talk_users SET password_changed_at = NOW() - INTERVAL 1 HOUR WHERE id = ?', [$a['id']]);
@@ -178,6 +178,25 @@ final class TeamServiceTest extends DbTestCase
             $g->failed("u$i@x.com", '2.2.2.2');
         }
         $this->assertTrue($g->blocked('nova@x.com', '2.2.2.2'));
+        // 1.27.0: e-mail e IP só em HMAC; outra chave não reconhece os mesmos contadores
+        $this->assertSame(0, (int) $this->db->one("SELECT COUNT(*) n FROM talk_login_attempts WHERE email LIKE '%@%' OR ip LIKE '%.%'")['n']);
+        $this->assertFalse((new LoginGuard($this->db, 'outra-chave'))->blocked('nova@x.com', '2.2.2.2'));
+        $release = $g->hold('ana@x.com');
+        $this->assertSame(0, (int) $this->db->one('SELECT IS_FREE_LOCK(?) AS f', ['talk_login_' . substr($g->account('ana@x.com'), 0, 40)])['f'], 'conta travada durante a conferência');
+        $release();
+        $this->assertSame(1, (int) $this->db->one('SELECT IS_FREE_LOCK(?) AS f', ['talk_login_' . substr($g->account('ana@x.com'), 0, 40)])['f']);
+    }
+
+    public function test_regra_de_senha_do_kit_na_equipe(): void
+    {
+        foreach (['Vento#Az9', 'Lima#Vento9', 'Vento#2026x', 'Password1!'] as $weak) {
+            try {
+                $this->team()->saveUser($this->sup(), ['name' => 'Ana Lima', 'email' => 'ana@x.com', 'password' => $weak, 'sector_ids' => [$this->sectors['Financeiro']]]);
+                $this->fail("aceitou $weak");
+            } catch (DomainError) {
+                $this->addToAssertionCount(1);
+            }
+        }
     }
 
     public function test_setores_criar_renomear_e_desativar(): void

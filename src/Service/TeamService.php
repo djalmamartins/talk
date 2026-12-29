@@ -16,11 +16,14 @@ use ConnectTalk\Support\Db;
  */
 final class TeamService
 {
-    public const MIN_PASSWORD = 8;
+    /** @deprecated 1.27.0: a regra é a do PasswordPolicy (10 a 30, com símbolo) */
+    public const MIN_PASSWORD = PasswordPolicy::MIN;
     private const ROLES = ['agent', 'manager', 'supervisor'];
 
-    public function __construct(private Db $db, private EventBus $events, private ?string $ip = null, private bool $erpLogin = false)
+    public function __construct(private Db $db, private EventBus $events, private ?string $ip = null, private bool $erpLogin = false,
+        private ?PasswordPolicy $passwords = null)
     {
+        $this->passwords ??= new PasswordPolicy();
     }
 
     // ------------------------------------------------------------------ atendentes
@@ -101,7 +104,7 @@ final class TeamService
             }
         }
         if (!$this->erpLogin && ($old === null || $password !== '')) {
-            $this->checkPassword($password);
+            $this->passwords->assert($password, $name, $email);
         }
         if ($old !== null && $id === $u->userId && $role !== 'supervisor') {
             throw new DomainError('Você não pode tirar o seu próprio papel de supervisor.');
@@ -185,7 +188,7 @@ final class TeamService
         if (hash_equals($current, $new)) {
             throw new DomainError('A nova senha precisa ser diferente da atual.');
         }
-        $this->checkPassword($new);
+        $this->passwords->assert($new, (string) $row['name'], (string) $row['email']);
         $this->db->run('UPDATE talk_users SET password_hash = ?, password_changed_at = NOW(), updated_at = NOW() WHERE id = ?', [password_hash($new, PASSWORD_DEFAULT), $userId]);
         $this->audit(new StaffMember($userId), 'user.password', 'user', $userId, []);
     }
@@ -290,16 +293,6 @@ final class TeamService
     }
 
     // ------------------------------------------------------------------ apoio
-
-    private function checkPassword(string $p): void
-    {
-        if (mb_strlen($p) < self::MIN_PASSWORD || mb_strlen($p) > 72) {
-            throw new DomainError('Senha: de ' . self::MIN_PASSWORD . ' a 72 caracteres.');
-        }
-        if (!preg_match('/\p{L}/u', $p) || !preg_match('/\d/', $p)) {
-            throw new DomainError('Senha: use letras e números.');
-        }
-    }
 
     private function isSupervisor(int $userId): bool
     {
