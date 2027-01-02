@@ -9,6 +9,7 @@ declare(strict_types=1);
 use ConnectTalk\Domain\InboundMessage;
 use ConnectTalk\Gateway\CloudApiGateway;
 use ConnectTalk\Service\DomainError;
+use ConnectTalk\Support\ReturnPath;
 
 $app = require __DIR__ . '/../bootstrap.php';
 $env = $app['env'];
@@ -274,7 +275,7 @@ try {
         $_SESSION['erp_envs'] = $who['environments'] ?? null; // alternador: só os ambientes que a pessoa abre no ERP
         $_SESSION['erp_session_key'] = $who['session_key'] ?? null; // troca de ambiente sem pedir o login do ERP de novo
         $_SESSION['csrf'] = bin2hex(random_bytes(16));
-        header('Location: /');
+        header('Location: ' . ReturnPath::take());
         exit;
     };
     // Login pelo ERP (ADR 0006): o ERP confere senha, 2FA e talk.access e devolve o código de uso único para cá.
@@ -340,6 +341,7 @@ try {
             $app['login']->succeeded(mb_strtolower($login));
             $erpSession($who);
         }
+        ReturnPath::remember($_GET[ReturnPath::KEY] ?? null);
         $view('login', ['error' => null] + $erpVars);
     }
     if ($path === '/login') {
@@ -358,12 +360,13 @@ try {
                 $_SESSION['user_id'] = (int) $u['id'];
                 $_SESSION['user_name'] = $u['name'];
                 $_SESSION['auth_at'] = time();
-                header('Location: /');
+                header('Location: ' . ReturnPath::take());
                 exit;
             }
             $app['login']->failed($email, $ip);
             $view('login', ['error' => 'E-mail ou senha inválidos.', 'isLab' => $isLab]);
         }
+        ReturnPath::remember($_GET[ReturnPath::KEY] ?? null);
         $view('login', ['error' => null, 'isLab' => $isLab]);
     }
     if ($path === '/logout' && $method === 'POST') {
@@ -375,7 +378,7 @@ try {
     // troca de ambiente pelo alternador (ADR 0759 do ERP): o ERP emite o código de uso único e o navegador entra já logado
     if (preg_match('#^/ambiente/([a-z][a-z0-9_-]{1,30})$#', $path, $m) && $method === 'GET') {
         if (!$sessionOk()) {
-            header('Location: /login');
+            header('Location: ' . ReturnPath::login($_SERVER['REQUEST_URI']));
             exit;
         }
         $url = $app['erp_login']->handoff($m[1], $_SESSION['erp_session_key'] ?? null);
@@ -386,42 +389,42 @@ try {
     // /atendimentos. Links antigos com parâmetros (/?c=ID do chamado no SAC, /?aba=, /?abrir=) seguem abrindo Atendimentos.
     if ($path === '/' && ($_SERVER['QUERY_STRING'] ?? '') === '') {
         if (!$sessionOk()) {
-            header('Location: /login');
+            header('Location: ' . ReturnPath::login($_SERVER['REQUEST_URI']));
             exit;
         }
         $view('queue', ['isLab' => $isLab, 'csrf' => $_SESSION['csrf'], 'userName' => $_SESSION['user_name'] ?? '']);
     }
     if ($path === '/' || $path === '/atendimentos') {
         if (!$sessionOk()) {
-            header('Location: /login');
+            header('Location: ' . ReturnPath::login($_SERVER['REQUEST_URI']));
             exit;
         }
         $view('inbox', ['isLab' => $isLab, 'csrf' => $_SESSION['csrf'], 'userName' => $_SESSION['user_name'] ?? '']);
     }
     if ($path === '/grupos') { // grupos do WhatsApp: acompanhar e responder, fora da fila (1.12.0)
         if (!$sessionOk()) {
-            header('Location: /login');
+            header('Location: ' . ReturnPath::login($_SERVER['REQUEST_URI']));
             exit;
         }
         $view('groups', ['isLab' => $isLab, 'userName' => $_SESSION['user_name'] ?? '']);
     }
     if ($path === '/contatos') {
         if (!$sessionOk()) {
-            header('Location: /login');
+            header('Location: ' . ReturnPath::login($_SERVER['REQUEST_URI']));
             exit;
         }
         $view('contacts', ['isLab' => $isLab, 'csrf' => $_SESSION['csrf'], 'userName' => $_SESSION['user_name'] ?? '']);
     }
     if ($path === '/agendamentos') {
         if (!$sessionOk()) {
-            header('Location: /login');
+            header('Location: ' . ReturnPath::login($_SERVER['REQUEST_URI']));
             exit;
         }
         $view('schedules', ['isLab' => $isLab, 'userName' => $_SESSION['user_name'] ?? '']);
     }
     if ($path === '/envios') {
         if (!$sessionOk()) {
-            header('Location: /login');
+            header('Location: ' . ReturnPath::login($_SERVER['REQUEST_URI']));
             exit;
         }
         $me = $app['staff']->find((int) $_SESSION['user_id']);
@@ -433,7 +436,7 @@ try {
     }
     if ($path === '/configuracoes') {
         if (!$sessionOk()) {
-            header('Location: /login');
+            header('Location: ' . ReturnPath::login($_SERVER['REQUEST_URI']));
             exit;
         }
         if (!$app['staff']->find((int) $_SESSION['user_id'])->supervisor) {
@@ -444,7 +447,7 @@ try {
     }
     if ($path === '/equipe') {
         if (!$sessionOk()) {
-            header('Location: /login');
+            header('Location: ' . ReturnPath::login($_SERVER['REQUEST_URI']));
             exit;
         }
         if (!$app['staff']->find((int) $_SESSION['user_id'])->supervisor) {
@@ -455,7 +458,7 @@ try {
     }
     if ($path === '/conexoes') {
         if (!$sessionOk()) {
-            header('Location: /login');
+            header('Location: ' . ReturnPath::login($_SERVER['REQUEST_URI']));
             exit;
         }
         if (!$app['staff']->find((int) $_SESSION['user_id'])->supervisor) {
@@ -466,7 +469,7 @@ try {
     }
     if ($path === '/painel') {
         if (!$sessionOk()) {
-            header('Location: /login');
+            header('Location: ' . ReturnPath::login($_SERVER['REQUEST_URI']));
             exit;
         }
         $view('reports', ['isLab' => $isLab, 'csrf' => $_SESSION['csrf'], 'userName' => $_SESSION['user_name'] ?? '']);
@@ -477,7 +480,7 @@ try {
     }
     if ($path === '/servico') {
         if (!$sessionOk()) {
-            header('Location: /login');
+            header('Location: ' . ReturnPath::login($_SERVER['REQUEST_URI']));
             exit;
         }
         $me = $app['staff']->find((int) $_SESSION['user_id']);
@@ -489,7 +492,7 @@ try {
     }
     if ($path === '/fila') {
         if (!$sessionOk()) {
-            header('Location: /login');
+            header('Location: ' . ReturnPath::login($_SERVER['REQUEST_URI']));
             exit;
         }
         $view('queue', ['isLab' => $isLab, 'csrf' => $_SESSION['csrf'], 'userName' => $_SESSION['user_name'] ?? '']);
@@ -1107,6 +1110,11 @@ try {
         }
     }
 
+    // endereço que não existe, aberto no navegador sem login: vai para a entrada em vez da tela de erro
+    if ($method === 'GET' && str_contains((string) ($_SERVER['HTTP_ACCEPT'] ?? ''), 'text/html') && !str_starts_with($path, '/api/') && !$sessionOk()) {
+        header('Location: /login');
+        exit;
+    }
     http_response_code(404);
     echo 'Não encontrado';
 } catch (DomainError $e) {

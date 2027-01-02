@@ -246,7 +246,7 @@ $('#tb-notif-clear').addEventListener('click', () => { dismiss(notifItems.filter
 async function loadNotifications() {
   try {
     const res = await fetch('/api/notifications', { headers: { Accept: 'application/json' } });
-    if (res.status === 401) { location.href = '/login'; return; }
+    if (res.status === 401) { location.href = `/login?volta=${encodeURIComponent(location.pathname + location.search)}`; return; }
     const d = await res.json();
     failures = 0;
     const count = (k) => d.items.filter((it) => it.kind === k).reduce((a, it) => a + it.count, 0);

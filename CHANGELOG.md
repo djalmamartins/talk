@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.26.2] — 2027-01-02 — link direto volta para a página pedida
+Djalma (02/01/2027): "quando qualquer pessoa tentar acessar direto o link, ela deve ser direcionada para o login, se não
+estiver logada".
+### Corrigido
+- Quem abre um link de dentro do Talk sem estar logado vai para o login e, depois de entrar, volta para a página que
+  pediu, com a mesma conversa ou filtro. Antes caía sempre no início.
+- Vale também quando a sessão vence com a tela aberta.
+- Endereço que não existe, sem login, leva ao login em vez da página de erro. Com login ou pela API, nada muda.
+### Segurança
+- Só telas do próprio Talk valem como volta (`ReturnPath`); endereço de fora é recusado e a pessoa cai no início.
+
 ## [1.26.0] — 2026-12-20 — recolher os dados do contato
 Djalma (15/12/2026): "poderia ter a opção abrir e fechar dados do usuário, desliza para direita e fica uma mini barra".
 ### Adicionado

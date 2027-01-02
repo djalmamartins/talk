@@ -19,7 +19,7 @@ const terms = (t) => (t && t.length ? `<div class="sv-terms">${t.map((x) => `<sp
 
 async function api(url, opts = {}) {
   const res = await fetch(url, { ...opts, headers: { 'Content-Type': 'application/json', 'X-CSRF': csrf, ...(opts.headers || {}) } });
-  if (res.status === 401) { location.href = '/login'; throw new Error('login'); }
+  if (res.status === 401) { location.href = `/login?volta=${encodeURIComponent(location.pathname + location.search)}`; throw new Error('login'); }
   const d = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(d.error || 'Erro ao carregar.');
   return d;
