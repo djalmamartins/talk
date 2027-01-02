@@ -32,6 +32,7 @@ input,select,textarea{font:inherit;border:1px solid var(--line);border-radius:8p
 #sim-form{display:flex;gap:6px}
 dialog{border:0;border-radius:12px;padding:18px;width:min(420px,92vw)}dialog menu{display:flex;justify-content:flex-end;gap:8px;padding:0;margin:12px 0 0}
 .login-page{display:grid;place-items:center;min-height:100vh;background:radial-gradient(circle at 30% 20%,rgba(59,64,61,.55),rgba(26,29,27,.92) 70%),url(/assets/icons/floral.svg) 0 0/150px 150px,#262a28}
+.login-page{position:relative;padding:24px 0 40px}.login-version{position:absolute;left:0;right:0;bottom:10px;text-align:center;font-size:11px;letter-spacing:.3px;color:rgba(255,255,255,.42);pointer-events:none}
 .login-logo{width:210px;justify-self:center;margin-bottom:4px}
 .login-card .login-title{display:flex;align-items:center;justify-content:center;gap:10px}.login-mark{width:44px;height:44px;border-radius:11px;box-shadow:0 0 0 1px rgba(17,21,18,.08)}
 .login-card{background:#fff;padding:28px;border-radius:14px;width:min(380px,92vw);display:grid;gap:12px}.login-card h1{margin:0;color:var(--text);text-align:center;font-size:18px;font-weight:600;letter-spacing:.5px}
@@ -696,7 +697,7 @@ a.env-item:focus-visible{box-shadow:inset 0 0 0 2px var(--primary)}
 @media (prefers-reduced-motion:reduce){.envswitch>summary,.env-chev{transition:none}}
 /* 1.9.0: versão do sistema no rodapé do menu (some com o menu recolhido) */
 .sb-version{display:block;padding:4px 8px 0;font-size:11px;color:var(--muted)}
-.shell.is-collapsed .sb-version{display:none}
+.shell.is-collapsed .sb-version{padding:4px 0 0;text-align:center;font-size:10px;opacity:.8}.shell.is-collapsed .sb-version-name{display:none}
 /* 1.9.0: modal único do Talk no lugar de alert/confirm/prompt (dialog.js); cresce com o texto, nunca rola de lado */
 dialog.tk-modal{width:min(440px,92vw);max-height:86vh;overflow-x:hidden;overflow-y:auto;padding:22px;box-shadow:0 18px 48px rgba(15,23,42,.18)}
 dialog.tk-modal::backdrop{background:rgba(17,21,18,.38)}

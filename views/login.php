@@ -33,5 +33,6 @@
     manutencao@connect.lab, gerente.manutencao@connect.lab · senha <b>connect123</b></p>
   <?php endif ?>
 </form>
+<small class="login-version" title="Versão do sistema">Connect Talk v<?= htmlspecialchars(\ConnectTalk\Support\Version::NUMBER) ?></small>
 </body>
 </html>
