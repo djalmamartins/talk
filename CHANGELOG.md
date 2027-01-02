@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.26.1] — 2027-01-02 — versão discreta nas telas com senha
+Pedido do Djalma (02/01/2027): as telas internas que pedem senha mostram a versão do sistema embaixo, bem discreta,
+sem atrapalhar. Páginas públicas (como o link do boleto `/boleto/{token}`) ficam de fora.
+### Alterado
+- Tela de login: "Connect Talk v1.26.1" em cinza claro no pé da página, fora do cartão de entrada.
+- Menu lateral recolhido: a versão não some mais; fica só "v1.26.1" pequena embaixo da foto do perfil. Com o menu
+  aberto continua "Connect Talk v1.26.1" no rodapé do menu (no celular, dentro da gaveta). Passar o mouse mostra o nome.
+- O app do celular já mostrava a versão em Você › Versão do app. Só HTML/CSS, sem migração.
 ## [1.26.0] — 2026-12-20 — recolher os dados do contato
 Djalma (15/12/2026): "poderia ter a opção abrir e fechar dados do usuário, desliza para direita e fica uma mini barra".
 ### Adicionado
