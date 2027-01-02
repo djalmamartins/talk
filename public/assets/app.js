@@ -22,7 +22,7 @@ async function api(path, opts = {}) {
     body: opts.body ? JSON.stringify(opts.body) : undefined,
   });
   const data = await res.json().catch(() => ({}));
-  if (res.status === 401) location.href = '/login';
+  if (res.status === 401) location.href = `/login?volta=${encodeURIComponent(location.pathname + location.search)}`;
   if (!res.ok) { const e = new Error(data.error || 'Erro'); e.status = res.status; throw e; }
   return data;
 }

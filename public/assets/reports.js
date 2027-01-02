@@ -36,7 +36,7 @@ async function load() {
   const q = query();
   $('#rp-export').href = `/api/reports/export.csv?${q}`;
   const res = await fetch(`/api/reports?${q}`);
-  if (res.status === 401) { location.href = '/login'; return; }
+  if (res.status === 401) { location.href = `/login?volta=${encodeURIComponent(location.pathname + location.search)}`; return; }
   const d = await res.json();
   $('#rp-error').hidden = res.ok;
   if (!res.ok) { $('#rp-error').textContent = d.error || 'Erro ao carregar.'; return; }

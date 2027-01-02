@@ -10,7 +10,7 @@ let dirty = false;
 async function api(path, body) {
   const res = await fetch(path, { method: body ? 'POST' : 'GET', headers: { 'Content-Type': 'application/json', 'X-CSRF': csrf }, body: body ? JSON.stringify(body) : undefined });
   const out = await res.json().catch(() => ({}));
-  if (res.status === 401) location.href = '/login';
+  if (res.status === 401) location.href = `/login?volta=${encodeURIComponent(location.pathname + location.search)}`;
   if (!res.ok) throw new Error(out.error || 'Erro');
   return out;
 }

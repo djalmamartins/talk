@@ -34,7 +34,7 @@ const TYPE = { image: '📷 Foto', audio: '🎤 Áudio', video: '🎬 Vídeo', d
 async function api(path, opts = {}) {
   const res = await fetch(path, { method: opts.method || 'GET', headers: { 'Content-Type': 'application/json', 'X-CSRF': csrf }, body: opts.body ? JSON.stringify(opts.body) : undefined });
   const data = await res.json().catch(() => ({}));
-  if (res.status === 401) location.href = '/login';
+  if (res.status === 401) location.href = `/login?volta=${encodeURIComponent(location.pathname + location.search)}`;
   if (!res.ok) throw new Error(data.error || 'Erro');
   return data;
 }
